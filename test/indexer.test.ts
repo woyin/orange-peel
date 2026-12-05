@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { analyzeSource, languageForPath } from "../src/analyzer.ts";
+import { exportMarkdown, formatDeps, formatFolder, formatOverview } from "../src/formatter.ts";
+import { ProjectIndexer } from "../src/indexer.ts";
+
+const sources = {
+  "main.ts": 'import { value } from "./lib/value.js";\nimport "./lib";\nimport os from "node:os";\nexport const main = value;\n',
+  "lib/value.ts": "export const value = 1;\n",
+  "lib/index.ts": "export { value } from './value';\n",
+  "scripts/task.py": "import json\ndef run(): pass\n",
+};
+
+async function fixture(t: TestContext) {
+  const root = await mkdtemp(path.join(tmpdir(), "pi-project-index-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const put = async (file: string, source: string) => {
+    const target = path.join(root, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, source);
+  };
+  for (const [file, source] of Object.entries(sources)) await put(file, source);
+  return { root, put, indexer: new ProjectIndexer(root) };
+}
+
+test("JavaScript and TypeScript imports, exports, and comments", () => {
+  const source = [
+    `// import fake from 'line-comment'; export const Ghost = 1;`,
+    `/* export { ghost } from 'block-comment'; */`,
+    `const text = "http://example.test/"; export async function real() {}`,
+    `const fake = "import('ignored') and export const Pattern";`,
+    "const template = `\nexport const AlsoIgnored = 1;\n`;",
+    `import { a,\n b } from 'static'; import './side';`,
+    `export { a, b as c } from 'reexport'; export type { Remote as Alias } from 'reexport';`,
+    `export * as all from 'namespace'; export * from 'star';`,
+    `const lazy = import('dynamic'); require('commonjs'); require('commonjs');`,
+    `import url from 'http://example.test/module';`,
+    `export interface Config {} export type Id = string; export enum Mode {} export let current;`,
+    `export default class Entry {}`,
+  ].join("\n");
+  const expected = {
+    imports: ["./side", "commonjs", "dynamic", "http://example.test/module", "namespace", "reexport", "star", "static"],
+    exports: ["Alias", "Config", "Entry", "Id", "Mode", "a", "all", "c", "current", "default", "real"],
+  };
+  assert.deepEqual(analyzeSource(source, "TypeScript"), expected);
+  assert.deepEqual(analyzeSource(source, "JavaScript"), expected);
+  assert.deepEqual(analyzeSource("export default 1;", "JavaScript").exports, ["default"]);
+});
+
+test("Python, Go, and Rust extract imports and public symbols", () => {
+  assert.deepEqual(analyzeSource([
+    "# from ignored import thing", '"""\nimport ignored\n"""', "import os as system, json", "from foo.bar import baz",
+    "from . import sibling", "def _private(): pass", "async def run(): pass", "class Worker:", "    def method(self): pass",
+  ].join("\n"), "Python"), { imports: [".", "foo.bar", "json", "os"], exports: ["Worker", "run"] });
+  assert.deepEqual(analyzeSource([
+    'import "solo"', 'import (\n alias "pkg/one"\n _ "pkg/two"\n // "ignored"\n)',
+    "func Run() {}", "func (r Runner) Start() {}", "func hidden() {}", "type Runner struct{}", "var V int", "const C = 1",
+  ].join("\n"), "Go"), { imports: ["pkg/one", "pkg/two", "solo"], exports: ["C", "Run", "Runner", "Start", "V"] });
+  assert.deepEqual(analyzeSource([
+    "use std::fs;", "mod local;", "// use fake;", "/* /* nested */ pub struct Fake; */", "pub async fn run<'a>() {}",
+    "pub struct Data; pub const COUNT: usize = 1; pub mod public; fn hidden() {}",
+  ].join("\n"), "Rust"), { imports: ["local", "public", "std::fs"], exports: ["COUNT", "Data", "public", "run"] });
+});
+
+test("basic extraction for each remaining language", () => {
+  const cases = [
+    [".java", "import java.io.File;\npublic class Reader {}", "java.io.File", "Reader"],
+    [".kt", "import kotlinx.coroutines.*\nfun run() {}", "kotlinx.coroutines.*", "run"],
+    [".cs", "using System.IO;\npublic class Reader {}", "System.IO", "Reader"],
+    [".swift", "import Foundation\npublic func read() {}", "Foundation", "read"],
+    [".php", "use App\\Reader;\nrequire_once 'boot.php';\npublic function read() {}", "App\\Reader", "read"],
+    [".c", "#include <stdio.h>\nint run(void) {}", "stdio.h", "run"],
+    [".cpp", '#include "reader.hpp"\nclass Reader {};', "reader.hpp", "Reader"],
+    [".rb", "# require 'ignored'\nrequire_relative 'boot'\nclass Reader\nend", "boot", "Reader"],
+  ];
+  for (const [extension, source, dependency, symbol] of cases) {
+    const result = analyzeSource(source, languageForPath(`file${extension}`)!);
+    assert.ok(result.imports.includes(dependency), extension);
+    assert.ok(result.exports.includes(symbol), extension);
+  }
+});
+
+test("refresh, disk cache, incremental updates, and source preservation", async t => {
+  const { root, put, indexer } = await fixture(t);
+  await put("node_modules/skip.ts", "export const ignore = 0;");
+  await put(".pi/skip.ts", "export const ignore = 0;");
+  await put("large.js", " ".repeat(512 * 1024 + 1));
+  await put("note.txt", "not indexed");
+  await symlink(path.join(root, "lib"), path.join(root, "linked"));
+  assert.equal((await indexer.refresh()).updated, 4);
+  assert.equal(await indexer.updateFile("linked/value.ts"), false);
+  assert.deepEqual(indexer.getDependencies("main.ts", "imports").resolvedImports, ["lib/index.ts", "lib/value.ts"]);
+  assert.deepEqual(indexer.getDependencies("lib/value.ts", "importedBy").importedBy, ["lib/index.ts", "main.ts"]);
+  assert.deepEqual(indexer.getFolders().find(folder => folder.path === ".")?.internalDeps, ["lib"]);
+  assert.equal((await indexer.refresh()).updated, 0);
+  const reopened = new ProjectIndexer(root);
+  await reopened.loadCache();
+  assert.equal((await reopened.refresh()).updated, 0);
+  assert.equal((await reopened.refresh(true)).updated, 4);
+  for (const [file, source] of Object.entries(sources)) assert.equal(await readFile(path.join(root, file), "utf8"), source);
+
+  await put("lib/value.ts", "export const renamed = 42;\n");
+  assert.equal(await indexer.updateFile(path.join(root, "lib/value.ts")), true);
+  assert.deepEqual(indexer.getCache().files["lib/value.ts"].exports, ["renamed"]);
+  await rm(path.join(root, "lib/value.ts"));
+  assert.equal(await indexer.updateFile("lib/value.ts"), true);
+  assert.deepEqual(indexer.getDependencies("main.ts", "both").resolvedImports, ["lib/index.ts"]);
+  await put("lib/value.ts", sources["lib/value.ts"]);
+  await Promise.all([indexer.updateFile("lib/value.ts"), indexer.refresh()]);
+  assert.deepEqual(indexer.getDependencies("lib/value.ts", "both").importedBy, ["lib/index.ts", "main.ts"]);
+  await rm(path.join(root, "scripts/task.py"));
+  assert.equal((await indexer.refresh()).removed, 1);
+  for (const file of ["main.ts", "lib/index.ts", "lib/value.ts"] as const) {
+    assert.equal(await readFile(path.join(root, file), "utf8"), sources[file]);
+  }
+  assert.equal(JSON.parse(await readFile(indexer.cachePath, "utf8")).files["lib/value.ts"].path, "lib/value.ts");
+});
+
+test("missing, corrupt, and wrong-root caches are ignored", async t => {
+  const { root, put } = await fixture(t);
+  const indexer = new ProjectIndexer(root, { cachePath: ".pi/custom.json" });
+  await indexer.loadCache();
+  assert.deepEqual(Object.keys(indexer.getCache().files), []);
+  for (const invalid of ["{", JSON.stringify({ version: 1, root, updatedAt: "", files: { "main.ts": null } }),
+    JSON.stringify({ version: 1, root: "/other", files: {} })]) {
+    await put(".pi/custom.json", invalid);
+    await indexer.loadCache();
+    assert.deepEqual(Object.keys(indexer.getCache().files), []);
+  }
+  assert.equal((await indexer.refresh()).updated, 4);
+});
+
+test("overview, folder, dependency, and Markdown reports", async t => {
+  const { indexer } = await fixture(t);
+  await indexer.refresh();
+  assert.match(formatOverview(indexer), /4 files · 3 folders/);
+  assert.match(formatOverview(indexer), /\. → lib/);
+  assert.match(formatOverview(indexer), /Python 1, TypeScript 3/);
+  assert.ok(formatOverview(indexer, 40).length <= 40);
+  assert.match(formatOverview(indexer, 40), /…$/);
+  assert.equal(formatOverview(indexer, 0), "");
+  assert.match(formatFolder(indexer, "."), /Internal imports: lib\/index.ts, lib\/value.ts/);
+  assert.match(formatFolder(indexer, "."), /External imports: node:os/);
+  assert.match(formatFolder(indexer, "lib/"), /Exports: value/);
+  assert.match(formatDeps(indexer, "lib/value.ts", "importedBy"), /Imported by: lib\/index.ts, main.ts/);
+  assert.doesNotMatch(formatDeps(indexer, "main.ts", "imports"), /Imported by/);
+  assert.match(formatDeps(indexer, "missing.ts", "both"), /not indexed/);
+  const markdown = exportMarkdown(indexer);
+  assert.match(markdown, /Languages: Python 1, TypeScript 3/);
+  assert.match(markdown, /\| lib \| 2 \|/);
+  assert.match(markdown, /```mermaid\ngraph TB/);
+  assert.match(markdown, /folder0 --> folder1/);
+});
+
+test("extension tools, commands, and lifecycle events work together", async t => {
+  // Pi provides TypeBox at runtime. Supply schemas only when running outside its loader.
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        if (specifier !== "typebox" || (error as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") throw error;
+        const source = `export const Type = {
+          Object: properties => ({ type: 'object', properties }),
+          Optional: schema => schema, Integer: options => ({ type: 'integer', ...options }),
+          String: () => ({ type: 'string' }), Boolean: () => ({ type: 'boolean' }),
+          Union: anyOf => ({ anyOf }), Literal: value => ({ const: value }),
+        };`;
+        return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
+      }
+    },
+  });
+  const { default: register } = await import("../index.ts").finally(() => hooks.deregister());
+  const { root, put } = await fixture(t);
+  const other = await mkdtemp(path.join(tmpdir(), "pi-project-index-empty-"));
+  t.after(() => rm(other, { recursive: true, force: true }));
+  const tools = new Map<string, Parameters<ExtensionAPI["registerTool"]>[0]>();
+  const commands = new Map<string, Parameters<ExtensionAPI["registerCommand"]>[1]>();
+  type Context = Parameters<Parameters<ExtensionAPI["registerCommand"]>[1]["handler"]>[1];
+  type Handler = (event: Record<string, unknown>, ctx: Context) => unknown;
+  const events = new Map<string, Handler>();
+  register({
+    registerTool: (tool: Parameters<ExtensionAPI["registerTool"]>[0]) => tools.set(tool.name, tool),
+    registerCommand: (name: string, command: Parameters<ExtensionAPI["registerCommand"]>[1]) => commands.set(name, command),
+    on: (name: string, handler: Handler) => events.set(name, handler),
+  } as unknown as ExtensionAPI);
+  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_refresh"]);
+  assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-export"]);
+  assert.deepEqual([...events.keys()], ["session_start", "tool_result", "before_agent_start"]);
+
+  const notices: { text: string; level: string }[] = [];
+  const ctx = { cwd: root, ui: { notify: (text: string, level: string) => notices.push({ text, level }) } } as unknown as Context;
+  const call = (name: string, params: Record<string, unknown>, context = ctx) =>
+    tools.get(name)!.execute("test", params, undefined, undefined, context);
+  const emit = (name: string, event: Record<string, unknown> = {}, context = ctx) => events.get(name)!(event, context);
+  await emit("session_start");
+  const overview = await call("index_overview", { maxChars: 40 });
+  const first = overview.content[0];
+  assert.equal(first.type, "text");
+  assert.ok(first.text.length <= 40);
+  assert.equal((overview.details as { totalFiles: number }).totalFiles, 4);
+  assert.match(JSON.stringify((await call("index_folder", { path: "lib" })).content), /lib\/value.ts/);
+  assert.deepEqual((await call("index_deps", { path: "lib/value.ts" })).details, {
+    path: "lib/value.ts", exists: true, imports: [], resolvedImports: [], importedBy: ["lib/index.ts", "main.ts"],
+  });
+  assert.equal(((await call("index_refresh", { force: true })).details as { updated: number }).updated, 4);
+  assert.equal(((await call("index_refresh", {})).details as { updated: number }).updated, 0);
+  await commands.get("index-refresh")!.handler("--force", ctx);
+  assert.match(notices.at(-1)!.text, /更新 4 个/);
+  await commands.get("index-status")!.handler("", ctx);
+  assert.ok(notices.at(-1)!.text.includes(path.join(root, ".pi/cache/project-index.json")));
+  await commands.get("index-export")!.handler("", ctx);
+  await commands.get("index-export")!.handler("index copy.md", ctx);
+  for (const file of ["PROJECT_INDEX.md", "index copy.md"]) assert.match(await readFile(path.join(root, file), "utf8"), /graph TB/);
+  await commands.get("index-export")!.handler("main.ts", ctx);
+  assert.equal(notices.at(-1)?.level, "warning");
+  assert.equal(await readFile(path.join(root, "main.ts"), "utf8"), sources["main.ts"]);
+
+  const sections: Record<string, string> = { existing: "keep" };
+  await emit("before_agent_start", { systemPromptOptions: { sections } });
+  assert.match(sections.project_index, /4 files/);
+  assert.equal(sections.existing, "keep");
+  await emit("before_agent_start");
+  await put("new.ts", "export const written = true;");
+  assert.equal(await emit("tool_result", { toolName: "write", isError: true, input: { path: "new.ts" } }), undefined);
+  assert.match(JSON.stringify((await call("index_deps", { path: "new.ts" })).details), /"exists":false/);
+  assert.equal(await emit("tool_result", { toolName: "write", isError: false, input: { path: "new.ts" } }), undefined);
+  await put("new.ts", "export const edited = true;");
+  await emit("tool_result", { toolName: "edit", isError: false, input: { path: path.join(root, "new.ts") } });
+  assert.match(JSON.stringify((await call("index_folder", { path: "." })).content), /edited/);
+  const emptyCtx = { ...ctx, cwd: other };
+  await emit("session_start", {}, emptyCtx);
+  assert.match(JSON.stringify((await call("index_overview", {}, emptyCtx)).content), /0 files/);
+  await emit("before_agent_start", { systemPromptOptions: { sections } }, emptyCtx);
+  assert.equal(sections.project_index, undefined);
+  assert.match(JSON.stringify((await call("index_overview", {})).content), /5 files/);
+
+  await emit("session_start", {}, { ...ctx, cwd: path.join(root, "absent") });
+  assert.equal(notices.at(-1)?.level, "warning");
+});

@@ -1,0 +1,25 @@
+{
+  "name": "orange-peel",
+  "version": "0.1.0",
+  "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "project-index",
+    "repo-map",
+    "dependency-graph"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/woyin/orange-peel.git"
+  },
+  "homepage": "https://github.com/woyin/orange-peel#readme",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "scripts": {
+    "test": "node --test test/indexer.test.ts"
+  }
+}

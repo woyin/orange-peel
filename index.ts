@@ -1,0 +1,148 @@
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { exportMarkdown, formatDeps, formatFolder, formatOverview } from "./src/formatter.ts";
+import { ProjectIndexer } from "./src/indexer.ts";
+
+function toolResult<T>(text: string, details: T) {
+  return { content: [{ type: "text" as const, text }], details };
+}
+
+export default function (pi: ExtensionAPI) {
+  const indexers = new Map<string, Promise<ProjectIndexer>>();
+  function forCwd(cwd: string): Promise<ProjectIndexer> {
+    const root = path.resolve(cwd);
+    const existing = indexers.get(root);
+    if (existing) return existing;
+    const indexer = new ProjectIndexer(root);
+    const ready = indexer.loadCache().then(() => indexer).catch(error => {
+      indexers.delete(root);
+      throw error;
+    });
+    indexers.set(root, ready);
+    return ready;
+  }
+
+  pi.registerTool({
+    name: "index_overview",
+    label: "Project overview",
+    description: "Summarize indexed files, languages, folders, and folder dependencies.",
+    parameters: Type.Object({ maxChars: Type.Optional(Type.Integer({ minimum: 1 })) }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      return toolResult(formatOverview(indexer, params.maxChars), {
+        totalFiles: Object.keys(indexer.getCache().files).length,
+        folders: indexer.getFolders().length,
+      });
+    },
+  });
+
+  pi.registerTool({
+    name: "index_folder",
+    label: "Indexed folder",
+    description: "List indexed files, exports, and imports in one folder. Use . for the project root.",
+    parameters: Type.Object({ path: Type.String() }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      return toolResult(formatFolder(indexer, params.path), { path: params.path });
+    },
+  });
+
+  pi.registerTool({
+    name: "index_deps",
+    label: "File dependencies",
+    description: "Show a file's import specifiers, resolved imports, or files that import it.",
+    parameters: Type.Object({
+      path: Type.String(),
+      direction: Type.Optional(Type.Union([Type.Literal("imports"), Type.Literal("importedBy"), Type.Literal("both")])),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      const direction = params.direction ?? "both";
+      return toolResult(formatDeps(indexer, params.path, direction), indexer.getDependencies(params.path, direction));
+    },
+  });
+
+  pi.registerTool({
+    name: "index_refresh",
+    label: "Refresh project index",
+    description: "Refresh the project index. Set force to analyze every eligible file again.",
+    parameters: Type.Object({ force: Type.Optional(Type.Boolean()) }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const stats = await (await forCwd(ctx.cwd)).refresh(params.force);
+      return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`, stats);
+    },
+  });
+
+  pi.registerCommand("index-refresh", {
+    description: "Refresh the project index (use --force to reanalyze all files)",
+    async handler(args, ctx) {
+      try {
+        const stats = await (await forCwd(ctx.cwd)).refresh(args.trim().split(/\s+/).includes("--force"));
+        ctx.ui.notify(`项目索引共 ${stats.totalFiles} 个文件，更新 ${stats.updated} 个，移除 ${stats.removed} 个。`, "info");
+      } catch (error) {
+        ctx.ui.notify(`项目索引刷新失败。${String(error)}`, "warning");
+      }
+    },
+  });
+
+  pi.registerCommand("index-status", {
+    description: "Show project index counts and cache location",
+    async handler(_args, ctx) {
+      try {
+        const indexer = await forCwd(ctx.cwd);
+        ctx.ui.notify(`项目索引共 ${Object.keys(indexer.getCache().files).length} 个文件，${indexer.getFolders().length} 个目录。缓存位于 ${indexer.cachePath}`, "info");
+      } catch (error) {
+        ctx.ui.notify(`项目索引状态读取失败。${String(error)}`, "warning");
+      }
+    },
+  });
+
+  pi.registerCommand("index-export", {
+    description: "Export the project index to a new Markdown file (default PROJECT_INDEX.md)",
+    async handler(args, ctx) {
+      const target = path.resolve(ctx.cwd, args.trim() || "PROJECT_INDEX.md");
+      try {
+        await writeFile(target, exportMarkdown(await forCwd(ctx.cwd)), { encoding: "utf8", flag: "wx" });
+        ctx.ui.notify(`项目索引已导出至 ${target}`, "info");
+      } catch (error) {
+        ctx.ui.notify(`项目索引导出失败。${String(error)}`, "warning");
+      }
+    },
+  });
+
+  pi.on("session_start", async (_event, ctx) => {
+    try {
+      await (await forCwd(ctx.cwd)).refresh(false);
+    } catch (error) {
+      ctx.ui.notify(`项目索引初始化失败。${String(error)}`, "warning");
+    }
+  });
+
+  pi.on("tool_result", async (event, ctx) => {
+    if (event.isError || (event.toolName !== "write" && event.toolName !== "edit")) return;
+    const file = event.input?.path;
+    if (typeof file !== "string" || !file) return;
+    try {
+      await (await forCwd(ctx.cwd)).updateFile(path.resolve(ctx.cwd, file));
+    } catch {
+      // Indexing must leave the original tool result intact.
+    }
+  });
+
+  pi.on("before_agent_start", async (event, ctx) => {
+    const sections = event.systemPromptOptions?.sections;
+    if (!sections) return;
+    try {
+      const indexer = await forCwd(ctx.cwd);
+      if (Object.keys(indexer.getCache().files).length > 0) {
+        sections.project_index = formatOverview(indexer, 1000);
+      } else {
+        delete sections.project_index;
+      }
+    } catch {
+      // Pi can start the turn without an index.
+    }
+  });
+}
