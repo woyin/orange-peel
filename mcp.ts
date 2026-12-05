@@ -103,7 +103,7 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
         result: {
           protocolVersion,
           capabilities: { tools: {} },
-          serverInfo: { name: "pi-orange-peel", version: "0.2.1" },
+          serverInfo: { name: "pi-orange-peel", version: "0.3.0" },
         },
       };
     }

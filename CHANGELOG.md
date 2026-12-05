@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-05
+
+- Add zero-dependency stdio MCP server (`mcp.ts`, exposed via `bin.orange-peel-mcp`) sharing the same indexing engine and `.pi/cache/project-index.json` cache across Claude Code, Codex CLI, and OpenCode.
+- Add MCP unit and stdio end-to-end tests (`test/mcp.test.ts`).
+- Update bilingual `README.md` and `README.zh-CN.md` with MCP setup guides for Claude Code, Codex CLI, and OpenCode.
+
 ## [0.2.1] - 2026-12-05
 
 - Embed full 30-run SkillsManager A/B benchmark tables and repository link in bilingual `README.md` / `README.zh-CN.md`.

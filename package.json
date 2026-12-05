@@ -1,6 +1,6 @@
 {
   "name": "pi-orange-peel",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
   "type": "module",
   "author": "Francis Chen",
