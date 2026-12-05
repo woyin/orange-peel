@@ -50,6 +50,35 @@ pi -e npm:pi-orange-peel
 
 > 建议将 `.pi/cache/` 加入全局 `~/.gitignore_global`，避免本地索引缓存进入版本库。
 
+### 方式 4：通过 MCP 接入 Claude Code、Codex CLI 与 OpenCode
+
+`pi-orange-peel` 内置零依赖 stdio MCP Server（`orange-peel-mcp`），与 Pi 扩展共享同一套核心引擎和 `.pi/cache/project-index.json` 缓存，一套包四端通用：
+
+- **Claude Code**：
+  ```bash
+  claude mcp add orange-peel -- npx -y -p pi-orange-peel orange-peel-mcp
+  ```
+- **Codex CLI**（`~/.codex/config.toml`）：
+  ```toml
+  [mcp_servers.orange-peel]
+  command = "npx"
+  args = ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+  ```
+- **OpenCode**（`opencode.json`）：
+  ```json
+  {
+    "mcp": {
+      "orange-peel": {
+        "type": "local",
+        "command": ["npx", "-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      }
+    }
+  }
+  ```
+
+> 提示：在 Claude Code / Codex / OpenCode 中，可在全局 `AGENTS.md` / `CLAUDE.md` 增加一行引导，让模型优先调用 MCP 索引工具：  
+> `When index_overview, index_folder, or index_deps tools are available, prefer them for project orientation, directory exports, and file/package dependency lookup before broad grep/find.`
+
 ## 命令与工具
 
 ### 斜杠命令

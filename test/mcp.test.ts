@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createMcpHandler } from "../mcp.ts";
+
+const MCP_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../mcp.ts");
+
+test("MCP handler supports initialize, tools/list, and all 4 index tools", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "src"), { recursive: true });
+  await writeFile(path.join(root, "src/util.ts"), "export const answer = 42;\n");
+  await writeFile(path.join(root, "src/app.ts"), 'import { answer } from "./util.js";\nexport function run() { return answer; }\n');
+
+  const handle = createMcpHandler(root);
+
+  const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } });
+  assert.equal(init?.id, 1);
+  assert.equal((init?.result as { serverInfo: { name: string } }).serverInfo.name, "pi-orange-peel");
+
+  const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+  const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
+  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_refresh"]);
+
+  const overview = await handle({
+    jsonrpc: "2.0", id: 3, method: "tools/call",
+    params: { name: "index_overview", arguments: {} },
+  });
+  const overviewText = (overview?.result as { content: Array<{ text: string }> }).content[0].text;
+  assert.match(overviewText, /2 files/);
+
+  const folder = await handle({
+    jsonrpc: "2.0", id: 4, method: "tools/call",
+    params: { name: "index_folder", arguments: { path: "src" } },
+  });
+  assert.match((folder?.result as { content: Array<{ text: string }> }).content[0].text, /src\/app\.ts/);
+
+  const deps = await handle({
+    jsonrpc: "2.0", id: 5, method: "tools/call",
+    params: { name: "index_deps", arguments: { path: "src/util.ts", direction: "importedBy" } },
+  });
+  assert.match((deps?.result as { content: Array<{ text: string }> }).content[0].text, /src\/app\.ts/);
+
+  const refresh = await handle({
+    jsonrpc: "2.0", id: 6, method: "tools/call",
+    params: { name: "index_refresh", arguments: { force: true } },
+  });
+  assert.match((refresh?.result as { content: Array<{ text: string }> }).content[0].text, /Indexed 2 files/);
+
+  const unknown = await handle({ jsonrpc: "2.0", id: 7, method: "nope/unknown" });
+  assert.equal((unknown?.error as { code: number }).code, -32601);
+});
+
+test("MCP stdio process responds cleanly to newline-delimited JSON-RPC", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-stdio-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, "main.ts"), "export const hello = 'world';\n");
+
+  const output = await new Promise<string>((resolve, reject) => {
+    const child = spawn(process.execPath, [MCP_ENTRY, "--cwd", root], { stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk.toString(); });
+    child.stderr.on("data", chunk => { stderr += chunk.toString(); });
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code !== 0) reject(new Error(`exit ${code}: ${stderr}`));
+      else resolve(stdout);
+    });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "index_overview", arguments: {} } }) + "\n");
+    child.stdin.end();
+  });
+
+  const responses = output.trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(responses.length, 2);
+  assert.equal(responses[0].id, 1);
+  assert.equal(responses[1].id, 2);
+  assert.match(responses[1].result.content[0].text, /1 files/);
+});

@@ -50,6 +50,35 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
 
 > Tip: Add `.pi/cache/` to your global `~/.gitignore_global` so local index caches are never committed.
 
+### Option 4: Use via MCP in Claude Code, Codex CLI, and OpenCode
+
+`pi-orange-peel` ships a zero-dependency stdio MCP server (`orange-peel-mcp`) that shares the exact same indexing engine and `.pi/cache/project-index.json` cache across all agents:
+
+- **Claude Code**:
+  ```bash
+  claude mcp add orange-peel -- npx -y -p pi-orange-peel orange-peel-mcp
+  ```
+- **Codex CLI** (`~/.codex/config.toml`):
+  ```toml
+  [mcp_servers.orange-peel]
+  command = "npx"
+  args = ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+  ```
+- **OpenCode** (`opencode.json`):
+  ```json
+  {
+    "mcp": {
+      "orange-peel": {
+        "type": "local",
+        "command": ["npx", "-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      }
+    }
+  }
+  ```
+
+> Tip for Claude Code / Codex / OpenCode: Add one line to your global `AGENTS.md` / `CLAUDE.md` so the agent actively uses the MCP tools:  
+> `When index_overview, index_folder, or index_deps tools are available, prefer them for project orientation, directory exports, and file/package dependency lookup before broad grep/find.`
+
 ## Commands & Tools
 
 ### Slash Commands
