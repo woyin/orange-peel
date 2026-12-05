@@ -1,21 +1,34 @@
 {
   "name": "orange-peel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
   "type": "module",
+  "author": "Francis Chen",
   "license": "MIT",
   "keywords": [
     "pi-package",
     "pi-extension",
     "project-index",
     "repo-map",
-    "dependency-graph"
+    "dependency-graph",
+    "coding-agent"
   ],
   "repository": {
     "type": "git",
     "url": "https://github.com/woyin/orange-peel.git"
   },
   "homepage": "https://github.com/woyin/orange-peel#readme",
+  "bugs": {
+    "url": "https://github.com/woyin/orange-peel/issues"
+  },
+  "files": [
+    "index.ts",
+    "src/",
+    "scripts/",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
   "pi": {
     "extensions": ["./index.ts"]
   },

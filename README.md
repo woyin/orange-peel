@@ -1,14 +1,26 @@
 # orange-peel
 
-面向 Pi 的非侵入式项目多级索引与依赖地图扩展：剥开表层，快速看清项目结构。
+**English** | [简体中文](README.zh-CN.md)
 
-扩展在 Pi 会话启动时增量扫描项目，并在成功的 `write` 或 `edit` 操作后自动更新对应文件。扩展只读取源码，绝不改写业务文件。索引缓存位于项目的 `.pi/cache/project-index.json`，可随时删除并重建。
+A non-intrusive, deterministic multi-level project index and dependency map extension for [Pi](https://github.com/badlogic/pi-mono). Peel away the surface noise and give coding agents an instant structural map without touching your source files.
 
-## 安装与加载
+## Why orange-peel
 
-### 方式 1：作为 Pi Git 包安装（推荐）
+Traditional AI index systems inject self-referential comment headers into every source file and commit generated `FOLDER_INDEX.md` files into Git, causing noisy diffs, stale docs, and extra LLM hook costs.
 
-在 `~/.pi/agent/settings.json` 的 `packages` 中添加：
+`orange-peel` takes a modern, non-intrusive approach:
+
+- **Zero source mutation**: Never writes comment headers or modifies business code.
+- **0-token incremental maintenance**: Runs deterministically inside the Pi process on `session_start` and after successful `write`/`edit` tool calls.
+- **Externalized atomic cache**: Persists index data to `<cwd>/.pi/cache/project-index.json` using atomic temp-file writes; delete anytime to rebuild.
+- **Zero runtime dependencies**: Uses only Node.js built-ins and Pi's bundled TypeBox runtime.
+- **Compact context + on-demand tools**: Injects a bounded (≤1000 chars) top-level repository map into `before_agent_start` and exposes targeted query tools so the agent fetches details only when needed.
+
+## Installation
+
+### Option 1: Install as a Pi Git Package (Recommended)
+
+Add to `~/.pi/agent/settings.json`:
 
 ```json
 {
@@ -18,59 +30,89 @@
 }
 ```
 
-### 方式 2：复制到全局或项目扩展目录
+### Option 2: Copy to Global or Project Extensions Directory
 
-- 全局（所有项目生效）：`~/.pi/agent/extensions/orange-peel/`
-- 项目级（仅当前项目生效）：`.pi/extensions/orange-peel/`
+- Global (all projects): `~/.pi/agent/extensions/orange-peel/`
+- Project-local (current project only): `.pi/extensions/orange-peel/`
 
-放置后在 Pi 中执行 `/reload`。
+Then run `/reload` inside Pi.
 
-### 方式 3：临时试用
+### Option 3: Try Temporarily
 
 ```bash
 pi -e ./index.ts
 ```
 
-Pi 运行时已提供 TypeBox，扩展无需安装外部运行时依赖。
+> Tip: Add `.pi/cache/` to your global `~/.gitignore_global` so local index caches are never committed.
 
-## 命令与工具
+## Commands & Tools
 
-### 斜杠命令
-- `/index-refresh`：增量刷新索引。加 `--force` 可重新分析所有符合条件的文件。
-- `/index-status`：显示已索引文件数、目录数和缓存位置。
-- `/index-export [path]`：导出包含 Mermaid 目录依赖图的 `PROJECT_INDEX.md`（目标文件必须尚不存在，避免误覆盖）。
-- `/index-clean-legacy [--apply] [--include-configs]`：扫描并清理旧版侵入式 `PROJECT_INDEX.md`、`FOLDER_INDEX.md` 与源码顶部自指文件头（默认只读预览；加 `--apply` 执行清理并自动刷新索引，加 `--include-configs` 同时删除旧插件配置文件）。
+### Slash Commands
 
-### 模型工具
-- `index_overview`：查看项目全局概览、语言分布、顶层目录与目录级依赖边。
-- `index_folder`：查看指定目录下的文件、导出符号与内外依赖。
-- `index_deps`：查询单文件的正向依赖（`imports`）与反向引用（`importedBy`）。
-- `index_refresh`：触发增量或全量刷新。
+| Command | Description |
+|---|---|
+| `/index-refresh [--force]` | Incrementally refresh the project index (`--force` reanalyzes all eligible files). |
+| `/index-status` | Show indexed file count, folder count, and cache file location. |
+| `/index-export [path]` | Export a human-readable `PROJECT_INDEX.md` with a Mermaid folder dependency graph (refuses to overwrite existing files). |
+| `/index-clean-legacy [--apply] [--include-configs]` | Scan and remove legacy intrusive `PROJECT_INDEX.md`, `FOLDER_INDEX.md`, and top-of-file self-referential headers (dry-run by default). |
 
-扩展还会在 `before_agent_start` 时将不超过 1000 个字符的项目概览注入 Pi 系统提示的 `project_index` 段落。
+### LLM Tools
 
-## 静态分析范围
+| Tool | Purpose |
+|---|---|
+| `index_overview` | Compact project summary: language breakdown, top-level folders, key exports, and folder-to-folder dependency edges. |
+| `index_folder` | List files, exports, and internal/external imports inside one folder (use `.` for project root). |
+| `index_deps` | Query `imports`, `importedBy`, or `both` for a file or Go package directory. |
+| `index_refresh` | Trigger an incremental or full re-index. |
 
-- 支持常见导入与导出语法提取（TypeScript/JavaScript、Python、Go、Rust、Java/Kotlin、C/C++、C#、Swift、PHP、Ruby）。
-- 内部依赖解析（`resolvedImports` 与 `importedBy`）支持 JavaScript/TypeScript 相对路径，以及基于 `go.mod` 的 Go 内部包路径（同时支持按包目录查询反向依赖）；目录概览会自动排除/降权 `*_test.go` 等测试文件符号。
-- 自动跳过常见依赖、构建与工具目录（如 `node_modules`、`.git`、`dist`、`.pi` 等）、符号链接以及大于 512 KiB 的文件。
+On `before_agent_start`, `orange-peel` also populates `systemPromptOptions.sections.project_index` (≤1000 chars) and adds a concise `promptGuidelines` rule nudging the model to prefer `index_deps` and `index_folder` before broad `grep`/`find`.
 
-## 清理旧版侵入式索引
+## Static Analysis Scope
 
-如果目标项目曾使用 `project-multilevel-index` 生成过静态索引文件和源码头部注释，可以直接在 Pi 中运行 `/index-clean-legacy`（默认预览，确认后运行 `/index-clean-legacy --apply`），也可以在终端使用附带的独立脚本安全清理（同样默认为只读预览模式）：
+- **Languages**: TypeScript/JavaScript, Go, Python, Rust, Java, Kotlin, C/C++, C#, Swift, PHP, Ruby (with comment & string-literal stripping to avoid false matches).
+- **Internal dependency resolution (`resolvedImports` & `importedBy`)**:
+  - JavaScript/TypeScript relative paths (including `.js` → `.ts`/`.tsx` and `/index.*` resolution).
+  - Go internal packages resolved via `go.mod` module prefix (supports querying `index_deps` by either file path or Go package directory).
+- **Test-file export filtering**: Overview summaries prioritize production exports and filter out Go `Test*`/`Benchmark*`/`Example*`/`Fuzz*` symbols.
+- **Safety skips**: Ignores common dependency/build directories (`node_modules`, `.git`, `dist`, `build`, `.next`, `target`, `vendor`, `.pi`, etc.), symlinks, and files larger than 512 KiB.
+
+## Cleaning Legacy Intrusive Indexes
+
+If a repository previously used `project-multilevel-index` (static `PROJECT_INDEX.md` / `FOLDER_INDEX.md` and `Input/Output/Pos` file headers), you can clean it safely via either:
+
+- **Inside Pi**: Run `/index-clean-legacy` (dry-run preview), then `/index-clean-legacy --apply` (add `--include-configs` to also remove legacy plugin configs).
+- **Standalone CLI script** (zero dependencies, dry-run by default):
 
 ```bash
-# 1. 预览将被清理的静态索引、顶部自指文件头与旧配置文件
+# 1. Preview what will be removed (read-only)
 node scripts/clean-legacy-index.mjs /path/to/your-project
 
-# 2. 确认无误后执行清理（如需同时删除旧规则/配置文件，追加 --include-configs）
+# 2. Apply cleanup (preserves shebangs, <?php, and human-written doc comments above Input:)
 node scripts/clean-legacy-index.mjs /path/to/your-project --apply
+
+# 3. Also remove known legacy plugin/rule configs
+node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-configs
 ```
 
-## 测试
+## Benchmark Highlights
+
+Evaluated via a 30-run controlled A/B benchmark across 3 models (`Sol-6.2`, `DeepSeek-V4.1`, `GLM-5.4`, `thinking: low`) on a real 184-file Go repository (`SkillsManager`):
+
+- **Overall net token savings**: **-14.7%** across all 5 task categories (**-23.9%** on `GLM-5.4`, **-10.1%** on `Sol-6.2`, **-8.1%** on `DeepSeek-V4.1`).
+- **Cold-start architecture overview (T1)**: **-51.0% tokens**, **-30.1% latency**, **-47.9% tool calls**.
+- **Cross-module impact analysis (T2, with `promptGuidelines`)**: **-55.3% tokens**, **-43.3% latency**, **-76.9% tool calls** (100% `index_*` tool adoption across all 3 models).
+- **Single-file local control task (T5)**: Only ~900–1,150 tokens fixed context overhead.
+
+Full methodology and per-run data: [docs/benchmark-skills-manager.md](docs/benchmark-skills-manager.md).
+
+## Testing
 
 ```bash
 npm test
 ```
 
-测试使用支持直接运行 TypeScript 和 `node:module` 中 `registerHooks` 的 Node.js 版本（如 Node.js 24+）。
+Requires Node.js 24+ (native TypeScript execution and `node:module` `registerHooks`).
+
+## License
+
+[MIT](LICENSE)
