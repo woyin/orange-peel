@@ -20,6 +20,6 @@
     "extensions": ["./index.ts"]
   },
   "scripts": {
-    "test": "node --test test/indexer.test.ts"
+    "test": "node --test test/*.test.ts"
   }
 }

@@ -54,6 +54,18 @@ Pi 运行时已提供 TypeBox，扩展无需安装外部运行时依赖。
 - 内部相对路径依赖解析（`resolvedImports` 与 `importedBy`）目前针对 JavaScript 和 TypeScript 模块。
 - 自动跳过常见依赖、构建与工具目录（如 `node_modules`、`.git`、`dist`、`.pi` 等）、符号链接以及大于 512 KiB 的文件。
 
+## 清理旧版侵入式索引
+
+如果目标项目曾使用 `project-multilevel-index` 生成过静态索引文件和源码头部注释，可使用附带的独立脚本安全清理（默认为只读预览模式）：
+
+```bash
+# 1. 预览将被清理的静态索引、顶部自指文件头与旧配置文件
+node scripts/clean-legacy-index.mjs /path/to/your-project
+
+# 2. 确认无误后执行清理（如需同时删除旧规则/配置文件，追加 --include-configs）
+node scripts/clean-legacy-index.mjs /path/to/your-project --apply
+```
+
 ## 测试
 
 ```bash
