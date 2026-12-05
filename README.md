@@ -21,27 +21,32 @@ Traditional AI index systems inject self-referential comment headers into every 
 ### Option 1: Install from npm (Recommended)
 
 ```bash
+# Global (all projects)
 pi install npm:pi-orange-peel
+
+# Project-local (writes to .pi/settings.json)
+pi install -l npm:pi-orange-peel
 ```
 
-Or install from GitHub:
+Or install directly from GitHub:
 
 ```bash
 pi install git:github.com/woyin/orange-peel
 ```
 
-### Option 2: Copy to Global or Project Extensions Directory
-
-- Global (all projects): `~/.pi/agent/extensions/orange-peel/`
-- Project-local (current project only): `.pi/extensions/orange-peel/`
-
-Then run `/reload` inside Pi.
-
-### Option 3: Try Temporarily
+### Option 2: Try Without Installing
 
 ```bash
-pi -e ./index.ts
+pi -e npm:pi-orange-peel
 ```
+
+### Option 3: Local Development / Manual Copy
+
+- Global: copy to `~/.pi/agent/extensions/orange-peel/`
+- Project-local: copy to `.pi/extensions/orange-peel/`
+- Single-run local test: `pi -e ./index.ts`
+
+Run `/reload` inside an existing Pi session to load updates, or `pi update --extensions` to upgrade an installed npm/git package.
 
 > Tip: Add `.pi/cache/` to your global `~/.gitignore_global` so local index caches are never committed.
 

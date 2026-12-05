@@ -21,27 +21,32 @@
 ### 方式 1：从 npm 安装（推荐）
 
 ```bash
+# 全局安装（所有项目生效）
 pi install npm:pi-orange-peel
+
+# 仅当前项目安装（写入 .pi/settings.json）
+pi install -l npm:pi-orange-peel
 ```
 
-或从 GitHub 安装：
+或直接从 GitHub 安装：
 
 ```bash
 pi install git:github.com/woyin/orange-peel
 ```
 
-### 方式 2：复制到全局或项目扩展目录
-
-- 全局（所有项目生效）：`~/.pi/agent/extensions/orange-peel/`
-- 项目级（仅当前项目生效）：`.pi/extensions/orange-peel/`
-
-放置后在 Pi 中执行 `/reload`。
-
-### 方式 3：临时试用
+### 方式 2：免安装临时试用
 
 ```bash
-pi -e ./index.ts
+pi -e npm:pi-orange-peel
 ```
+
+### 方式 3：本地开发 / 手动复制
+
+- 全局：复制到 `~/.pi/agent/extensions/orange-peel/`
+- 项目级：复制到 `.pi/extensions/orange-peel/`
+- 本地源码单次测试：`pi -e ./index.ts`
+
+已有会话中执行 `/reload` 生效；通过 npm/git 安装后可用 `pi update --extensions` 升级版本。
 
 > 建议将 `.pi/cache/` 加入全局 `~/.gitignore_global`，避免本地索引缓存进入版本库。
 
