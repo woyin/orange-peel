@@ -146,6 +146,10 @@ npm test
 
 需要 Node.js 24+（支持直接运行 TypeScript 与 `node:module` 中的 `registerHooks`）。
 
+## 致谢与灵感来源
+
+本项目受 [Claudate/project-multilevel-index](https://github.com/Claudate/project-multilevel-index)（MIT 许可证）的多级项目索引理念启发。`orange-peel` 面向现代 Coding Agent（Pi）将该思路重构为零源码侵入、确定性 0-token 维护的外置缓存扩展，并提供 `/index-clean-legacy` 与 `scripts/clean-legacy-index.mjs` 帮助已使用过旧版静态索引与文件头注释的项目平滑迁移。
+
 ## 许可证
 
 [MIT](LICENSE)

@@ -146,6 +146,10 @@ npm test
 
 Requires Node.js 24+ (native TypeScript execution and `node:module` `registerHooks`).
 
+## Credits & Inspiration
+
+Inspired by [Claudate/project-multilevel-index](https://github.com/Claudate/project-multilevel-index) (MIT License) and its multi-level project indexing concept. `orange-peel` reimagines that idea for modern coding agents in Pi with zero source mutation, deterministic 0-token incremental caching, and built-in migration tooling (`/index-clean-legacy` and `scripts/clean-legacy-index.mjs`) for repositories transitioning away from static index files and file-header comments.
+
 ## License
 
 [MIT](LICENSE)
