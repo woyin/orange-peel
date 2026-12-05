@@ -135,6 +135,38 @@ test("missing, corrupt, and wrong-root caches are ignored", async t => {
   assert.equal((await indexer.refresh()).updated, 4);
 });
 
+test("Go go.mod internal package resolution and *_test.go export filtering", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "pi-project-index-go-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "cmd"), { recursive: true });
+  await mkdir(path.join(root, "internal/registry"), { recursive: true });
+  await writeFile(path.join(root, "go.mod"), "module example.com/demo\n\ngo 1.24\n");
+  await writeFile(
+    path.join(root, "internal/registry/store.go"),
+    'package registry\n\ntype Store struct{}\nfunc NewStore() *Store { return nil }\n',
+  );
+  await writeFile(
+    path.join(root, "internal/registry/store_test.go"),
+    'package registry\nimport "testing"\nfunc TestStore(t *testing.T) {}\nfunc BenchmarkStore(b *testing.B) {}\n',
+  );
+  await writeFile(
+    path.join(root, "cmd/root.go"),
+    'package cmd\nimport (\n\t"fmt"\n\t"example.com/demo/internal/registry"\n)\nfunc Execute() { fmt.Println(registry.NewStore()) }\n',
+  );
+
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh(true);
+
+  const regFolder = indexer.getFolders().find(f => f.path === "internal/registry")!;
+  assert.deepEqual(regFolder.exports, ["NewStore", "Store"]);
+  const cmdFolder = indexer.getFolders().find(f => f.path === "cmd")!;
+  assert.deepEqual(cmdFolder.internalDeps, ["internal/registry"]);
+
+  assert.deepEqual(indexer.getDependencies("cmd/root.go", "imports").resolvedImports, ["internal/registry"]);
+  assert.deepEqual(indexer.getDependencies("internal/registry", "importedBy").importedBy, ["cmd/root.go"]);
+  assert.deepEqual(indexer.getDependencies("internal/registry/store.go", "importedBy").importedBy, ["cmd/root.go"]);
+});
+
 test("overview, folder, dependency, and Markdown reports", async t => {
   const { indexer } = await fixture(t);
   await indexer.refresh();

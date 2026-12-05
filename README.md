@@ -52,7 +52,7 @@ Pi 运行时已提供 TypeBox，扩展无需安装外部运行时依赖。
 ## 静态分析范围
 
 - 支持常见导入与导出语法提取（TypeScript/JavaScript、Python、Go、Rust、Java/Kotlin、C/C++、C#、Swift、PHP、Ruby）。
-- 内部相对路径依赖解析（`resolvedImports` 与 `importedBy`）目前针对 JavaScript 和 TypeScript 模块。
+- 内部依赖解析（`resolvedImports` 与 `importedBy`）支持 JavaScript/TypeScript 相对路径，以及基于 `go.mod` 的 Go 内部包路径（同时支持按包目录查询反向依赖）；目录概览会自动排除/降权 `*_test.go` 等测试文件符号。
 - 自动跳过常见依赖、构建与工具目录（如 `node_modules`、`.git`、`dist`、`.pi` 等）、符号链接以及大于 512 KiB 的文件。
 
 ## 清理旧版侵入式索引
