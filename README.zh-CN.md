@@ -136,7 +136,7 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 
 > **实测结论**：`orange-peel` 在**冷启动全局认知（T1，省 51% Token）**与**跨模块影响面分析（T2，省 55% Token、少 77% 工具调用）**上收益显著；在单文件局部深读（T5）中仅带来约 900–1,150 tokens 的极低固定开销；而在需要逐行通读多文件正文的深读任务（T3/T4）中，收益基本持平。
 
-完整方法论、测试 Prompt 与全部 33 轮明细数据见：[docs/benchmark-skills-manager.md](docs/benchmark-skills-manager.md)。
+完整方法论、测试 Prompt 与全部 33 轮明细数据见：[docs/benchmark-skills-manager.zh-CN.md](docs/benchmark-skills-manager.zh-CN.md)。
 
 ## 测试
 
