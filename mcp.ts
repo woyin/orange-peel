@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync, realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +19,8 @@ interface JsonRpcResponse {
   result?: unknown;
   error?: { code: number; message: string };
 }
+
+const { version } = JSON.parse(readFileSync(new URL(import.meta.url.endsWith(".ts") ? "./package.json" : "../package.json", import.meta.url), "utf8")) as { version: string };
 
 const TOOLS = [
   {
@@ -103,7 +106,7 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
         result: {
           protocolVersion,
           capabilities: { tools: {} },
-          serverInfo: { name: "pi-orange-peel", version: "0.3.0" },
+          serverInfo: { name: "pi-orange-peel", version },
         },
       };
     }
@@ -198,6 +201,16 @@ function startStdioServer() {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isMainScript(entry: string | undefined): boolean {
+  if (!entry || entry === "-") return false;
+  try {
+    return realpathSync(entry) === fileURLToPath(import.meta.url);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return false;
+  }
+}
+
+if (isMainScript(process.argv[1])) {
   startStdioServer();
 }

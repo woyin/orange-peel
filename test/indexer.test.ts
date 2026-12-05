@@ -56,7 +56,7 @@ test("Python, Go, and Rust extract imports and public symbols", () => {
   assert.deepEqual(analyzeSource([
     "# from ignored import thing", '"""\nimport ignored\n"""', "import os as system, json", "from foo.bar import baz",
     "from . import sibling", "def _private(): pass", "async def run(): pass", "class Worker:", "    def method(self): pass",
-  ].join("\n"), "Python"), { imports: [".", "foo.bar", "json", "os"], exports: ["Worker", "run"] });
+  ].join("\n"), "Python"), { imports: [".sibling", "foo.bar", "json", "os"], exports: ["Worker", "run"] });
   assert.deepEqual(analyzeSource([
     'import "solo"', 'import (\n alias "pkg/one"\n _ "pkg/two"\n // "ignored"\n)',
     "func Run() {}", "func (r Runner) Start() {}", "func hidden() {}", "type Runner struct{}", "var V int", "const C = 1",
@@ -126,8 +126,8 @@ test("missing, corrupt, and wrong-root caches are ignored", async t => {
   const indexer = new ProjectIndexer(root, { cachePath: ".pi/custom.json" });
   await indexer.loadCache();
   assert.deepEqual(Object.keys(indexer.getCache().files), []);
-  for (const invalid of ["{", JSON.stringify({ version: 1, root, updatedAt: "", files: { "main.ts": null } }),
-    JSON.stringify({ version: 1, root: "/other", files: {} })]) {
+  for (const invalid of ["{", JSON.stringify({ version: 2, root, updatedAt: "", files: { "main.ts": null } }),
+    JSON.stringify({ version: 2, root: "/other", files: {} })]) {
     await put(".pi/custom.json", invalid);
     await indexer.loadCache();
     assert.deepEqual(Object.keys(indexer.getCache().files), []);
@@ -286,4 +286,122 @@ test("extension tools, commands, and lifecycle events work together", async t =>
 
   await emit("session_start", {}, { ...ctx, cwd: path.join(root, "absent") });
   assert.equal(notices.at(-1)?.level, "warning");
+});
+
+test("TypeScript paths resolve aliases and follow config-only changes", async t => {
+  const { root, put } = await fixture(t);
+  await put("src/app.ts", 'import "@app/exact"; import "@app/other.js"; import "@app/deep/feature"; import "@app/missing"; import "@outside";');
+  for (const file of ["lib/exact.ts", "lib/other.ts", "preferred/index.ts", "deep/feature/index.ts"]) await put(`src/${file}`, "");
+  await put("tsconfig.json", `{
+    // Path aliases are read as JSONC.
+    "compilerOptions": {"baseUrl": "src", "paths": {
+      "@app/*": ["missing/*", "lib/*"],
+      "@app/deep/*": ["deep/*"],
+      "@app/exact": ["preferred"],
+      "@outside": ["../../outside/index.ts"],
+    }},
+  }`);
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh();
+  assert.deepEqual(indexer.getDependencies("src/app.ts", "both").resolvedImports,
+    ["src/deep/feature/index.ts", "src/lib/other.ts", "src/preferred/index.ts"]);
+  assert.deepEqual(indexer.getDependencies("src/preferred/index.ts", "importedBy").importedBy, ["src/app.ts"]);
+  assert.match(formatFolder(indexer, "src"), /External imports: @app\/missing, @outside/);
+  assert.match(formatOverview(indexer), /src → src\/preferred/);
+  await put("tsconfig.json", '{"compilerOptions":{"paths":{"@app/exact":["./src/lib/exact"]}}}');
+  assert.equal((await indexer.refresh()).updated, 0);
+  assert.deepEqual(indexer.getDependencies("src/app.ts", "imports").resolvedImports, ["src/lib/exact.ts"]);
+  const reloaded = new ProjectIndexer(root);
+  await reloaded.loadCache();
+  assert.deepEqual(reloaded.getDependencies("src/app.ts", "imports").resolvedImports, ["src/lib/exact.ts"]);
+  await rm(path.join(root, "tsconfig.json"));
+  await indexer.updateFile("tsconfig.json");
+  assert.deepEqual(indexer.getDependencies("src/app.ts", "imports").resolvedImports, []);
+});
+
+test("refresh recomputes Go dependencies after a module-only change", async t => {
+  const { root, put } = await fixture(t);
+  await put("go.mod", "module example.com/original\n");
+  await put("cmd/main.go", 'package main\nimport "example.com/original/lib"\n');
+  await put("lib/value.go", "package lib\n");
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh();
+  assert.deepEqual(indexer.getDependencies("cmd/main.go", "imports").resolvedImports, ["lib"]);
+  await put("go.mod", "module example.com/replacement\n");
+  assert.equal((await indexer.refresh()).updated, 0);
+  assert.deepEqual(indexer.getDependencies("cmd/main.go", "imports").resolvedImports, []);
+});
+
+test("CommonJS static exports and Python __all__ exclude comments and dynamic declarations", () => {
+  assert.deepEqual(analyzeSource(`
+    // exports.comment = 1;
+    const message = "exports.string = 1";
+    exports.first = 1;
+    module.exports.second = 2;
+    module.exports = { first, second: { nested: true }, 'third': true, [dynamic]: true };
+    another.exports.ignored = 3;
+  `, "JavaScript").exports, ["first", "second", "third"]);
+  assert.deepEqual(analyzeSource(`
+"""
+__all__ = ["string"]
+"""
+# __all__ = ["comment"]
+__all__ = (
+    "_visible",
+    'other',
+)
+def hidden(): pass
+`, "Python").exports, ["_visible", "other"]);
+  assert.deepEqual(analyzeSource('__all__ = []\ndef hidden(): pass', "Python").exports, []);
+  assert.deepEqual(analyzeSource('__all__ = [choose()]\ndef visible(): pass', "Python").exports, ["visible"]);
+});
+
+test("Python relative imports resolve unique modules and report reverse dependencies", async t => {
+  const { root, put } = await fixture(t);
+  await put("pkg/sub/app.py", "from . import (\n    sibling as local,\n    ambiguous,\n)\nfrom ..models import User\nfrom ...outside import Bad\n");
+  for (const file of ["pkg/models/__init__.py", "pkg/sub/sibling.py", "pkg/sub/ambiguous.py", "pkg/sub/ambiguous/__init__.py", "outside.py"]) await put(file, "");
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh();
+  assert.deepEqual(indexer.getDependencies("pkg/sub/app.py", "imports").resolvedImports,
+    ["pkg/models/__init__.py", "pkg/sub/sibling.py"]);
+  assert.deepEqual(indexer.getDependencies("pkg/sub/sibling.py", "importedBy").importedBy, ["pkg/sub/app.py"]);
+  assert.match(formatFolder(indexer, "pkg/sub"), /Relative specifiers: \.\.\.outside, \.\.models, \.ambiguous, \.sibling/);
+});
+
+test("Node imports use the closest package scope and refresh after manifest changes", async t => {
+  const { root, put } = await fixture(t);
+  await put("package.json", JSON.stringify({ imports: { "#shared": "./root.js" } }));
+  await put("root.js", "");
+  await put("root-user.js", 'import "#shared";');
+  await put("nested/src/app.js", 'import "#shared"; import "#fn/math"; import "#conditional"; import "#escape";');
+  await put("nested/math.js", "");
+  await put("nested/replacement.js", "");
+  await put("nested/package.json", JSON.stringify({ imports: {
+    "#fn/*": "./*.js",
+    "#escape": "./../root.js",
+    "#conditional": { node: "./math.js" },
+  } }));
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh();
+  assert.deepEqual(indexer.getDependencies("root-user.js", "imports").resolvedImports, ["root.js"]);
+  assert.deepEqual(indexer.getDependencies("nested/src/app.js", "imports").resolvedImports, ["nested/math.js"]);
+  assert.deepEqual(indexer.getDependencies("nested/math.js", "importedBy").importedBy, ["nested/src/app.js"]);
+  await put("nested/package.json", '{"imports":{"#shared":"./replacement.js"}}');
+  assert.equal((await indexer.refresh()).updated, 0);
+  assert.deepEqual(indexer.getDependencies("nested/src/app.js", "imports").resolvedImports, ["nested/replacement.js"]);
+  assert.match(formatFolder(indexer, "nested/src"), /External imports: #conditional, #escape, #fn\/math/);
+});
+
+test("version 1 caches rebuild source analysis on refresh", async t => {
+  const { root, put } = await fixture(t);
+  await put("common.js", "exports.answer = 42;\n");
+  const indexer = new ProjectIndexer(root);
+  await indexer.refresh();
+  const previous = indexer.getCache();
+  previous.files["common.js"].exports = [];
+  await put(".pi/cache/project-index.json", JSON.stringify({ ...previous, version: 1 }));
+  const reloaded = new ProjectIndexer(root);
+  await reloaded.loadCache();
+  await reloaded.refresh();
+  assert.deepEqual(reloaded.getCache().files["common.js"].exports, ["answer"]);
 });

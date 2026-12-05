@@ -6,6 +6,7 @@ export interface FileEntry {
   size: number;
   imports: string[];
   resolvedImports: string[];
+  resolvedSpecifiers?: string[];
   exports: string[];
 }
 
@@ -18,7 +19,7 @@ export interface FolderSummary {
 }
 
 export interface IndexCache {
-  version: 1;
+  version: 2;
   root: string;
   updatedAt: string;
   files: Record<string, FileEntry>;

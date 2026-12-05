@@ -39,12 +39,13 @@ export function formatFolder(indexer: ProjectIndexer, folderPath: string): strin
   const files = Object.values(cache.files).filter(file => file.folder === folder).sort((a, b) => a.path.localeCompare(b.path));
   if (files.length === 0) return `No indexed files in ${folder}.`;
   return [`${folder} · ${files.length} files`, ...files.flatMap(file => {
-    const relative = (specifier: string) => specifier.startsWith("./") || specifier.startsWith("../");
+    const relative = (specifier: string) => file.language === "Python"
+      ? specifier.startsWith(".") : specifier.startsWith("./") || specifier.startsWith("../");
     return [
       `- ${file.path} (${file.language})`,
       `  Exports: ${summarize(file.exports)}`,
       `  Internal imports: ${summarize(file.resolvedImports)}`,
-      `  External imports: ${summarize(file.imports.filter(specifier => !relative(specifier)))}`,
+      `  External imports: ${summarize(file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier)))}`,
       `  Relative specifiers: ${summarize(file.imports.filter(relative))}`,
     ];
   })].join("\n");

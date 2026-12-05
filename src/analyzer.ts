@@ -69,6 +69,26 @@ function stripComments(source: string, language: string) {
   return { text: chars.join(""), literals };
 }
 
+function collectObjectKeys(text: string, literals: Uint8Array, start: number, exports: Set<string>) {
+  const keys: string[] = [];
+  let depth = 0;
+  let property = start;
+  for (let i = start; i < text.length; i++) {
+    if (literals[i]) continue;
+    const char = text[i];
+    if (depth === 0 && (char === "," || char === "}")) {
+      const key = text.slice(property, i).match(/^\s*(?:([\w$]+)|(['"])([\w$]+)\2)\s*(?=:|\(|$)/);
+      if (key) keys.push(key[1] ?? key[3]);
+      if (char === "}") {
+        for (const name of keys) exports.add(name);
+        return;
+      }
+      property = i + 1;
+    } else if ("{[(".includes(char)) depth++;
+    else if ("}])".includes(char)) depth--;
+  }
+}
+
 export function analyzeSource(source: string, language: string): { imports: string[]; exports: string[] } {
   const { text, literals } = stripComments(source, language);
   const imports = new Set<string>();
@@ -97,10 +117,24 @@ export function analyzeSource(source: string, language: string): { imports: stri
         exports.add("default");
         if (name) exports.add(name);
       }
+      collect(exports, /(?<![\w$.])(?:module\s*\.\s*)?exports\s*\.\s*([\w$]+)\s*=(?!=|>)/g);
+      for (const match of matches(/(?<![\w$.])module\s*\.\s*exports\s*=\s*\{/g)) {
+        collectObjectKeys(text, literals, match.index + match[0].length, exports);
+      }
       break;
     }
     case "Python":
-      collect(imports, /^[ \t]*from[ \t]+([.\w]+)[ \t]+import\b/gm);
+      for (const [, module, names] of matches(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]*(\([^)]*\)|[^\r\n;]*)/gm)) {
+        if (!/^\.+$/.test(module)) {
+          imports.add(module);
+          continue;
+        }
+        for (const part of names.replace(/^\(|\)$/g, "").split(",")) {
+          const name = part.trim().match(/^\w+/)?.[0];
+          if (name) imports.add(module + name);
+          else if (part.trim() === "*") imports.add(module);
+        }
+      }
       for (const [, list] of matches(/^[ \t]*import[ \t]+([^\r\n;]+)/gm)) {
         for (const item of list.split(",")) {
           const name = item.trim().match(/^[\w.]+/);
@@ -108,6 +142,14 @@ export function analyzeSource(source: string, language: string): { imports: stri
         }
       }
       collect(exports, /^(?:async[ \t]+)?(?:def|class)[ \t]+([^\W_]\w*)\b/gm);
+      for (const [, container, values, end] of matches(/^__all__[ \t]*=[ \t]*([[(])((?:\s*(?:'\w+'|"\w+")\s*,)*\s*(?:(?:'\w+'|"\w+")\s*)?)([\])])[ \t\r]*(?=$|;)/gm)) {
+        const assignment = values.matchAll(/(['"])(\w+)\1/g);
+        const names = [...assignment].map(match => match[2]);
+        if (end !== (container === "(" ? ")" : "]") ||
+            (container === "(" && names.length === 1 && !values.includes(","))) continue;
+        exports.clear();
+        for (const name of names) exports.add(name);
+      }
       break;
     case "Go":
       collect(imports, /^[ \t]*import[ \t]+(?:[\w.]+[ \t]+)?["`]([^"`\n]+)["`]/gm);

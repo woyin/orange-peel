@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -21,6 +21,9 @@ test("MCP handler supports initialize, tools/list, and all 4 index tools", async
   const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } });
   assert.equal(init?.id, 1);
   assert.equal((init?.result as { serverInfo: { name: string } }).serverInfo.name, "pi-orange-peel");
+
+  const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal((init?.result as { serverInfo: { version: string } }).serverInfo.version, version);
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
@@ -82,4 +85,35 @@ test("MCP stdio process responds cleanly to newline-delimited JSON-RPC", async t
   assert.equal(responses[0].id, 1);
   assert.equal(responses[1].id, 2);
   assert.match(responses[1].result.content[0].text, /1 files/);
+});
+
+test("MCP queries reuse unchanged caches and reflect external edits", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-refresh-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const handle = createMcpHandler(root);
+  const folder = async () => {
+    const result = await handle({ id: 1, method: "tools/call", params: { name: "index_folder", arguments: { path: "." } } });
+    return (result?.result as { content: Array<{ text: string }> }).content[0].text;
+  };
+  const source = path.join(root, "one.ts");
+  const renamed = path.join(root, "two.ts");
+  const cache = path.join(root, ".pi/cache/project-index.json");
+  await writeFile(source, "export const original = 1;\n");
+  const original = await folder();
+  assert.match(original, /original/);
+  const before = await stat(cache);
+  assert.equal(await folder(), original);
+  const after = await stat(cache);
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mtimeMs, before.mtimeMs);
+  await writeFile(source, "export const replacement = 2;\n");
+  assert.match(await folder(), /replacement/);
+  await writeFile(path.join(root, "added.ts"), "export const added = 1;\n");
+  assert.match(await folder(), /added\.ts/);
+  await rename(source, renamed);
+  const renamedOutput = await folder();
+  assert.match(renamedOutput, /two\.ts/);
+  assert.doesNotMatch(renamedOutput, /one\.ts/);
+  await rm(renamed);
+  assert.doesNotMatch(await folder(), /two\.ts/);
 });

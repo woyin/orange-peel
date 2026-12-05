@@ -43,17 +43,47 @@ function parseGoModule(goMod: string): string | undefined {
   }
 }
 
+function parseTsPaths(source: string) {
+  if (!source) return;
+  try {
+    const json = source.replace(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+      token => token.startsWith("/") ? " " : token)
+      .replace(/"(?:\\[\s\S]|[^"\\])*"|,(?=\s*[}\]])/g, token => token === "," ? "" : token);
+    const options = JSON.parse(json.replace(/^\uFEFF/, ""))?.compilerOptions;
+    if (!options?.paths || typeof options.paths !== "object" || Array.isArray(options.paths)) return;
+    const base = typeof options.baseUrl === "string" ? options.baseUrl : ".";
+    const rules = Object.entries(options.paths).flatMap(([pattern, targets]) => {
+      const star = pattern.indexOf("*");
+      if (!Array.isArray(targets) || star !== pattern.lastIndexOf("*")) return [];
+      const paths = targets.filter((target): target is string => typeof target === "string" &&
+        target.indexOf("*") === target.lastIndexOf("*"));
+      if (paths.length === 0) return [];
+      return [{ pattern, star, paths }];
+    });
+    return { base, rules: rules.sort((a, b) => (b.star < 0 ? Infinity : b.star) - (a.star < 0 ? Infinity : a.star)) };
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+}
+
 export class ProjectIndexer {
   readonly root: string;
   readonly cachePath: string;
   private cache: IndexCache;
   private goModule?: string;
+  private refreshed = false;
+  private committedGoModule?: string;
+  private tsPathsSource = "";
+  private committedTsPathsSource = "";
+  private tsPaths: ReturnType<typeof parseTsPaths>;
+  private packageImports = new Map<string, Record<string, unknown>>();
+  private committedPackageImports = "";
   private pending: Promise<unknown> = Promise.resolve();
 
   constructor(root: string, options?: { cachePath?: string }) {
     this.root = path.resolve(root);
     this.cachePath = path.resolve(this.root, options?.cachePath ?? ".pi/cache/project-index.json");
-    this.cache = { version: 1, root: this.root, updatedAt: "", files: Object.create(null) };
+    this.cache = { version: 2, root: this.root, updatedAt: "", files: Object.create(null) };
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -72,16 +102,84 @@ export class ProjectIndexer {
     return this.goModule;
   }
 
+  private async detectTsPaths(): Promise<void> {
+    let source = "";
+    try {
+      source = await readFile(path.join(this.root, "tsconfig.json"), "utf8");
+    } catch (error) {
+      if (!missing(error)) throw error;
+    }
+    if (source !== this.tsPathsSource) {
+      this.tsPaths = parseTsPaths(source);
+      this.tsPathsSource = source;
+    }
+  }
+
+  private async detectPackageImports(files: IndexCache["files"]): Promise<string> {
+    const visited = new Set<string>();
+    const packages = new Map<string, Record<string, unknown>>();
+    for (const entry of Object.values(files)) {
+      if (!["JavaScript", "TypeScript"].includes(entry.language)) continue;
+      for (let folder = entry.folder; !visited.has(folder); folder = path.posix.dirname(folder)) {
+        visited.add(folder);
+        let source: string;
+        try {
+          source = await readFile(path.join(this.root, folder, "package.json"), "utf8");
+        } catch (error) {
+          if (missing(error)) continue;
+          throw error;
+        }
+        let imports: unknown;
+        try {
+          imports = JSON.parse(source.replace(/^\uFEFF/, ""))?.imports;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+        packages.set(folder, imports && typeof imports === "object" && !Array.isArray(imports)
+          ? imports as Record<string, unknown> : {});
+      }
+    }
+    this.packageImports = packages;
+    return JSON.stringify([...packages].sort(([a], [b]) => a.localeCompare(b)));
+  }
+
+  private resolvePackageImport(folder: string, specifier: string): string | undefined {
+    for (let scope = folder; ; scope = path.posix.dirname(scope)) {
+      const imports = this.packageImports.get(scope);
+      if (imports) {
+        const pattern = Object.hasOwn(imports, specifier) ? specifier : Object.keys(imports)
+          .filter(key => {
+            const star = key.indexOf("*");
+            return key.startsWith("#") && star >= 0 && star === key.lastIndexOf("*") &&
+              specifier.startsWith(key.slice(0, star)) && specifier.endsWith(key.slice(star + 1)) &&
+              specifier.length >= key.length;
+          })
+          .sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length)[0];
+        if (!pattern) return;
+        const target = imports[pattern];
+        if (typeof target !== "string" || !target.startsWith("./")) return;
+        const star = pattern.indexOf("*");
+        const local = star < 0 ? target : target.replaceAll("*",
+          () => specifier.slice(star, specifier.length - (pattern.length - star - 1)));
+        if (local.slice(2).split(/[\\/]+/).some(part => [".", "..", "node_modules"].includes(part))) return;
+        return path.posix.join(scope, local);
+      }
+      if (scope === ".") return;
+    }
+  }
+
   loadCache(): Promise<void> {
     return this.enqueue(async () => {
       await this.detectGoModule();
+      await this.detectTsPaths();
       try {
         const data = JSON.parse(await readFile(this.cachePath, "utf8")) as IndexCache;
-        if (data?.version !== 1 || data.root !== this.root || typeof data.updatedAt !== "string" ||
+        if (data?.version !== 2 || data.root !== this.root || typeof data.updatedAt !== "string" ||
             !data.files || typeof data.files !== "object" || Array.isArray(data.files)) return;
         const entries = Object.entries(data.files);
         if (!entries.every(([key, entry]) => validEntry(key, entry))) return;
         this.cache = { ...data, files: Object.assign(Object.create(null), data.files) };
+        await this.detectPackageImports(this.cache.files);
         this.resolveInternalImports();
       } catch (error) {
         if (!(error instanceof SyntaxError) && !missing(error)) throw error;
@@ -149,6 +247,7 @@ export class ProjectIndexer {
     return this.enqueue(async () => {
       const start = Date.now();
       await this.detectGoModule();
+      await this.detectTsPaths();
       const previous = this.cache.files;
       const files: IndexCache["files"] = Object.create(null);
       let scanned = 0;
@@ -160,13 +259,28 @@ export class ProjectIndexer {
         scanned++;
         if (entry !== previous[relative]) updated++;
       }
+      const packageImports = await this.detectPackageImports(files);
       const removed = Object.keys(previous).filter(relative => !files[relative]).length;
-      await this.commit(files);
+      if (!this.refreshed || force || updated || removed ||
+          this.goModule !== this.committedGoModule || this.tsPathsSource !== this.committedTsPathsSource ||
+          packageImports !== this.committedPackageImports) {
+        await this.commit(files);
+        this.committedGoModule = this.goModule;
+        this.committedTsPathsSource = this.tsPathsSource;
+        this.committedPackageImports = packageImports;
+        this.refreshed = true;
+      }
       return { totalFiles: scanned, scanned, updated, removed, elapsedMs: Date.now() - start };
     });
   }
 
   updateFile(filePath: string): Promise<boolean> {
+    const changedPath = this.relative(filePath);
+    if (changedPath === "tsconfig.json" || changedPath === "go.mod" ||
+        (path.posix.basename(changedPath) === "package.json" && !changedPath.startsWith("../") &&
+          !changedPath.split("/").some(part => ignored.has(part)))) {
+      return this.refresh().then(() => true);
+    }
     return this.enqueue(async () => {
       const relative = this.relative(filePath);
       if (!this.eligible(relative)) return false;
@@ -183,7 +297,9 @@ export class ProjectIndexer {
       const files = Object.assign(Object.create(null), this.cache.files);
       if (entry) files[relative] = entry;
       else delete files[relative];
+      const packageImports = await this.detectPackageImports(files);
       await this.commit(files);
+      this.committedPackageImports = packageImports;
       return true;
     });
   }
@@ -194,6 +310,20 @@ export class ProjectIndexer {
     this.cache = cache;
   }
 
+  private tsAliasTargets(specifier: string): string[] {
+    if (!this.tsPaths) return [];
+    for (const { pattern, star, paths } of this.tsPaths.rules) {
+      const prefix = pattern.slice(0, star);
+      const suffix = pattern.slice(star + 1);
+      if (star < 0 ? pattern !== specifier : !specifier.startsWith(prefix) ||
+          !specifier.endsWith(suffix) || specifier.length < prefix.length + suffix.length) continue;
+      const wildcard = star < 0 ? "" : specifier.slice(prefix.length, specifier.length - suffix.length);
+      const base = path.resolve(this.root, this.tsPaths.base);
+      return paths.map(target => this.relative(path.resolve(base, target.replace("*", () => wildcard))));
+    }
+    return [];
+  }
+
   private withResolvedImports(files: IndexCache["files"]): IndexCache["files"] {
     const goFolders = new Set<string>();
     for (const entry of Object.values(files)) {
@@ -202,17 +332,50 @@ export class ProjectIndexer {
     const resolved: IndexCache["files"] = Object.create(null);
     for (const [relative, entry] of Object.entries(files)) {
       const dependencies = new Set<string>();
+      const resolvedSpecifiers: string[] = [];
       if (entry.language === "JavaScript" || entry.language === "TypeScript") {
         for (const specifier of entry.imports) {
-          if (!specifier.startsWith("./") && !specifier.startsWith("../")) continue;
-          const base = path.posix.join(entry.folder, specifier).replace(/\/$/, "");
-          const ext = path.posix.extname(base);
-          const candidates = [base];
-          for (const alias of extensionAliases.get(ext) ?? []) candidates.push(base.slice(0, -ext.length) + alias);
-          for (const suffix of moduleExtensions) candidates.push(base + suffix);
-          for (const suffix of moduleExtensions) candidates.push(path.posix.join(base, "index" + suffix));
-          const match = candidates.find(candidate => files[candidate]);
-          if (match) dependencies.add(match);
+          if (specifier.startsWith("#")) {
+            const target = this.resolvePackageImport(entry.folder, specifier);
+            if (target && files[target]) {
+              dependencies.add(target);
+              resolvedSpecifiers.push(specifier);
+            }
+            continue;
+          }
+          const bases = specifier.startsWith("./") || specifier.startsWith("../")
+            ? [path.posix.join(entry.folder, specifier).replace(/\/$/, "") || "."]
+            : this.tsAliasTargets(specifier);
+          for (const base of bases) {
+            const ext = path.posix.extname(base);
+            const candidates = [base];
+            for (const alias of extensionAliases.get(ext) ?? []) candidates.push(base.slice(0, -ext.length) + alias);
+            for (const suffix of moduleExtensions) candidates.push(base + suffix);
+            for (const suffix of moduleExtensions) candidates.push(path.posix.join(base, "index" + suffix));
+            const match = candidates.find(candidate => files[candidate]);
+            if (!match) continue;
+            dependencies.add(match);
+            resolvedSpecifiers.push(specifier);
+            break;
+          }
+        }
+      } else if (entry.language === "Python") {
+        for (const specifier of entry.imports) {
+          const match = specifier.match(/^(\.+)(\w+(?:\.\w+)*)?$/);
+          if (!match) continue;
+          let folder = entry.folder;
+          for (let level = 1; level < match[1].length; level++) {
+            folder = folder === "." ? ".." : path.posix.dirname(folder);
+          }
+          if (folder === "." || folder === "..") continue;
+          const base = path.posix.join(folder, (match[2] ?? "").replaceAll(".", "/"));
+          const candidates = [path.posix.join(base, "__init__.py")];
+          if (match[2]) candidates.push(base + ".py");
+          const targets = candidates.filter(candidate => files[candidate]);
+          if (targets.length === 1) {
+            dependencies.add(targets[0]);
+            resolvedSpecifiers.push(specifier);
+          }
         }
       } else if (entry.language === "Go" && this.goModule) {
         const prefix = `${this.goModule}/`;
@@ -222,10 +385,11 @@ export class ProjectIndexer {
           else if (specifier.startsWith(prefix)) targetFolder = specifier.slice(prefix.length).replace(/\/+$/, "");
           if (targetFolder && targetFolder !== entry.folder && goFolders.has(targetFolder)) {
             dependencies.add(targetFolder);
+            resolvedSpecifiers.push(specifier);
           }
         }
       }
-      resolved[relative] = { ...entry, resolvedImports: [...dependencies].sort() };
+      resolved[relative] = { ...entry, resolvedImports: [...dependencies].sort(), resolvedSpecifiers };
     }
     return resolved;
   }

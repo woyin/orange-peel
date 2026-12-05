@@ -106,6 +106,9 @@ On `before_agent_start`, `orange-peel` also populates `systemPromptOptions.secti
 - **Languages**: TypeScript/JavaScript, Go, Python, Rust, Java, Kotlin, C/C++, C#, Swift, PHP, Ruby (with comment & string-literal stripping to avoid false matches).
 - **Internal dependency resolution (`resolvedImports` & `importedBy`)**:
   - JavaScript/TypeScript relative paths (including `.js` → `.ts`/`.tsx` and `/index.*` resolution).
+  - Root `tsconfig.json` `paths` aliases with exact keys, one wildcard, ordered targets, and optional `baseUrl`. Config inheritance and nested configs are outside this scope.
+  - Node `package.json#imports` resolves explicit relative string targets in the closest package scope, including wildcard keys. Conditional and external targets remain unresolved.
+  - Python explicit relative imports resolve to a unique `.py` file or package `__init__.py`.
   - Go internal packages resolved via `go.mod` module prefix (supports querying `index_deps` by either file path or Go package directory).
 - **Test-file export filtering**: Overview summaries prioritize production exports and filter out Go `Test*`/`Benchmark*`/`Example*`/`Fuzz*` symbols.
 - **Safety skips**: Ignores common dependency/build directories (`node_modules`, `.git`, `dist`, `build`, `.next`, `target`, `vendor`, `.pi`, etc.), symlinks, and files larger than 512 KiB.

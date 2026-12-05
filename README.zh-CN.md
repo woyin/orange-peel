@@ -106,6 +106,9 @@ pi -e npm:pi-orange-peel
 - **支持语言**：TypeScript/JavaScript、Go、Python、Rust、Java、Kotlin、C/C++、C#、Swift、PHP、Ruby（内置注释与字符串字面量剥离，避免误匹配）。
 - **内部依赖解析（`resolvedImports` 与 `importedBy`）**：
   - JavaScript/TypeScript 相对路径（支持 `.js` → `.ts`/`.tsx` 映射与 `/index.*` 解析）。
+  - 根目录 `tsconfig.json` 的 `paths` 别名支持精确匹配、单个通配符、按顺序尝试多个目标和可选的 `baseUrl`。配置继承和嵌套配置留待后续支持。
+  - Node `package.json#imports` 支持最近包作用域内的相对字符串目标和通配符。条件目标和外部目标保持未解析状态。
+  - Python 显式相对导入可以解析到唯一的 `.py` 文件或包的 `__init__.py`。
   - 基于 `go.mod` 模块前缀的 Go 内部包路径（支持按 Go 文件路径或包目录查询反向引用）。
 - **测试文件符号过滤**：目录概览优先展示生产代码导出符号，并过滤 Go 测试文件中的 `Test*`/`Benchmark*`/`Example*`/`Fuzz*` 符号。
 - **安全跳过规则**：自动跳过常见依赖与构建目录（`node_modules`、`.git`、`dist`、`build`、`.next`、`target`、`vendor`、`.pi` 等）、符号链接以及大于 512 KiB 的文件。
