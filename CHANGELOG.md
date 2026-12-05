@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-12-05
+
+- Embed full 30-run SkillsManager A/B benchmark tables and repository link in bilingual `README.md` / `README.zh-CN.md`.
+- Split benchmark report into bilingual `docs/benchmark-skills-manager.md` (EN) and `docs/benchmark-skills-manager.zh-CN.md` (zh-CN).
+- Add Credits & Inspiration section referencing `Claudate/project-multilevel-index`.
+- Normalize `repository.url` in `package.json`.
+
 ## [0.2.0] - 2026-12-05
 
 - Add Go internal package dependency resolution via `go.mod` module prefix (supports querying `index_deps` by file path or Go package directory).
