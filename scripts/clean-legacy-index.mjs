@@ -30,13 +30,14 @@ const MAX_FILE_SIZE = 2 * 1024 * 1024;
 function isLegacyHeaderBlock(block) {
   const hasInput = /(?:Input|输入)\s*[:：]/i.test(block);
   const hasOutput = /(?:Output|输出)\s*[:：]/i.test(block);
-  const hasSelfRef = /(?:Self-reference|自指|一旦我|变化时|更新我|update this header)/i.test(block);
-  return hasInput && hasOutput && hasSelfRef;
+  const hasPosOrSelfRef = /(?:Pos|定位)\s*[:：]|(?:Self-reference|自指|一旦我|变化时|更新我|update this header|FOLDER_INDEX|PROJECT_INDEX)/i.test(block);
+  return hasInput && hasOutput && hasPosOrSelfRef;
 }
 
 function matchTopCommentBlock(text) {
   const leadingWs = text.match(/^[ \t\r\n]*/)[0];
   const rest = text.slice(leadingWs.length);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
 
   // 1. Block comment: /** ... */
   if (rest.startsWith("/**")) {
@@ -44,7 +45,7 @@ function matchTopCommentBlock(text) {
     if (end !== -1) {
       const block = rest.slice(0, end + 2);
       const after = rest.slice(end + 2).replace(/^[ \t]*(?:\r?\n)*/, "");
-      return { block, after };
+      return { kind: "block", block, after, eol };
     }
   }
 
@@ -55,7 +56,7 @@ function matchTopCommentBlock(text) {
       if (end !== -1) {
         const block = rest.slice(0, end + 3);
         const after = rest.slice(end + 3).replace(/^[ \t]*(?:\r?\n)*/, "");
-        return { block, after };
+        return { kind: "docstring", block, after, eol };
       }
     }
   }
@@ -69,13 +70,22 @@ function matchTopCommentBlock(text) {
         count++;
       }
       if (count > 0) {
-        const block = lines.slice(0, count).join("\n");
-        let restLines = lines.slice(count);
-        while (restLines.length > 0 && restLines[0].trim() === "") {
-          restLines = restLines.slice(1);
+        const commentLines = lines.slice(0, count);
+        const block = commentLines.join("\n");
+        const tailLines = lines.slice(count);
+        let nonBlankTail = tailLines;
+        while (nonBlankTail.length > 0 && nonBlankTail[0].trim() === "") {
+          nonBlankTail = nonBlankTail.slice(1);
         }
-        const eol = text.includes("\r\n") ? "\r\n" : "\n";
-        return { block, after: restLines.join(eol) };
+        return {
+          kind: "lines",
+          prefix,
+          commentLines,
+          block,
+          after: nonBlankTail.join(eol),
+          afterExact: tailLines.join(eol),
+          eol,
+        };
       }
     }
   }
@@ -83,9 +93,32 @@ function matchTopCommentBlock(text) {
   return null;
 }
 
+function stripTrailingLegacyLines(matched) {
+  const { prefix, commentLines, afterExact, eol } = matched;
+  const inputIdx = commentLines.findIndex((line) => {
+    const inner = line.slice(prefix.length).trim();
+    return /^(?:Input|输入)\s*[:：]/i.test(inner);
+  });
+  if (inputIdx <= 0) return null;
+
+  const trailer = commentLines.slice(inputIdx).join("\n");
+  if (!isLegacyHeaderBlock(trailer)) return null;
+
+  // Trim blank comment separator lines directly above `Input:`
+  let keepEnd = inputIdx;
+  while (keepEnd > 0 && commentLines[keepEnd - 1].slice(prefix.length).trim() === "") {
+    keepEnd--;
+  }
+  if (keepEnd === 0) return null;
+
+  const kept = commentLines.slice(0, keepEnd).join(eol);
+  return afterExact.length > 0 ? `${kept}${eol}${afterExact}` : `${kept}${eol}`;
+}
+
 /**
  * Strip one or more legacy self-referential headers from the very top of a source file.
- * Preserves UTF-8 BOM, leading shebang (#!), and leading <?php tag.
+ * Preserves UTF-8 BOM, leading shebang (#!), leading <?php tag, and any human-written
+ * file/package documentation lines that precede the legacy Input/Output/Pos trailer.
  */
 export function stripLegacyHeaders(content) {
   let bom = "";
@@ -112,6 +145,16 @@ export function stripLegacyHeaders(content) {
   while (true) {
     const matched = matchTopCommentBlock(body);
     if (!matched || !isLegacyHeaderBlock(matched.block)) break;
+
+    if (matched.kind === "lines") {
+      const preserved = stripTrailingLegacyLines(matched);
+      if (preserved !== null) {
+        body = preserved;
+        removedCount++;
+        break;
+      }
+    }
+
     body = matched.after;
     removedCount++;
   }

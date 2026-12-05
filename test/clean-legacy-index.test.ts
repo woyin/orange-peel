@@ -31,6 +31,33 @@ import { Command } from "commander";
   assert.equal(result.content, `#!/usr/bin/env node\nimport { Command } from "commander";\n`);
 });
 
+test("stripLegacyHeaders preserves leading Go package docs and removes only the legacy trailer", () => {
+  const goWithSelfRef = `// Package web provides the dashboard.
+//
+// Input: net/http
+// Output: Handler
+// Pos: API layer
+//
+// 本注释在文件修改时自动更新，同时触发 FOLDER_INDEX 和 PROJECT_INDEX 更新
+package web
+`;
+  const r1 = stripLegacyHeaders(goWithSelfRef);
+  assert.equal(r1.changed, true);
+  assert.equal(r1.removedCount, 1);
+  assert.equal(r1.content, `// Package web provides the dashboard.\npackage web\n`);
+
+  const goWithoutSelfRef = `// Package lockfile manages lock files.
+//
+// Input: os
+// Output: Manager
+// Pos: business layer
+package lockfile
+`;
+  const r2 = stripLegacyHeaders(goWithoutSelfRef);
+  assert.equal(r2.changed, true);
+  assert.equal(r2.content, `// Package lockfile manages lock files.\npackage lockfile\n`);
+});
+
 test("stripLegacyHeaders handles Python, Rust, Go, PHP, and preserves normal comments", () => {
   const py = `"""
 Input: os
