@@ -21,7 +21,7 @@
 ### 方式 1：从 npm 安装（推荐）
 
 ```bash
-pi install npm:@breestealth/orange-peel
+pi install npm:pi-orange-peel
 ```
 
 或从 GitHub 安装：

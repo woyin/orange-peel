@@ -1,13 +1,10 @@
 {
-  "name": "@breestealth/orange-peel",
+  "name": "pi-orange-peel",
   "version": "0.2.0",
   "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
   "type": "module",
   "author": "Francis Chen",
   "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
   "keywords": [
     "pi-package",
     "pi-extension",

@@ -21,7 +21,7 @@ Traditional AI index systems inject self-referential comment headers into every 
 ### Option 1: Install from npm (Recommended)
 
 ```bash
-pi install npm:@breestealth/orange-peel
+pi install npm:pi-orange-peel
 ```
 
 Or install from GitHub:
