@@ -254,9 +254,14 @@ test("extension tools, commands, and lifecycle events work together", async t =>
   assert.equal(await readFile(path.join(root, "main.ts"), "utf8"), sources["main.ts"]);
 
   const sections: Record<string, string> = { existing: "keep" };
-  await emit("before_agent_start", { systemPromptOptions: { sections } });
+  const promptGuidelines: string[] = [];
+  await emit("before_agent_start", { systemPromptOptions: { sections, promptGuidelines } });
   assert.match(sections.project_index, /4 files/);
   assert.equal(sections.existing, "keep");
+  assert.equal(promptGuidelines.length, 1);
+  assert.match(promptGuidelines[0], /index_deps/);
+  await emit("before_agent_start", { systemPromptOptions: { sections, promptGuidelines } });
+  assert.equal(promptGuidelines.length, 1);
   await emit("before_agent_start");
   await put("new.ts", "export const written = true;");
   assert.equal(await emit("tool_result", { toolName: "write", isError: true, input: { path: "new.ts" } }), undefined);

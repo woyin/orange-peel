@@ -159,13 +159,21 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
+  const INDEX_GUIDELINE =
+    "Use index_deps (imports/importedBy) for file or Go package dependency/impact queries and index_folder for directory exports before broad grep/find.";
+
   pi.on("before_agent_start", async (event, ctx) => {
     const sections = event.systemPromptOptions?.sections;
     if (!sections) return;
     try {
       const indexer = await forCwd(ctx.cwd);
-      if (Object.keys(indexer.getCache().files).length > 0) {
+      const hasFiles = Object.keys(indexer.getCache().files).length > 0;
+      if (hasFiles) {
         sections.project_index = formatOverview(indexer, 1000);
+        const guidelines = event.systemPromptOptions?.promptGuidelines;
+        if (Array.isArray(guidelines) && !guidelines.includes(INDEX_GUIDELINE)) {
+          guidelines.push(INDEX_GUIDELINE);
+        }
       } else {
         delete sections.project_index;
       }
