@@ -1,10 +1,13 @@
 {
-  "name": "orange-peel",
+  "name": "@breestealth/orange-peel",
   "version": "0.2.0",
   "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
   "type": "module",
   "author": "Francis Chen",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "pi-package",
     "pi-extension",
@@ -21,12 +24,17 @@
   "bugs": {
     "url": "https://github.com/woyin/orange-peel/issues"
   },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
   "files": [
     "index.ts",
     "src/",
     "scripts/",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "pi": {

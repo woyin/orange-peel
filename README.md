@@ -18,16 +18,16 @@ Traditional AI index systems inject self-referential comment headers into every 
 
 ## Installation
 
-### Option 1: Install as a Pi Git Package (Recommended)
+### Option 1: Install from npm (Recommended)
 
-Add to `~/.pi/agent/settings.json`:
+```bash
+pi install npm:@breestealth/orange-peel
+```
 
-```json
-{
-  "packages": [
-    "git:github.com/woyin/orange-peel"
-  ]
-}
+Or install from GitHub:
+
+```bash
+pi install git:github.com/woyin/orange-peel
 ```
 
 ### Option 2: Copy to Global or Project Extensions Directory

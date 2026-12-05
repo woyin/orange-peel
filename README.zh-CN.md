@@ -18,16 +18,16 @@
 
 ## 安装与加载
 
-### 方式 1：作为 Pi Git 包安装（推荐）
+### 方式 1：从 npm 安装（推荐）
 
-在 `~/.pi/agent/settings.json` 的 `packages` 中添加：
+```bash
+pi install npm:@breestealth/orange-peel
+```
 
-```json
-{
-  "packages": [
-    "git:github.com/woyin/orange-peel"
-  ]
-}
+或从 GitHub 安装：
+
+```bash
+pi install git:github.com/woyin/orange-peel
 ```
 
 ### 方式 2：复制到全局或项目扩展目录
