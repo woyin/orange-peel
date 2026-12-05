@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.9] - 2026-12-05
+
+- 跳过未变化索引的依赖重算和缓存写入。
+- 修复 npm 安装后的 MCP 命令入口，并从包元数据读取版本。
+- 支持 TypeScript 路径别名、Node 包内导入和 Python 显式相对导入。
+- 识别 CommonJS 静态导出和 Python 静态 `__all__`，并在刷新时重建旧版本缓存。
+
 ## [0.3.0] - 2026-12-05
 
 - Add zero-dependency stdio MCP server (`mcp.ts`, exposed via `bin.orange-peel-mcp`) sharing the same indexing engine and `.pi/cache/project-index.json` cache across Claude Code, Codex CLI, and OpenCode.
