@@ -190,7 +190,7 @@ test("extension tools, commands, and lifecycle events work together", async t =>
     on: (name: string, handler: Handler) => events.set(name, handler),
   } as unknown as ExtensionAPI);
   assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_refresh"]);
-  assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-export"]);
+  assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-export", "index-clean-legacy"]);
   assert.deepEqual([...events.keys()], ["session_start", "tool_result", "before_agent_start"]);
 
   const notices: { text: string; level: string }[] = [];
@@ -239,6 +239,13 @@ test("extension tools, commands, and lifecycle events work together", async t =>
   await emit("before_agent_start", { systemPromptOptions: { sections } }, emptyCtx);
   assert.equal(sections.project_index, undefined);
   assert.match(JSON.stringify((await call("index_overview", {})).content), /5 files/);
+
+  await put("legacy.ts", "/**\n * Input: ./lib\n * Output: old\n * Pos: test\n *\n * 🔄 Self-reference: When this file changes, update this header\n */\n\nexport const old = 1;\n");
+  await commands.get("index-clean-legacy")!.handler("", ctx);
+  assert.match(notices.at(-1)!.text, /\[预览\].*1 个含旧文件头源码/);
+  await commands.get("index-clean-legacy")!.handler("--apply", ctx);
+  assert.match(notices.at(-1)!.text, /已清理旧索引.*剥离 1 个源码文件头/);
+  assert.equal(await readFile(path.join(root, "legacy.ts"), "utf8"), "export const old = 1;\n");
 
   await emit("session_start", {}, { ...ctx, cwd: path.join(root, "absent") });
   assert.equal(notices.at(-1)?.level, "warning");

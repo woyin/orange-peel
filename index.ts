@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { exportMarkdown, formatDeps, formatFolder, formatOverview } from "./src/formatter.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
+import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
 function toolResult<T>(text: string, details: T) {
   return { content: [{ type: "text" as const, text }], details };
@@ -108,6 +109,33 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify(`项目索引已导出至 ${target}`, "info");
       } catch (error) {
         ctx.ui.notify(`项目索引导出失败。${String(error)}`, "warning");
+      }
+    },
+  });
+
+  pi.registerCommand("index-clean-legacy", {
+    description: "Clean legacy intrusive PROJECT_INDEX/FOLDER_INDEX files and top headers (dry-run by default; pass --apply, --include-configs)",
+    async handler(args, ctx) {
+      const tokens = args.trim().split(/\s+/).filter(Boolean);
+      const apply = tokens.includes("--apply");
+      const includeConfigs = tokens.includes("--include-configs");
+      try {
+        const report = await cleanLegacyIndex(ctx.cwd, { apply, includeConfigs });
+        const total = report.indexFiles.length + report.headerFiles.length + (includeConfigs ? report.configFiles.length : 0);
+        if (apply) {
+          if (total > 0) await (await forCwd(ctx.cwd)).refresh(false);
+          ctx.ui.notify(
+            `已清理旧索引：删除 ${report.indexFiles.length} 个静态索引文件，剥离 ${report.headerFiles.length} 个源码文件头，${includeConfigs ? `删除 ${report.configFiles.length} 个旧配置文件` : `保留 ${report.configFiles.length} 个旧配置文件（加 --include-configs 可删除）`}。`,
+            "info",
+          );
+        } else {
+          ctx.ui.notify(
+            `[预览] 发现 ${report.indexFiles.length} 个静态索引文件、${report.headerFiles.length} 个含旧文件头源码、${report.configFiles.length} 个旧配置文件。确认后执行 /index-clean-legacy --apply。`,
+            "info",
+          );
+        }
+      } catch (error) {
+        ctx.ui.notify(`清理旧索引失败。${String(error)}`, "warning");
       }
     },
   });

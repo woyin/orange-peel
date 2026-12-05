@@ -39,6 +39,7 @@ Pi 运行时已提供 TypeBox，扩展无需安装外部运行时依赖。
 - `/index-refresh`：增量刷新索引。加 `--force` 可重新分析所有符合条件的文件。
 - `/index-status`：显示已索引文件数、目录数和缓存位置。
 - `/index-export [path]`：导出包含 Mermaid 目录依赖图的 `PROJECT_INDEX.md`（目标文件必须尚不存在，避免误覆盖）。
+- `/index-clean-legacy [--apply] [--include-configs]`：扫描并清理旧版侵入式 `PROJECT_INDEX.md`、`FOLDER_INDEX.md` 与源码顶部自指文件头（默认只读预览；加 `--apply` 执行清理并自动刷新索引，加 `--include-configs` 同时删除旧插件配置文件）。
 
 ### 模型工具
 - `index_overview`：查看项目全局概览、语言分布、顶层目录与目录级依赖边。
@@ -56,7 +57,7 @@ Pi 运行时已提供 TypeBox，扩展无需安装外部运行时依赖。
 
 ## 清理旧版侵入式索引
 
-如果目标项目曾使用 `project-multilevel-index` 生成过静态索引文件和源码头部注释，可使用附带的独立脚本安全清理（默认为只读预览模式）：
+如果目标项目曾使用 `project-multilevel-index` 生成过静态索引文件和源码头部注释，可以直接在 Pi 中运行 `/index-clean-legacy`（默认预览，确认后运行 `/index-clean-legacy --apply`），也可以在终端使用附带的独立脚本安全清理（同样默认为只读预览模式）：
 
 ```bash
 # 1. 预览将被清理的静态索引、顶部自指文件头与旧配置文件
