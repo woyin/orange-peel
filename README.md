@@ -99,16 +99,44 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply
 node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-configs
 ```
 
-## Benchmark Highlights
+## Benchmark Results
 
-Evaluated via a 30-run controlled A/B benchmark across 3 models (`Sol-6.2`, `DeepSeek-V4.1`, `GLM-5.4`, `thinking: low`) on a real 184-file Go repository (`SkillsManager`):
+Evaluated via a **30-run controlled A/B benchmark** across 3 models (`Sol-6.2`, `DeepSeek-V4.1`, `GLM-5.4`, `thinking: low`) on the real open-source Go repository [woyin/SkillsManager](https://github.com/woyin/SkillsManager) (**184 code files, 181 Go files, 29 directories**).
 
-- **Overall net token savings**: **-14.7%** across all 5 task categories (**-23.9%** on `GLM-5.4`, **-10.1%** on `Sol-6.2`, **-8.1%** on `DeepSeek-V4.1`).
-- **Cold-start architecture overview (T1)**: **-51.0% tokens**, **-30.1% latency**, **-47.9% tool calls**.
-- **Cross-module impact analysis (T2, with `promptGuidelines`)**: **-55.3% tokens**, **-43.3% latency**, **-76.9% tool calls** (100% `index_*` tool adoption across all 3 models).
-- **Single-file local control task (T5)**: Only ~900–1,150 tokens fixed context overhead.
+All runs used stateless cold-start sessions (`--no-session --no-extensions --no-mcp --no-skills --no-context-files`) so the **only** variable between Arm A (no index) and Arm B (`orange-peel`) was this extension.
 
-Full methodology and per-run data: [docs/benchmark-skills-manager.md](docs/benchmark-skills-manager.md).
+### 1. By Model (5 tasks combined, A → B1)
+
+| Model (`thinking=low`) | Total Tokens (A → B1) | Net Token Savings | Wall Time (A → B1) | Speedup | Tool Calls (A → B1) | Accuracy |
+|---|---|---:|---|---:|---|---|
+| **Sol-6.2** | 181,483 → 163,202 | **-10.1%** | 157.1s → 152.5s | +2.9% | 41 → 35 | 15/15 → 15/15 |
+| **DeepSeek-V4.1** | 366,996 → 337,353 | **-8.1%** | 180.1s → 178.2s | +1.1% | 65 → 57 | 14/15 → 14/15 |
+| **GLM-5.4** | 351,186 → 267,231 | **-23.9%** | 306.9s → 264.0s | **+14.0%** | 95 → 63 | 13/15 → **14/15** |
+| **Total (30 runs)** | **899,665 → 767,786** | **-14.7%** | **644.1s → 594.7s** | **+7.7%** | **201 → 155** | **42/45 → 43/45** |
+
+### 2. By Task Category (3 models combined, A → B1)
+
+| Task | Total Tokens (A → B1) | Net Token Savings | Wall Time (A → B1) | Speedup | Turns (A → B1) | Tool Calls (A → B1) |
+|---|---|---:|---|---:|---|---|
+| **T1 Cold-start architecture overview** | 180,480 → 88,368 | **-51.0%** | 135.0s → 94.4s | **+30.1%** | 24 → 15 | 71 → 37 |
+| **T2 Cross-module impact analysis** | 83,325 → 44,295 | **-46.8%** | 99.2s → 61.1s | **+38.4%** | 14 → 9 | 26 → 9 |
+| **T3 End-to-end call chain trace** | 414,782 → 399,308 | -3.7% | 221.6s → 240.0s | -8.3% | 29 → 30 | 63 → 65 |
+| **T4 Feature modification plan** | 194,466 → 207,775 | +6.8% | 127.1s → 159.9s | -25.8% | 18 → 22 | 38 → 41 |
+| **T5 Single-file local read (control)** | 26,612 → 28,040 | +5.4% | 61.1s → 39.3s | +35.6% | 6 → 6 | 3 → 3 |
+
+### 3. Effect of `promptGuidelines` on Cross-Module Impact (T2: A → B1 → B2)
+
+Adding a concise 1-line `promptGuidelines` nudge in `before_agent_start` raised active `index_*` tool adoption on T2 from **0/3 to 3/3 (100%)**:
+
+| Arm (3 models combined) | Total Tokens | vs. Arm A | Wall Time | Turns | Tool Calls |
+|---|---:|---:|---:|---:|---:|
+| **A (No index)** | 83,325 | — | 99.2s | 14 | 26 |
+| **B1 (Map + tools only)** | 44,295 | -46.8% | 61.1s | 9 | 9 (0 `index_*`) |
+| **B2 (+ `promptGuidelines`)** | **37,243** | **-55.3%** | **56.2s** | **7** | **6 (3 `index_*`)** |
+
+> **Honest takeaway**: `orange-peel` shines on cold-start orientation (T1, **-51% tokens**) and cross-module impact analysis (T2, **-55% tokens / -77% tool calls**), while adding only ~900–1,150 tokens of fixed overhead on single-file reads (T5). On deep line-by-line reading tasks (T3/T4), source `read` dominates and results are roughly neutral.
+
+Full methodology, exact prompts, and all 33 per-run records: [docs/benchmark-skills-manager.md](docs/benchmark-skills-manager.md).
 
 ## Testing
 
