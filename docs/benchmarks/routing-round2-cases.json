@@ -1,0 +1,123 @@
+[
+  {
+    "id": "nestjs",
+    "project": "NestJS Cats sample",
+    "repo": "nestjs/nest",
+    "sha": "910b0c709bd0c599589ae946d1b27cc906ec62b8",
+    "subdir": "sample/01-cats-app",
+    "questions": [
+      {
+        "kind": "route",
+        "prompt": "GET /cats/42 由哪个控制器文件处理？用 route_file 给文件路径。",
+        "expected": {
+          "route_file": "src/cats/cats.controller.ts"
+        }
+      },
+      {
+        "kind": "source",
+        "prompt": "POST /cats 的控制器从哪个本地文件导入 CatsService？用 service_file 给文件路径。",
+        "expected": {
+          "service_file": "src/cats/cats.service.ts"
+        }
+      },
+      {
+        "kind": "negative",
+        "prompt": "此示例是否显式绑定 DELETE /cats/42？用 delete_registered 给 JSON 布尔值。",
+        "expected": {
+          "delete_registered": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "express",
+    "project": "Express route-separation",
+    "repo": "expressjs/express",
+    "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+    "subdir": ".",
+    "questions": [
+      {
+        "kind": "route",
+        "prompt": "仅看 examples/route-separation。处理 PUT /user/1/edit 的最终响应函数定义在哪个文件？用 route_file 给文件路径。",
+        "expected": {
+          "route_file": "examples/route-separation/user.js"
+        }
+      },
+      {
+        "kind": "source",
+        "prompt": "仅看 examples/route-separation。PUT /user/1/edit 注册的最终响应函数是哪一个导入对象的哪个成员？用 handler 给源码中的点号表达式。",
+        "expected": {
+          "handler": "user.update"
+        }
+      },
+      {
+        "kind": "negative",
+        "prompt": "仅看 examples/route-separation。是否有显式 DELETE /posts 路由？用 delete_registered 给 JSON 布尔值。",
+        "expected": {
+          "delete_registered": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "react",
+    "project": "React Router framework playground",
+    "repo": "remix-run/react-router",
+    "sha": "841342556282fb20f62083de94ed1cedd97b290b",
+    "subdir": "playground/framework",
+    "questions": [
+      {
+        "kind": "route",
+        "prompt": "GET /products/42 的路由模块是哪一个？用 product_file 给文件路径。",
+        "expected": {
+          "product_file": "app/routes/product.tsx"
+        }
+      },
+      {
+        "kind": "route",
+        "prompt": "GET / 的 index 路由模块是哪一个？用 index_file 给文件路径。",
+        "expected": {
+          "index_file": "app/routes/_index.tsx"
+        }
+      },
+      {
+        "kind": "negative",
+        "prompt": "路由配置是否显式匹配 GET /product/42（product 为单数）？用 singular_registered 给 JSON 布尔值。",
+        "expected": {
+          "singular_registered": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "rdtools",
+    "project": "RDTools backend-go",
+    "repo": "woyin/RDTools",
+    "sha": "045e48518b27253584896669da64b1a5f353789c",
+    "subdir": ".",
+    "archivePath": "backend-go",
+    "questions": [
+      {
+        "kind": "route",
+        "prompt": "GET /api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview 的 Go 处理函数在哪个文件？用 route_file 给路径。",
+        "expected": {
+          "route_file": "backend-go/internal/api/analytics.go"
+        }
+      },
+      {
+        "kind": "source",
+        "prompt": "POST /api/v1/time-logs/ 的 Go HTTP 注册使用哪个 Server 方法处理？用 handler 给方法裸名。",
+        "expected": {
+          "handler": "createTimeLog"
+        }
+      },
+      {
+        "kind": "negative",
+        "prompt": "Go ServeMux 是否为 DELETE /api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview 显式注册了处理器？用 delete_registered 给 JSON 布尔值。",
+        "expected": {
+          "delete_registered": false
+        }
+      }
+    ]
+  }
+]

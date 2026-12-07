@@ -1,0 +1,1374 @@
+{
+  "manifest": {
+    "date": "2026-12-07",
+    "model": "group/deepseek-v4-1-flash",
+    "provider": "magpie",
+    "thinking": "medium",
+    "workers": 4,
+    "packageInfo": {
+      "baseline": {
+        "version": "0.4.0",
+        "indexSha256": "207905949d3e6ad34fd65ca6684153fcc63861ee74fefb9be5ce745ee150c53d",
+        "sourceSha256": "8215565516e04e21f3658b18c1aad98eabd71d81b377418f61192b8965e5ed05"
+      },
+      "preview": {
+        "version": "0.4.0",
+        "indexSha256": "207905949d3e6ad34fd65ca6684153fcc63861ee74fefb9be5ce745ee150c53d",
+        "sourceSha256": "9a6f51ff67b13a4be97f3b4df92f08837d59fca60ef9929523825d7e1c748727"
+      }
+    },
+    "questionsSha256": "18fc6c58ef322702460324f21c325effb662e7ec9a6ffffaa3ce0e3e4157d474",
+    "toolsets": {
+      "baseline": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview",
+        "index_routes"
+      ],
+      "preview": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview",
+        "index_routes"
+      ]
+    },
+    "projects": [
+      {
+        "id": "nestjs",
+        "sha": "910b0c709bd0c599589ae946d1b27cc906ec62b8",
+        "treeSha256": "ee0fa8f7bc582a4ce1156395d07cda6940f4cc3b7e19a76b685d283c8975865e",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "express",
+        "sha": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+        "treeSha256": "de275ed9a0d5aadea5af95565e854c13b49ac67de4a2e205a1de1798e89a0366",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      },
+      {
+        "id": "react",
+        "sha": "841342556282fb20f62083de94ed1cedd97b290b",
+        "treeSha256": "44b70453fffca1d8318a92c424894d9526fbb4fa1fbacb67dc0440ed0cf77464",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "rdtools",
+        "sha": "045e48518b27253584896669da64b1a5f353789c",
+        "treeSha256": "9d4e7a530fd50a1ebef345e074f3c0930bb44718c9417ce5b6552705c9284122",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      }
+    ]
+  },
+  "rdtoolsCorrection": {
+    "date": "2026-12-07",
+    "model": "group/deepseek-v4-1-flash",
+    "provider": "magpie",
+    "thinking": "medium",
+    "workers": 4,
+    "packageInfo": {
+      "baseline": {
+        "version": "0.4.0",
+        "indexSha256": "207905949d3e6ad34fd65ca6684153fcc63861ee74fefb9be5ce745ee150c53d",
+        "sourceSha256": "8215565516e04e21f3658b18c1aad98eabd71d81b377418f61192b8965e5ed05"
+      },
+      "preview": {
+        "version": "0.4.0",
+        "indexSha256": "207905949d3e6ad34fd65ca6684153fcc63861ee74fefb9be5ce745ee150c53d",
+        "sourceSha256": "49bb6e437d49874fd26fbebc21e3c92248fc7ae6ff92005061b1ad6a379d5fe1"
+      }
+    },
+    "questionsSha256": "18fc6c58ef322702460324f21c325effb662e7ec9a6ffffaa3ce0e3e4157d474",
+    "toolsets": {
+      "baseline": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview",
+        "index_routes"
+      ],
+      "preview": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview",
+        "index_routes"
+      ]
+    },
+    "projects": [
+      {
+        "id": "rdtools",
+        "sha": "045e48518b27253584896669da64b1a5f353789c",
+        "treeSha256": "9d4e7a530fd50a1ebef345e074f3c0930bb44718c9417ce5b6552705c9284122",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      }
+    ]
+  },
+  "releaseArchiveSha256": "ffe7c2fee3872d7e0c6a8906b2bc8f4f2497abb6d3a6cfc9eb480e9b4f94c297",
+  "groups": {
+    "nestjs": {
+      "baseline": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 1,
+        "tool": 5,
+        "text": 1829,
+        "seconds": 13.21,
+        "index": 3,
+        "route": 3,
+        "input": 1071,
+        "output": 305
+      },
+      "preview": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 1,
+        "tool": 4,
+        "text": 2082,
+        "seconds": 9.06,
+        "index": 3,
+        "route": 2,
+        "input": 1244,
+        "output": 249
+      }
+    },
+    "express": {
+      "baseline": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 1,
+        "tool": 5,
+        "text": 2617,
+        "seconds": 10.36,
+        "index": 0,
+        "route": 0,
+        "input": 1284,
+        "output": 327
+      },
+      "preview": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 1,
+        "tool": 5,
+        "text": 2612,
+        "seconds": 10.44,
+        "index": 0,
+        "route": 0,
+        "input": 1175,
+        "output": 324
+      }
+    },
+    "react": {
+      "baseline": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 0,
+        "tool": 7,
+        "text": 932,
+        "seconds": 9.63,
+        "index": 3,
+        "route": 2,
+        "input": 1014,
+        "output": 349
+      },
+      "preview": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 1,
+        "tool": 6,
+        "text": 948,
+        "seconds": 7.88,
+        "index": 2,
+        "route": 2,
+        "input": 830,
+        "output": 324
+      }
+    },
+    "rdtools": {
+      "baseline": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 6,
+        "tool": 10,
+        "text": 16174,
+        "seconds": 21.33,
+        "index": 1,
+        "route": 1,
+        "input": 6617,
+        "output": 1136
+      },
+      "preview": {
+        "runs": 3,
+        "correct": 9,
+        "graded": 9,
+        "search": 4,
+        "tool": 7,
+        "text": 12751,
+        "seconds": 16.52,
+        "index": 2,
+        "route": 2,
+        "input": 4985,
+        "output": 636
+      }
+    }
+  },
+  "total": {
+    "baseline": {
+      "runs": 12,
+      "correct": 36,
+      "graded": 36,
+      "search": 1,
+      "tool": 6,
+      "text": 2605.5,
+      "seconds": 12.11,
+      "index": 7,
+      "route": 6,
+      "input": 2084,
+      "output": 338
+    },
+    "preview": {
+      "runs": 12,
+      "correct": 36,
+      "graded": 36,
+      "search": 1,
+      "tool": 5.5,
+      "text": 2604,
+      "seconds": 10.934999999999999,
+      "index": 7,
+      "route": 6,
+      "input": 1740.5,
+      "output": 324
+    }
+  },
+  "byKind": {
+    "route": {
+      "baseline": {
+        "correct": 15,
+        "graded": 15
+      },
+      "preview": {
+        "correct": 15,
+        "graded": 15
+      }
+    },
+    "source": {
+      "baseline": {
+        "correct": 9,
+        "graded": 9
+      },
+      "preview": {
+        "correct": 9,
+        "graded": 9
+      }
+    },
+    "negative": {
+      "baseline": {
+        "correct": 12,
+        "graded": 12
+      },
+      "preview": {
+        "correct": 12,
+        "graded": 12
+      }
+    }
+  },
+  "paired": {
+    "searches": {
+      "less": 5,
+      "equal": 4,
+      "more": 3,
+      "median": 0
+    },
+    "toolCalls": {
+      "less": 5,
+      "equal": 5,
+      "more": 2,
+      "median": 0
+    },
+    "seconds": {
+      "less": 9,
+      "equal": 0,
+      "more": 3,
+      "median": -1.05
+    },
+    "toolTextChars": {
+      "less": 7,
+      "equal": 0,
+      "more": 5,
+      "median": -18.5
+    }
+  },
+  "direct": {
+    "before": [
+      {
+        "project": "nestjs",
+        "method": "GET",
+        "url": "/cats/42",
+        "expected": "src/cats/cats.controller.ts",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "nestjs",
+        "method": "POST",
+        "url": "/cats",
+        "expected": "src/cats/cats.controller.ts",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "nestjs",
+        "method": "DELETE",
+        "url": "/cats/42",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "express",
+        "method": "PUT",
+        "url": "/user/1/edit",
+        "expected": "examples/route-separation/user.js",
+        "scope": "examples/route-separation/",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "express",
+        "method": "GET",
+        "url": "/posts",
+        "expected": "examples/route-separation/post.js",
+        "scope": "examples/route-separation/",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "express",
+        "method": "DELETE",
+        "url": "/posts",
+        "expected": null,
+        "scope": "examples/route-separation/",
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/products/42",
+        "expected": "app/routes/product.tsx",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/",
+        "expected": "app/routes/_index.tsx",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/product/42",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "GET",
+        "url": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+        "expected": "backend-go/internal/api/analytics.go",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "POST",
+        "url": "/api/v1/time-logs/",
+        "expected": "backend-go/internal/api/time_logs.go",
+        "found": false,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "POST",
+        "url": "/api/v1/time-logs",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "DELETE",
+        "url": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "next",
+        "method": "GET",
+        "url": "/api/trpc/post.all",
+        "expected": "apps/nextjs/src/app/api/trpc/[trpc]/route.ts",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Next.js",
+            "route": "/api/trpc/[trpc]",
+            "file": "apps/nextjs/src/app/api/trpc/[trpc]/route.ts",
+            "kind": "api",
+            "line": 19,
+            "methods": [
+              "GET",
+              "POST",
+              "OPTIONS"
+            ]
+          }
+        ]
+      }
+    ],
+    "after": [
+      {
+        "project": "nestjs",
+        "method": "GET",
+        "url": "/cats/42",
+        "expected": "src/cats/cats.controller.ts",
+        "found": true,
+        "routes": [
+          {
+            "framework": "NestJS",
+            "route": "/cats/:id",
+            "file": "src/cats/cats.controller.ts",
+            "line": 25,
+            "methods": [
+              "GET"
+            ],
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "nestjs",
+        "method": "POST",
+        "url": "/cats",
+        "expected": "src/cats/cats.controller.ts",
+        "found": true,
+        "routes": [
+          {
+            "framework": "NestJS",
+            "route": "/cats",
+            "file": "src/cats/cats.controller.ts",
+            "line": 14,
+            "methods": [
+              "POST"
+            ],
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "nestjs",
+        "method": "DELETE",
+        "url": "/cats/42",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "express",
+        "method": "PUT",
+        "url": "/user/1/edit",
+        "expected": "examples/route-separation/user.js",
+        "scope": "examples/route-separation/",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Express",
+            "route": "/user/:id/edit",
+            "file": "examples/route-separation/user.js",
+            "line": 40,
+            "methods": [
+              "PUT"
+            ],
+            "kind": "api"
+          },
+          {
+            "framework": "Express",
+            "route": "/user/:id{/:op}",
+            "file": "examples/route-separation/user.js",
+            "line": 14,
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "express",
+        "method": "GET",
+        "url": "/posts",
+        "expected": "examples/route-separation/post.js",
+        "scope": "examples/route-separation/",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Express",
+            "route": "/posts",
+            "file": "examples/route-separation/post.js",
+            "line": 11,
+            "methods": [
+              "GET"
+            ],
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "express",
+        "method": "DELETE",
+        "url": "/posts",
+        "expected": null,
+        "scope": "examples/route-separation/",
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/products/42",
+        "expected": "app/routes/product.tsx",
+        "found": true,
+        "routes": [
+          {
+            "framework": "React Router",
+            "route": "/products/:id",
+            "file": "app/routes/product.tsx",
+            "line": 5,
+            "kind": "page"
+          }
+        ]
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/",
+        "expected": "app/routes/_index.tsx",
+        "found": true,
+        "routes": [
+          {
+            "framework": "React Router",
+            "route": "/",
+            "file": "app/routes/_index.tsx",
+            "line": 4,
+            "kind": "page"
+          }
+        ]
+      },
+      {
+        "project": "react",
+        "method": "GET",
+        "url": "/product/42",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "GET",
+        "url": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+        "expected": "backend-go/internal/api/analytics.go",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Go",
+            "route": "/api/v1/analytics/projects/{project_id}/overview",
+            "file": "backend-go/internal/api/analytics.go",
+            "line": 12,
+            "methods": [
+              "GET"
+            ],
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "rdtools",
+        "method": "POST",
+        "url": "/api/v1/time-logs/",
+        "expected": "backend-go/internal/api/time_logs.go",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Go",
+            "route": "/api/v1/time-logs/{$}",
+            "file": "backend-go/internal/api/time_logs.go",
+            "line": 15,
+            "methods": [
+              "POST"
+            ],
+            "kind": "api"
+          }
+        ]
+      },
+      {
+        "project": "rdtools",
+        "method": "POST",
+        "url": "/api/v1/time-logs",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "rdtools",
+        "method": "DELETE",
+        "url": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+        "expected": null,
+        "found": true,
+        "routes": []
+      },
+      {
+        "project": "next",
+        "method": "GET",
+        "url": "/api/trpc/post.all",
+        "expected": "apps/nextjs/src/app/api/trpc/[trpc]/route.ts",
+        "found": true,
+        "routes": [
+          {
+            "framework": "Next.js",
+            "route": "/api/trpc/[trpc]",
+            "file": "apps/nextjs/src/app/api/trpc/[trpc]/route.ts",
+            "kind": "api",
+            "line": 19,
+            "methods": [
+              "GET",
+              "POST",
+              "OPTIONS"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "failures": [],
+  "originalGo": [
+    {
+      "project": "rdtools",
+      "row": 1,
+      "pair": 1,
+      "variant": "preview",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 31.73,
+      "searches": 7,
+      "toolCalls": 11,
+      "toolTextChars": 39441,
+      "failedTools": 0,
+      "index": true,
+      "routes": 2,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/time-logs/",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/time_logs.go",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "analytics",
+            "path": "backend-go",
+            "ignoreCase": true
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "DELETE ",
+            "path": "backend-go/internal/api"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "DELETE /api/v1/analytics",
+            "path": "backend-go",
+            "literal": true
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "HandleFunc\\(\"(DELETE |GET |POST |PUT )?/api/v1/?\\{?\\.\\.\\.?\"",
+            "path": "backend-go"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go/internal/api",
+            "pattern": "mux\\.Handle(Func)?\\(\"(DELETE )?/\""
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go/internal/api/server.go",
+            "pattern": "Handle|NotFound|methodNotAllowed",
+            "context": 2
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "overview",
+            "path": "backend-go/internal",
+            "glob": "*.go"
+          }
+        }
+      ],
+      "usage": {
+        "input": 15925,
+        "output": 1476,
+        "cacheRead": 44800,
+        "cacheWrite": 0
+      },
+      "answer": "```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    },
+    {
+      "project": "rdtools",
+      "row": 2,
+      "pair": 1,
+      "variant": "baseline",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 18.16,
+      "searches": 3,
+      "toolCalls": 7,
+      "toolTextChars": 8626,
+      "failedTools": 0,
+      "index": true,
+      "routes": 2,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/time-logs/",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "analytics/projects",
+            "path": "."
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "time-logs",
+            "path": "."
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 40
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/time_logs.go",
+            "limit": 30
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "DELETE /api/v1/analytics"
+          }
+        }
+      ],
+      "usage": {
+        "input": 5676,
+        "output": 663,
+        "cacheRead": 15872,
+        "cacheWrite": 0
+      },
+      "answer": "```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    },
+    {
+      "project": "rdtools",
+      "row": 3,
+      "pair": 2,
+      "variant": "baseline",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 22.54,
+      "searches": 6,
+      "toolCalls": 11,
+      "toolTextChars": 12422,
+      "failedTools": 0,
+      "index": true,
+      "routes": 2,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/time-logs/",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "analytics/projects",
+            "path": "backend-go",
+            "limit": 50
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "time-logs",
+            "path": "backend-go",
+            "limit": 50
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 40
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "limit": 50,
+            "path": "backend-go",
+            "pattern": "DELETE /api/v1/analytics"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "limit": 50,
+            "path": "backend-go",
+            "pattern": "HandleFunc\\(.*overview"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "limit": 30,
+            "path": "backend-go",
+            "pattern": "RegisterAnalyticsRoutes"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "limit": 60,
+            "path": "backend-go/internal/api",
+            "pattern": "mux\\.(Handle|HandleFunc)\\(\"(DELETE|/api/v1/\\{)"
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "limit": 40,
+            "offset": 80,
+            "path": "backend-go/internal/api/server.go"
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "limit": 25,
+            "path": "backend-go/internal/api/time_logs.go"
+          }
+        }
+      ],
+      "usage": {
+        "input": 5974,
+        "output": 1304,
+        "cacheRead": 29952,
+        "cacheWrite": 0
+      },
+      "answer": "```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    },
+    {
+      "project": "rdtools",
+      "row": 4,
+      "pair": 2,
+      "variant": "preview",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 35.27,
+      "searches": 8,
+      "toolCalls": 13,
+      "toolTextChars": 43366,
+      "failedTools": 1,
+      "index": true,
+      "routes": 2,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/time-logs/",
+            "method": "POST"
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/time_logs.go",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "DELETE /api/v1/analytics",
+            "path": "backend-go"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "mux\\.Handle( |\\()\\s*\"",
+            "path": "backend-go",
+            "limit": 200
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "limit": 300,
+            "path": "backend-go",
+            "pattern": "mux\\.HandleFunc\\("
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "limit": 100,
+            "path": "backend-go",
+            "pattern": "mux\\.Handle(Func)?\\(\"/api|mux\\.Handle(Func)?\\(\"/[^\"]*\"|mux\\.Handle(\"/\",|HandleFunc\\(\"/\""
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "context": 3,
+            "limit": 60,
+            "path": "backend-go/internal/api/server.go",
+            "pattern": "analytics|NotFound|MethodNotAllowed|catch"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "limit": 200,
+            "path": "backend-go/internal/api",
+            "pattern": "mux\\.Handle(?:Func)?\\(\"[^A-Z\"]"
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/openapi.go",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "ignoreCase": true,
+            "limit": 60,
+            "path": "backend-go/internal/api",
+            "pattern": "analytics/projects"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "limit": 40,
+            "path": "backend-go/cmd/server",
+            "pattern": "Handle|ServeMux"
+          }
+        }
+      ],
+      "usage": {
+        "input": 16260,
+        "output": 1908,
+        "cacheRead": 96512,
+        "cacheWrite": 0
+      },
+      "answer": "```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    },
+    {
+      "project": "rdtools",
+      "row": 5,
+      "pair": 3,
+      "variant": "preview",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 16.61,
+      "searches": 5,
+      "toolCalls": 7,
+      "toolTextChars": 13676,
+      "failedTools": 0,
+      "index": true,
+      "routes": 1,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "index_routes",
+          "args": {
+            "path": "/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview",
+            "method": "GET"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "time-logs",
+            "path": "."
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 40
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go/internal/api",
+            "pattern": "overview",
+            "glob": "*.go"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "path": "backend-go",
+            "pattern": "analytics/projects",
+            "limit": 80
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "path": "backend-go",
+            "pattern": "mux.HandleFunc\\(\\\"DELETE",
+            "limit": 60
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "glob": "*.go",
+            "limit": 40,
+            "path": "backend-go",
+            "pattern": "func \\(s \\*Server\\) createTimeLog|RegisterTimeLogRoutes"
+          }
+        }
+      ],
+      "usage": {
+        "input": 7774,
+        "output": 773,
+        "cacheRead": 18176,
+        "cacheWrite": 0
+      },
+      "answer": "{\"route_file\": \"backend-go/internal/api/analytics.go\", \"handler\": \"createTimeLog\", \"delete_registered\": false}",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    },
+    {
+      "project": "rdtools",
+      "row": 6,
+      "pair": 3,
+      "variant": "baseline",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "modelReported": "group/deepseek-v4-1-flash",
+      "seconds": 20.49,
+      "searches": 7,
+      "toolCalls": 9,
+      "toolTextChars": 11322,
+      "failedTools": 0,
+      "index": false,
+      "routes": 0,
+      "deps": 0,
+      "calls": [
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "analytics/projects",
+            "path": "."
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "pattern": "time-logs",
+            "path": "."
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/analytics.go",
+            "limit": 25
+          }
+        },
+        {
+          "tool": "read",
+          "args": {
+            "path": "backend-go/internal/api/time_logs.go",
+            "limit": 30
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go/internal/api",
+            "pattern": "HandleFunc\\(|Handle\\(",
+            "glob": "router*.go"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go",
+            "pattern": "HandleFunc\\(\"DELETE "
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go",
+            "pattern": "HandleFunc\\(\"/"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go",
+            "pattern": "HandleFunc\\(\"(GET |POST |PUT |PATCH )?\"/api/v1/"
+          }
+        },
+        {
+          "tool": "grep",
+          "args": {
+            "path": "backend-go/internal/api",
+            "pattern": "func \\(s \\*Server\\) (createTimeLog|analyticsOverview)\\("
+          }
+        }
+      ],
+      "usage": {
+        "input": 5026,
+        "output": 885,
+        "cacheRead": 27520,
+        "cacheWrite": 0
+      },
+      "answer": "```json\n{\"route_file\": \"backend-go/internal/api/analytics.go\", \"handler\": \"createTimeLog\", \"delete_registered\": false}\n```",
+      "correct": [
+        true,
+        true,
+        true
+      ],
+      "transportFailed": false
+    }
+  ],
+  "rows": [
+    {"project":"nestjs","row":1,"pair":1,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":14.02,"searches":1,"toolCalls":5,"toolTextChars":2873,"failedTools":0,"index":true,"routes":1,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/cats/42","method":"GET"}},{"tool":"index_folder","args":{"path":"src/cats"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}},{"tool":"read","args":{"path":"src/cats/cats.service.ts"}},{"tool":"grep","args":{"pattern":"Delete|@Controller","path":"src"}}],"usage":{"input":2970,"output":266,"cacheRead":8576,"cacheWrite":0},"answer":"{\"route_file\":\"src/cats/cats.controller.ts\",\"service_file\":\"src/cats/cats.service.ts\",\"delete_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"nestjs","row":2,"pair":1,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":13.82,"searches":1,"toolCalls":6,"toolTextChars":2082,"failedTools":0,"index":true,"routes":1,"deps":1,"calls":[{"tool":"index_overview","args":{}},{"tool":"index_routes","args":{"method":"GET","path":"/cats/42"}},{"tool":"ls","args":{"path":"src/cats"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}},{"tool":"index_deps","args":{"direction":"imports","path":"src/cats/cats.controller.ts"}},{"tool":"grep","args":{"pattern":"Delete|delete","path":"src"}}],"usage":{"input":2768,"output":320,"cacheRead":8320,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"src/cats/cats.controller.ts\",\n  \"service_file\": \"src/cats/cats.service.ts\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"nestjs","row":3,"pair":2,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":7.36,"searches":1,"toolCalls":3,"toolTextChars":1236,"failedTools":0,"index":true,"routes":1,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/cats/42","method":"GET"}},{"tool":"grep","args":{"pattern":"Delete|Post|Get","include":"src/**/*.ts"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}}],"usage":{"input":678,"output":186,"cacheRead":6784,"cacheWrite":0},"answer":"{\"route_file\":\"src/cats/cats.controller.ts\",\"service_file\":\"src/cats/cats.service.ts\",\"delete_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"nestjs","row":4,"pair":2,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":13.21,"searches":1,"toolCalls":6,"toolTextChars":1586,"failedTools":0,"index":true,"routes":2,"deps":1,"calls":[{"tool":"index_routes","args":{"path":"/cats/42","method":"GET"}},{"tool":"index_routes","args":{"path":"/cats","method":"POST"}},{"tool":"ls","args":{"path":"src/cats"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}},{"tool":"index_deps","args":{"path":"src/cats/cats.controller.ts","direction":"imports"}},{"tool":"grep","args":{"pattern":"Delete|DELETE"}}],"usage":{"input":900,"output":311,"cacheRead":9728,"cacheWrite":0},"answer":"{\"route_file\": \"src/cats/cats.controller.ts\", \"service_file\": \"src/cats/cats.service.ts\", \"delete_registered\": false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"nestjs","row":5,"pair":3,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":8.8,"searches":2,"toolCalls":4,"toolTextChars":1829,"failedTools":0,"index":true,"routes":1,"deps":0,"calls":[{"tool":"find","args":{"pattern":"src/**/*.ts"}},{"tool":"index_routes","args":{"path":"/cats/42","method":"GET"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}},{"tool":"grep","args":{"pattern":"@(Delete|Controller|Post|Get)\\b","glob":"src/**/*.ts"}}],"usage":{"input":1071,"output":305,"cacheRead":9600,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"src/cats/cats.controller.ts\",\n  \"service_file\": \"src/cats/cats.service.ts\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"nestjs","row":6,"pair":3,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":9.06,"searches":1,"toolCalls":4,"toolTextChars":2647,"failedTools":0,"index":true,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"index_folder","args":{"path":"src/cats"}},{"tool":"read","args":{"path":"src/cats/cats.controller.ts"}},{"tool":"grep","args":{"pattern":"Delete|@Controller","path":"src"}}],"usage":{"input":1244,"output":249,"cacheRead":10112,"cacheWrite":0},"answer":"{\"route_file\": \"src/cats/cats.controller.ts\", \"service_file\": \"src/cats/cats.service.ts\", \"delete_registered\": false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":1,"pair":1,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":11.44,"searches":1,"toolCalls":5,"toolTextChars":3428,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"grep","args":{"path":"examples/route-separation","pattern":"put|delete","ignoreCase":true,"context":2}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}}],"usage":{"input":3282,"output":324,"cacheRead":5632,"cacheWrite":0},"answer":"{\"route_file\":\"examples/route-separation/user.js\",\"handler\":\"user.update\",\"delete_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":2,"pair":1,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":10.36,"searches":0,"toolCalls":5,"toolTextChars":2594,"failedTools":1,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"ls","args":{"path":"examples/route-separation/routes"}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}}],"usage":{"input":3021,"output":252,"cacheRead":5248,"cacheWrite":0},"answer":"{\"route_file\":\"examples/route-separation/user.js\",\"handler\":\"user.update\",\"delete_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":3,"pair":2,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":11.01,"searches":1,"toolCalls":5,"toolTextChars":2617,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"find","args":{"pattern":"examples/route-separation/**/*.js"}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}}],"usage":{"input":1227,"output":428,"cacheRead":7040,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"examples/route-separation/user.js\",\n  \"handler\": \"user.update\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":4,"pair":2,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":10.44,"searches":0,"toolCalls":5,"toolTextChars":2596,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/site.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}}],"usage":{"input":1143,"output":250,"cacheRead":7040,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"examples/route-separation/user.js\",\n  \"handler\": \"user.update\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":5,"pair":3,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":8.21,"searches":1,"toolCalls":6,"toolTextChars":2612,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"grep","args":{"path":"examples/route-separation","pattern":"router\\.(put|delete)","context":3}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}},{"tool":"read","args":{"path":"examples/route-separation/site.js"}}],"usage":{"input":1175,"output":359,"cacheRead":7168,"cacheWrite":0},"answer":"{\"route_file\": \"examples/route-separation/user.js\", \"handler\": \"user.update\", \"delete_registered\": false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"express","row":6,"pair":3,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":4.7,"searches":1,"toolCalls":6,"toolTextChars":2628,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"examples/route-separation"}},{"tool":"find","args":{"path":"examples/route-separation","pattern":"**/*.js"}},{"tool":"read","args":{"path":"examples/route-separation/index.js"}},{"tool":"read","args":{"path":"examples/route-separation/user.js"}},{"tool":"read","args":{"path":"examples/route-separation/post.js"}},{"tool":"read","args":{"path":"examples/route-separation/site.js"}}],"usage":{"input":1284,"output":327,"cacheRead":7040,"cacheWrite":0},"answer":"{\"route_file\":\"examples/route-separation/user.js\",\"handler\":\"user.update\",\"delete_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":1,"pair":1,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":13.29,"searches":1,"toolCalls":6,"toolTextChars":986,"failedTools":0,"index":true,"routes":1,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"find","args":{"pattern":"**/*.ts*"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"read","args":{"path":"app/routes/product.tsx"}},{"tool":"read","args":{"path":"app/routes/_index.tsx"}},{"tool":"index_routes","args":{"path":"/products/42"}}],"usage":{"input":2884,"output":358,"cacheRead":6656,"cacheWrite":0},"answer":"```json\n{\n  \"product_file\": \"app/routes/product.tsx\",\n  \"index_file\": \"app/routes/_index.tsx\",\n  \"singular_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":2,"pair":1,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":11.43,"searches":0,"toolCalls":6,"toolTextChars":439,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"index_routes","args":{"path":"/products/42","method":"GET"}},{"tool":"index_routes","args":{"path":"/","method":"GET"}},{"tool":"ls","args":{"path":"app"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"ls","args":{"path":"app/routes"}}],"usage":{"input":2237,"output":324,"cacheRead":7296,"cacheWrite":0},"answer":"{\"product_file\":\"app/routes/product.tsx\",\"index_file\":\"app/routes/_index.tsx\",\"singular_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":3,"pair":2,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":7.88,"searches":1,"toolCalls":6,"toolTextChars":1074,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/products/42","method":"GET"}},{"tool":"index_routes","args":{"path":"/","method":"GET"}},{"tool":"find","args":{"pattern":"**/*"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"read","args":{"path":"app/routes/product.tsx"}},{"tool":"read","args":{"path":"app/routes/_index.tsx"}}],"usage":{"input":830,"output":351,"cacheRead":6400,"cacheWrite":0},"answer":"```json\n{\n  \"product_file\": \"app/routes/product.tsx\",\n  \"index_file\": \"app/routes/_index.tsx\",\n  \"singular_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":4,"pair":2,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":9.41,"searches":0,"toolCalls":7,"toolTextChars":667,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"index_routes","args":{"path":"/products/42","method":"GET"}},{"tool":"ls","args":{"path":"app"}},{"tool":"index_routes","args":{"path":"/","method":"GET"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"ls","args":{"path":"app/routes"}},{"tool":"read","args":{"path":"app/routes/product.tsx"}}],"usage":{"input":934,"output":349,"cacheRead":11008,"cacheWrite":0},"answer":"{\"product_file\":\"app/routes/product.tsx\",\"index_file\":\"app/routes/_index.tsx\",\"singular_registered\":false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":5,"pair":3,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":9.63,"searches":0,"toolCalls":7,"toolTextChars":932,"failedTools":0,"index":true,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"index_overview","args":{}},{"tool":"ls","args":{"path":"app"}},{"tool":"read","args":{"path":"react-router.config.ts"}},{"tool":"ls","args":{"path":"app/routes"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"read","args":{"path":"app/routes/product.tsx"}}],"usage":{"input":1014,"output":293,"cacheRead":11008,"cacheWrite":0},"answer":"```json\n{\n  \"product_file\": \"app/routes/product.tsx\",\n  \"index_file\": \"app/routes/_index.tsx\",\n  \"singular_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"react","row":6,"pair":3,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":4.55,"searches":1,"toolCalls":5,"toolTextChars":948,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"ls","args":{"path":"."}},{"tool":"find","args":{"pattern":"**/*.ts*"}},{"tool":"read","args":{"path":"app/routes.ts"}},{"tool":"read","args":{"path":"app/routes/product.tsx"}},{"tool":"read","args":{"path":"app/routes/_index.tsx"}}],"usage":{"input":712,"output":264,"cacheRead":6272,"cacheWrite":0},"answer":"{\n  \"product_file\": \"app/routes/product.tsx\",\n  \"index_file\": \"app/routes/_index.tsx\",\n  \"singular_registered\": false\n}","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":1,"pair":1,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":15.46,"searches":1,"toolCalls":5,"toolTextChars":5577,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview","method":"GET"}},{"tool":"index_routes","args":{"path":"/api/v1/time-logs/","method":"POST"}},{"tool":"read","args":{"path":"backend-go/internal/api/time_logs.go","limit":40}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go","limit":60}},{"tool":"grep","args":{"path":"backend-go","pattern":"analytics/projects"}}],"usage":{"input":4363,"output":506,"cacheRead":9088,"cacheWrite":0},"answer":"{\"route_file\": \"backend-go/internal/api/analytics.go\", \"handler\": \"createTimeLog\", \"delete_registered\": false}","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":2,"pair":1,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":27.29,"searches":9,"toolCalls":11,"toolTextChars":29443,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"grep","args":{"pattern":"analytics/projects","glob":"*.go"}},{"tool":"grep","args":{"pattern":"time-logs","glob":"*.go"}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go","limit":40}},{"tool":"grep","args":{"pattern":"DELETE /api/v1/analytics"}},{"tool":"grep","args":{"pattern":"analyticsOverview"}},{"tool":"grep","args":{"pattern":"mux\\.Handle(Func)?\\(\\s*\"DELETE","glob":"*.go"}},{"tool":"grep","args":{"pattern":"mux\\.Handle","path":"backend-go/internal/api","glob":"router*.go"}},{"tool":"grep","args":{"path":"backend-go/internal/api/server.go","pattern":"mux\\.Handle|Register\\w+Routes"}},{"tool":"grep","args":{"path":"backend-go/internal/api","pattern":"analytics/projects"}},{"tool":"grep","args":{"path":"backend-go","pattern":"\"/*\"|HandleFunc\\(\"/\""}},{"tool":"read","args":{"limit":30,"path":"backend-go/internal/api/time_logs.go"}}],"usage":{"input":12628,"output":1136,"cacheRead":39808,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":3,"pair":2,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":19.11,"searches":6,"toolCalls":7,"toolTextChars":9443,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"grep","args":{"pattern":"analytics/projects","path":".","glob":"*.go"}},{"tool":"grep","args":{"pattern":"time-logs","path":".","glob":"*.go"}},{"tool":"grep","args":{"glob":"*.go","path":".","pattern":"func \\(s \\*Server\\) analyticsOverview"}},{"tool":"grep","args":{"glob":"*.go","path":".","pattern":"DELETE /api/v1/analytics"}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go","limit":30}},{"tool":"grep","args":{"glob":"*.go","path":"backend-go/internal/api","pattern":"mux\\.Handle(Func)?\\(\"DELETE"}},{"tool":"grep","args":{"glob":"*.go","path":"backend-go","pattern":"Handle(Func)?\\(\".*analytics"}}],"usage":{"input":4241,"output":920,"cacheRead":19712,"cacheWrite":0},"answer":"{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":4,"pair":2,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":18.8,"searches":4,"toolCalls":9,"toolTextChars":34749,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview","method":"GET"}},{"tool":"index_routes","args":{"path":"/api/v1/time-logs/","method":"POST"}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go"}},{"tool":"read","args":{"path":"backend-go/internal/api/time_logs.go"}},{"tool":"grep","args":{"pattern":"HandleFunc|mux\\.Handle|ServeMux","path":"backend-go/internal/api","glob":"*.go","limit":200}},{"tool":"grep","args":{"pattern":"overview","path":"backend-go"}},{"tool":"grep","args":{"pattern":"DELETE /api/v1/(analytics|projects/\\{project_id\\})","path":"backend-go"}},{"tool":"read","args":{"path":"backend-go/internal/api/server.go","offset":180,"limit":120}},{"tool":"grep","args":{"path":"backend-go/internal/api","pattern":"DELETE.*analytics|analytics.*DELETE"}}],"usage":{"input":12596,"output":879,"cacheRead":40576,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":5,"pair":3,"variant":"preview","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":16.52,"searches":5,"toolCalls":7,"toolTextChars":12751,"failedTools":0,"index":false,"routes":0,"deps":0,"calls":[{"tool":"grep","args":{"pattern":"analytics/projects"}},{"tool":"grep","args":{"pattern":"time-logs"}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go"}},{"tool":"grep","args":{"pattern":"RegisterAnalyticsRoutes|HandleFunc\\(\"DELETE","path":"backend-go"}},{"tool":"grep","args":{"path":"backend-go/internal/api/server.go","pattern":"analytics|overview","context":2}},{"tool":"read","args":{"path":"backend-go/internal/api/time_logs.go","limit":25}},{"tool":"grep","args":{"path":"backend-go/internal/api/server.go","pattern":"mux.Handle\\(","limit":40}}],"usage":{"input":4985,"output":636,"cacheRead":22272,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false},
+    {"project":"rdtools","row":6,"pair":3,"variant":"baseline","attempt":1,"code":0,"signal":null,"modelReported":"group/deepseek-v4-1-flash","seconds":21.33,"searches":5,"toolCalls":10,"toolTextChars":16174,"failedTools":0,"index":true,"routes":2,"deps":0,"calls":[{"tool":"index_routes","args":{"path":"/api/v1/analytics/projects/5bfe0ca5-0691-4d87-82c5-4327020607dd/overview","method":"GET"}},{"tool":"index_routes","args":{"path":"/api/v1/time-logs/","method":"POST"}},{"tool":"grep","args":{"pattern":"overview","path":".","glob":"*.go","ignoreCase":true}},{"tool":"grep","args":{"pattern":"time-logs","path":".","glob":"*.go"}},{"tool":"read","args":{"path":"backend-go/internal/api/analytics.go","limit":30}},{"tool":"grep","args":{"glob":"*.go","path":".","pattern":"(DELETE|GET) /api/v1/analytics"}},{"tool":"read","args":{"path":"backend-go/internal/api/time_logs.go","limit":30}},{"tool":"grep","args":{"glob":"*.go","path":".","pattern":"analytics/projects"}},{"tool":"grep","args":{"glob":"*.go","path":".","pattern":"RegisterAnalyticsRoutes"}},{"tool":"read","args":{"limit":60,"offset":55,"path":"backend-go/internal/api/server.go"}}],"usage":{"input":6617,"output":1218,"cacheRead":26624,"cacheWrite":0},"answer":"```json\n{\n  \"route_file\": \"backend-go/internal/api/analytics.go\",\n  \"handler\": \"createTimeLog\",\n  \"delete_registered\": false\n}\n```","correct":[true,true,true],"transportFailed":false}
+  ]
+}

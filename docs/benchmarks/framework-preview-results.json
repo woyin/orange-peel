@@ -1,0 +1,824 @@
+{
+  "manifest": {
+    "date": "2026-12-07",
+    "model": "codex/gpt-6.2-sol",
+    "provider": "magpie",
+    "thinking": "low",
+    "workers": 4,
+    "packageInfo": {
+      "baseline": {
+        "version": "0.4.0",
+        "indexSha256": "1bf0b04c24c2a37cebac80c1a52a8d600ba3c2757586bad32d2a70c799747a19",
+        "sourceSha256": "fa73430a8b9e315ed55398e00375c491fb4b1d944a0f0b72bef6eb481c9b51b8"
+      },
+      "preview": {
+        "version": "0.4.0",
+        "indexSha256": "207905949d3e6ad34fd65ca6684153fcc63861ee74fefb9be5ce745ee150c53d",
+        "sourceSha256": "8215565516e04e21f3658b18c1aad98eabd71d81b377418f61192b8965e5ed05"
+      }
+    },
+    "questionsSha256": "20430e5189079d3fff9de0598103a78d1856b3371580a38446196a2568ef9e5a",
+    "toolsets": {
+      "baseline": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview"
+      ],
+      "preview": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "index_deps",
+        "index_refs",
+        "index_folder",
+        "index_overview",
+        "index_routes"
+      ]
+    },
+    "projects": [
+      {
+        "id": "t3",
+        "sha": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+        "treeSha256": "35fe965ae12071daaffaff19e3b544b59b773ca4246d820027bd7c403cbc98cd",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "nuxt",
+        "sha": "991fac66bbff2e332024b20fc87d637cbc11f868",
+        "treeSha256": "939b3f5ad22847d1770bbec34de1e4a947183c260eda655d508b755d4335d95f",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      },
+      {
+        "id": "sveltekit",
+        "sha": "df796708040f5200ec572b28ab7f88ecee5794dd",
+        "treeSha256": "26813cd8345a70f98eaa1f91bf1358e48a80ad8db432cf4789a42847d645da23",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "fastapi",
+        "sha": "84c5a9e11a9e58262599e3d772f5386924e02ca7",
+        "treeSha256": "46f46d041d587529dd6641291c864ddc008e3cedc64f360803b56daa6ac003f1",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      },
+      {
+        "id": "django",
+        "sha": "063b54bd740750d5a46e2ede6c207eb93bd6e667",
+        "treeSha256": "745c6687285bb981d33365806702d8fd6c7f677d6e16d4d11a9b1f90819b567a",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "spring",
+        "sha": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+        "treeSha256": "451b9488e18f230ba5dd32c7c7c05c2ffa2cd3908df8e514cf6aa09ca2954e91",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      },
+      {
+        "id": "hub",
+        "sha": "9255af95b4feeffc217a255cbd108c76b574e380",
+        "treeSha256": "f21be6a59c27fb5b57f209962405017852670825aa3fe0d0596b5fd90ec0add4",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      },
+      {
+        "id": "rust",
+        "sha": "4649aa9700619f94cf9c66876e9549d83420e16c",
+        "treeSha256": "953d2edd8d8292fde2b19e9f87151250f5f724a4a47cd069045cbd137b6c9040",
+        "order": [
+          "preview",
+          "baseline",
+          "baseline",
+          "preview",
+          "preview",
+          "baseline"
+        ]
+      },
+      {
+        "id": "gson",
+        "sha": "828a97be0f8d58108b140b77df8dc76b657f4a87",
+        "treeSha256": "97321067acd7a0663ab6fbb0d9217a5e105bae83f1de4be85a887460545a8fae",
+        "order": [
+          "baseline",
+          "preview",
+          "preview",
+          "baseline",
+          "baseline",
+          "preview"
+        ]
+      }
+    ]
+  },
+  "provenance": [
+    {
+      "id": "t3",
+      "sha": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+      "verified": true
+    },
+    {
+      "id": "nuxt",
+      "sha": "991fac66bbff2e332024b20fc87d637cbc11f868",
+      "verified": true
+    },
+    {
+      "id": "sveltekit",
+      "sha": "df796708040f5200ec572b28ab7f88ecee5794dd",
+      "verified": true
+    },
+    {
+      "id": "fastapi",
+      "sha": "84c5a9e11a9e58262599e3d772f5386924e02ca7",
+      "verified": true
+    },
+    {
+      "id": "django",
+      "sha": "063b54bd740750d5a46e2ede6c207eb93bd6e667",
+      "verified": true
+    },
+    {
+      "id": "spring",
+      "sha": "1a87d2987d2cb7bd4247859db286b068cad1c40c",
+      "verified": true
+    },
+    {
+      "id": "hub",
+      "sha": "9255af95b4feeffc217a255cbd108c76b574e380",
+      "verified": true
+    },
+    {
+      "id": "rust",
+      "sha": "4649aa9700619f94cf9c66876e9549d83420e16c",
+      "verified": true
+    },
+    {
+      "id": "gson",
+      "sha": "828a97be0f8d58108b140b77df8dc76b657f4a87",
+      "verified": true
+    }
+  ],
+  "summary": {
+    "all": {
+      "baseline": {
+        "runs": 27,
+        "correct": 81,
+        "total": 81,
+        "medianSearches": 2,
+        "medianTools": 4,
+        "medianChars": 790,
+        "medianSeconds": 14.68,
+        "indexRuns": 9,
+        "routeRuns": 0,
+        "depsRuns": 9,
+        "failedTools": 0,
+        "medianInput": 8285,
+        "medianOutput": 194
+      },
+      "preview": {
+        "runs": 27,
+        "correct": 81,
+        "total": 81,
+        "medianSearches": 1,
+        "medianTools": 3,
+        "medianChars": 897,
+        "medianSeconds": 13.81,
+        "indexRuns": 21,
+        "routeRuns": 18,
+        "depsRuns": 7,
+        "failedTools": 0,
+        "medianInput": 8025,
+        "medianOutput": 194
+      }
+    },
+    "projects": [
+      {
+        "id": "t3",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 3,
+          "medianTools": 8,
+          "medianChars": 4000,
+          "medianSeconds": 18.86,
+          "indexRuns": 3,
+          "routeRuns": 0,
+          "depsRuns": 3,
+          "failedTools": 0,
+          "medianInput": 16599,
+          "medianOutput": 306
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 0,
+          "medianTools": 3,
+          "medianChars": 1033,
+          "medianSeconds": 13.34,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 3,
+          "failedTools": 0,
+          "medianInput": 7802,
+          "medianOutput": 183
+        }
+      },
+      {
+        "id": "nuxt",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 3,
+          "medianChars": 322,
+          "medianSeconds": 13.56,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 13993,
+          "medianOutput": 139
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 4,
+          "medianChars": 532,
+          "medianSeconds": 12.54,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 7377,
+          "medianOutput": 177
+        }
+      },
+      {
+        "id": "sveltekit",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 2,
+          "medianChars": 593,
+          "medianSeconds": 12.88,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 7292,
+          "medianOutput": 161
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 3,
+          "medianChars": 231,
+          "medianSeconds": 10.87,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 1,
+          "failedTools": 0,
+          "medianInput": 7575,
+          "medianOutput": 194
+        }
+      },
+      {
+        "id": "fastapi",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 4,
+          "medianChars": 2128,
+          "medianSeconds": 16.39,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 8374,
+          "medianOutput": 193
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 5,
+          "medianChars": 1632,
+          "medianSeconds": 13.65,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 1,
+          "failedTools": 0,
+          "medianInput": 9072,
+          "medianOutput": 196
+        }
+      },
+      {
+        "id": "django",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 0,
+          "medianTools": 3,
+          "medianChars": 790,
+          "medianSeconds": 11.51,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 7378,
+          "medianOutput": 131
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 0,
+          "medianTools": 4,
+          "medianChars": 1412,
+          "medianSeconds": 16.39,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 14999,
+          "medianOutput": 167
+        }
+      },
+      {
+        "id": "spring",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 2,
+          "medianChars": 7251,
+          "medianSeconds": 15.05,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 8697,
+          "medianOutput": 168
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 0,
+          "medianTools": 3,
+          "medianChars": 897,
+          "medianSeconds": 14.19,
+          "indexRuns": 3,
+          "routeRuns": 3,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 14603,
+          "medianOutput": 203
+        }
+      },
+      {
+        "id": "hub",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 4,
+          "medianChars": 765,
+          "medianSeconds": 17.36,
+          "indexRuns": 3,
+          "routeRuns": 0,
+          "depsRuns": 3,
+          "failedTools": 0,
+          "medianInput": 7662,
+          "medianOutput": 199
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 3,
+          "medianChars": 2093,
+          "medianSeconds": 12.53,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 7907,
+          "medianOutput": 167
+        }
+      },
+      {
+        "id": "rust",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 4,
+          "medianChars": 538,
+          "medianSeconds": 12.59,
+          "indexRuns": 0,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 1350,
+          "medianOutput": 234
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 2,
+          "medianTools": 4,
+          "medianChars": 685,
+          "medianSeconds": 12.42,
+          "indexRuns": 1,
+          "routeRuns": 0,
+          "depsRuns": 0,
+          "failedTools": 0,
+          "medianInput": 14570,
+          "medianOutput": 240
+        }
+      },
+      {
+        "id": "gson",
+        "baseline": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 3,
+          "medianTools": 4,
+          "medianChars": 1553,
+          "medianSeconds": 15.74,
+          "indexRuns": 3,
+          "routeRuns": 0,
+          "depsRuns": 3,
+          "failedTools": 0,
+          "medianInput": 7901,
+          "medianOutput": 226
+        },
+        "preview": {
+          "runs": 3,
+          "correct": 9,
+          "total": 9,
+          "medianSearches": 1,
+          "medianTools": 2,
+          "medianChars": 2236,
+          "medianSeconds": 20.38,
+          "indexRuns": 2,
+          "routeRuns": 0,
+          "depsRuns": 2,
+          "failedTools": 0,
+          "medianInput": 9098,
+          "medianOutput": 181
+        }
+      }
+    ],
+    "byKind": {
+      "route": {
+        "baseline": {
+          "correct": 33,
+          "total": 33
+        },
+        "preview": {
+          "correct": 33,
+          "total": 33
+        }
+      },
+      "deps": {
+        "baseline": {
+          "correct": 39,
+          "total": 39
+        },
+        "preview": {
+          "correct": 39,
+          "total": 39
+        }
+      },
+      "source": {
+        "baseline": {
+          "correct": 9,
+          "total": 9
+        },
+        "preview": {
+          "correct": 9,
+          "total": 9
+        }
+      }
+    },
+    "paired": {
+      "searches": {
+        "lower": 17,
+        "same": 7,
+        "higher": 3,
+        "median": -1
+      },
+      "tools": {
+        "lower": 10,
+        "same": 3,
+        "higher": 14,
+        "median": 1
+      },
+      "characters": {
+        "lower": 16,
+        "same": 0,
+        "higher": 11,
+        "median": -347
+      },
+      "seconds": {
+        "lower": 18,
+        "same": 0,
+        "higher": 9,
+        "median": -0.6
+      },
+      "correct": {
+        "lower": 0,
+        "same": 27,
+        "higher": 0,
+        "median": 0
+      }
+    }
+  },
+  "failedAttempts": [
+    {
+      "project": "sveltekit",
+      "row": 2,
+      "pair": 1,
+      "variant": "preview",
+      "attempt": 1,
+      "code": 0,
+      "signal": null,
+      "error": "Unable to verify model access right now. Please retry.",
+      "seconds": 13.66
+    }
+  ],
+  "index": [
+    {
+      "id": "t3",
+      "before": 77,
+      "after": 77,
+      "added": 0,
+      "removed": 0,
+      "changed": 44,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 44,
+      "addedEdges": 87,
+      "removedEdges": 0
+    },
+    {
+      "id": "nuxt",
+      "before": 1,
+      "after": 10,
+      "added": 9,
+      "removed": 0,
+      "changed": 0,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 0,
+      "addedEdges": 0,
+      "removedEdges": 0
+    },
+    {
+      "id": "sveltekit",
+      "before": 18,
+      "after": 42,
+      "added": 24,
+      "removed": 0,
+      "changed": 10,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 10,
+      "addedEdges": 30,
+      "removedEdges": 0
+    },
+    {
+      "id": "fastapi",
+      "before": 44,
+      "after": 44,
+      "added": 0,
+      "removed": 0,
+      "changed": 27,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 27,
+      "addedEdges": 94,
+      "removedEdges": 0
+    },
+    {
+      "id": "django",
+      "before": 24,
+      "after": 24,
+      "added": 0,
+      "removed": 0,
+      "changed": 0,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 0,
+      "addedEdges": 0,
+      "removedEdges": 0
+    },
+    {
+      "id": "spring",
+      "before": 50,
+      "after": 50,
+      "added": 0,
+      "removed": 0,
+      "changed": 13,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 13,
+      "addedEdges": 24,
+      "removedEdges": 0
+    },
+    {
+      "id": "hub",
+      "before": 212,
+      "after": 212,
+      "added": 0,
+      "removed": 0,
+      "changed": 110,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 110,
+      "addedEdges": 313,
+      "removedEdges": 0
+    },
+    {
+      "id": "rust",
+      "before": 99,
+      "after": 99,
+      "added": 0,
+      "removed": 0,
+      "changed": 88,
+      "imports": 85,
+      "exports": 0,
+      "withChangedDeps": 64,
+      "addedEdges": 221,
+      "removedEdges": 0
+    },
+    {
+      "id": "gson",
+      "before": 249,
+      "after": 249,
+      "added": 0,
+      "removed": 0,
+      "changed": 186,
+      "imports": 13,
+      "exports": 0,
+      "withChangedDeps": 186,
+      "addedEdges": 978,
+      "removedEdges": 0
+    },
+    {
+      "id": "date-fns",
+      "before": 1539,
+      "after": 1539,
+      "added": 0,
+      "removed": 0,
+      "changed": 0,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 0,
+      "addedEdges": 0,
+      "removedEdges": 0
+    },
+    {
+      "id": "express",
+      "before": 142,
+      "after": 142,
+      "added": 0,
+      "removed": 0,
+      "changed": 0,
+      "imports": 0,
+      "exports": 0,
+      "withChangedDeps": 0,
+      "addedEdges": 0,
+      "removedEdges": 0
+    }
+  ],
+  "wrong": [],
+  "previewTarballSha256": "129788adbc17bfcf63589384498fa0dd06dc10ffd0b140ab5c8fc3c626d056f7",
+  "rows": [
+    {"project":"t3","row":1,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":18.86,"searches":3,"toolCalls":8,"toolTextChars":3512,"failedTools":0,"index":true,"routes":0,"deps":2,"usage":{"input":16599,"output":306,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["find","index_deps","index_deps","read","read","read","find","find"]},
+    {"project":"t3","row":2,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.74,"searches":0,"toolCalls":3,"toolTextChars":961,"failedTools":0,"index":true,"routes":1,"deps":2,"usage":{"input":7792,"output":183,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["index_routes","index_deps","index_deps"]},
+    {"project":"t3","row":3,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":13.34,"searches":0,"toolCalls":4,"toolTextChars":2383,"failedTools":0,"index":true,"routes":1,"deps":2,"usage":{"input":15175,"output":198,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["index_routes","index_deps","index_deps","read"]},
+    {"project":"t3","row":4,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":19.36,"searches":3,"toolCalls":9,"toolTextChars":4077,"failedTools":0,"index":true,"routes":0,"deps":2,"usage":{"input":16677,"output":327,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["find","read","index_deps","index_deps","read","read","read","find","find"]},
+    {"project":"t3","row":5,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":17.41,"searches":2,"toolCalls":8,"toolTextChars":4000,"failedTools":0,"index":true,"routes":0,"deps":2,"usage":{"input":15588,"output":306,"cacheRead":7680,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["find","read","index_deps","index_deps","read","read","find","read"]},
+    {"project":"t3","row":6,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.6,"searches":0,"toolCalls":3,"toolTextChars":1033,"failedTools":0,"index":true,"routes":1,"deps":2,"usage":{"input":7802,"output":173,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"route_file\": \"apps/nextjs/src/app/api/trpc/[trpc]/route.ts\",\n  \"theme_source\": \"packages/ui/src/theme.tsx\",\n  \"vite_source\": \"apps/tanstack-start/src/component/auth-showcase.tsx\"\n}","correct":[true,true,true],"tools":["index_routes","index_deps","index_deps"]},
+    {"project":"nuxt","row":1,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.54,"searches":1,"toolCalls":4,"toolTextChars":345,"failedTools":0,"index":true,"routes":3,"deps":0,"usage":{"input":7333,"output":177,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","index_routes","find"]},
+    {"project":"nuxt","row":2,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":23.69,"searches":4,"toolCalls":7,"toolTextChars":614,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":9082,"output":249,"cacheRead":26112,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["ls","find","find","find","read","grep","read"]},
+    {"project":"nuxt","row":3,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":13.56,"searches":1,"toolCalls":3,"toolTextChars":322,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14001,"output":139,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["ls","find","read"]},
+    {"project":"nuxt","row":4,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":15.55,"searches":1,"toolCalls":7,"toolTextChars":836,"failedTools":0,"index":true,"routes":3,"deps":0,"usage":{"input":14729,"output":237,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["index_folder","ls","index_routes","index_routes","index_routes","read","find"]},
+    {"project":"nuxt","row":5,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":10.73,"searches":0,"toolCalls":4,"toolTextChars":532,"failedTools":0,"index":true,"routes":3,"deps":0,"usage":{"input":7377,"output":174,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","index_routes","index_folder"]},
+    {"project":"nuxt","row":6,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":10.75,"searches":1,"toolCalls":3,"toolTextChars":322,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":13993,"output":135,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_page\": \"pages/about.vue\",\n  \"static_page\": \"pages/parent/static-[id].vue\",\n  \"catchall_page\": \"pages/catchall/[...id].vue\"\n}","correct":[true,true,true],"tools":["ls","find","read"]},
+    {"project":"sveltekit","row":1,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.88,"searches":2,"toolCalls":3,"toolTextChars":777,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14022,"output":171,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["find","grep","ls"]},
+    {"project":"sveltekit","row":2,"pair":1,"variant":"preview","attempt":2,"modelReported":"codex/gpt-6.2-sol","seconds":16.89,"searches":1,"toolCalls":4,"toolTextChars":281,"failedTools":0,"index":true,"routes":2,"deps":1,"usage":{"input":7636,"output":208,"cacheRead":13824,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["index_routes","index_routes","find","index_deps"]},
+    {"project":"sveltekit","row":3,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":10.67,"searches":1,"toolCalls":3,"toolTextChars":231,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":7307,"output":182,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["index_routes","index_routes","grep"]},
+    {"project":"sveltekit","row":4,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.91,"searches":2,"toolCalls":2,"toolTextChars":593,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":1408,"output":161,"cacheRead":12544,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["find","grep"]},
+    {"project":"sveltekit","row":5,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.33,"searches":2,"toolCalls":2,"toolTextChars":593,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":7292,"output":157,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["find","grep"]},
+    {"project":"sveltekit","row":6,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":10.87,"searches":1,"toolCalls":3,"toolTextChars":231,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":7575,"output":194,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"article_page\": \"src/routes/article/[slug]/+page.svelte\",\n  \"profile_page\": \"src/routes/profile/@[user]/+page.svelte\",\n  \"article_meta_importers\": [\n    \"src/routes/article/[slug]/+page.svelte\"\n  ]\n}","correct":[true,true,true],"tools":["index_routes","index_routes","grep"]},
+    {"project":"fastapi","row":1,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":18.29,"searches":3,"toolCalls":6,"toolTextChars":804,"failedTools":0,"index":true,"routes":2,"deps":1,"usage":{"input":9072,"output":252,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","index_deps","grep","grep","grep"]},
+    {"project":"fastapi","row":2,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":11.96,"searches":1,"toolCalls":2,"toolTextChars":1776,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":8374,"output":135,"cacheRead":5888,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["read","grep"]},
+    {"project":"fastapi","row":3,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":16.39,"searches":2,"toolCalls":4,"toolTextChars":2128,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14682,"output":194,"cacheRead":7168,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["read","grep","read","grep"]},
+    {"project":"fastapi","row":4,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":13.42,"searches":1,"toolCalls":5,"toolTextChars":1632,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":14675,"output":194,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","read","read","grep"]},
+    {"project":"fastapi","row":5,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":13.65,"searches":1,"toolCalls":5,"toolTextChars":1632,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":7765,"output":196,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","read","read","grep"]},
+    {"project":"fastapi","row":6,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":17.89,"searches":2,"toolCalls":4,"toolTextChars":2315,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":8285,"output":193,"cacheRead":20992,"cacheWrite":0},"answer":"{\n  \"me_file\": \"app/api/routes/users.py\",\n  \"login_file\": \"app/api/routes/login.py\",\n  \"router_source\": \"app/api/main.py\"\n}","correct":[true,true,true],"tools":["read","grep","read","grep"]},
+    {"project":"django","row":1,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":11.16,"searches":0,"toolCalls":3,"toolTextChars":790,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":7378,"output":132,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["read","read","read"]},
+    {"project":"django","row":2,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":16.39,"searches":0,"toolCalls":4,"toolTextChars":1412,"failedTools":0,"index":true,"routes":1,"deps":0,"usage":{"input":14999,"output":167,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["index_routes","index_folder","read","read"]},
+    {"project":"django","row":3,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":16.52,"searches":0,"toolCalls":5,"toolTextChars":1800,"failedTools":0,"index":true,"routes":1,"deps":0,"usage":{"input":15879,"output":187,"cacheRead":5888,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["index_routes","index_folder","read","read","read"]},
+    {"project":"django","row":4,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":11.51,"searches":0,"toolCalls":3,"toolTextChars":790,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":8139,"output":125,"cacheRead":5888,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["read","read","read"]},
+    {"project":"django","row":5,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.56,"searches":0,"toolCalls":3,"toolTextChars":790,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":721,"output":131,"cacheRead":13312,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["read","read","read"]},
+    {"project":"django","row":6,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.34,"searches":0,"toolCalls":3,"toolTextChars":443,"failedTools":0,"index":true,"routes":1,"deps":0,"usage":{"input":7160,"output":135,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"about_urls\": \"pages/urls.py\",\n  \"about_view\": \"pages/views.py\",\n  \"home_template\": \"pages/home.html\"\n}","correct":[true,true,true],"tools":["index_routes","read","read"]},
+    {"project":"spring","row":1,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":16.7,"searches":0,"toolCalls":3,"toolTextChars":897,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":14863,"output":203,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","read"]},
+    {"project":"spring","row":2,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":15.92,"searches":1,"toolCalls":2,"toolTextChars":7251,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":6001,"output":167,"cacheRead":18432,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["grep","read"]},
+    {"project":"spring","row":3,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.55,"searches":1,"toolCalls":2,"toolTextChars":5696,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":8697,"output":176,"cacheRead":14848,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["grep","read"]},
+    {"project":"spring","row":4,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.19,"searches":0,"toolCalls":3,"toolTextChars":897,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":14603,"output":201,"cacheRead":7168,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","read"]},
+    {"project":"spring","row":5,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":13.81,"searches":0,"toolCalls":3,"toolTextChars":861,"failedTools":0,"index":true,"routes":2,"deps":0,"usage":{"input":8961,"output":203,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["index_routes","index_routes","read"]},
+    {"project":"spring","row":6,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":15.05,"searches":1,"toolCalls":2,"toolTextChars":7255,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":17782,"output":168,"cacheRead":6656,"cacheWrite":0},"answer":"{\n  \"owner_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java\",\n  \"visit_controller\": \"src/main/java/org/springframework/samples/petclinic/owner/VisitController.java\",\n  \"visit_method\": \"processNewVisitForm\"\n}","correct":[true,true,true],"tools":["grep","read"]},
+    {"project":"hub","row":1,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":16.62,"searches":3,"toolCalls":4,"toolTextChars":694,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":7662,"output":199,"cacheRead":14080,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["index_deps","grep","find","grep"]},
+    {"project":"hub","row":2,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.18,"searches":2,"toolCalls":3,"toolTextChars":2093,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":2017,"output":165,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["read","grep","find"]},
+    {"project":"hub","row":3,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":15.09,"searches":2,"toolCalls":3,"toolTextChars":2093,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":7907,"output":167,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["read","grep","find"]},
+    {"project":"hub","row":4,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":17.84,"searches":2,"toolCalls":4,"toolTextChars":765,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":2939,"output":212,"cacheRead":18688,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["index_deps","grep","grep","read"]},
+    {"project":"hub","row":5,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":17.36,"searches":1,"toolCalls":4,"toolTextChars":2046,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":15484,"output":199,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["index_deps","grep","read","read"]},
+    {"project":"hub","row":6,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.53,"searches":2,"toolCalls":3,"toolTextChars":2093,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":7909,"output":169,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"constants_source\": \"src/huggingface_hub/constants.py\",\n  \"login_source\": \"src/huggingface_hub/_login.py\",\n  \"tokens_source\": \"src/huggingface_hub/utils/_auth.py\"\n}","correct":[true,true,true],"tools":["read","grep","find"]},
+    {"project":"rust","row":1,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.08,"searches":2,"toolCalls":4,"toolTextChars":2410,"failedTools":0,"index":true,"routes":0,"deps":0,"usage":{"input":8025,"output":240,"cacheRead":7168,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","index_folder","grep","ls"]},
+    {"project":"rust","row":2,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.68,"searches":2,"toolCalls":4,"toolTextChars":538,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":1350,"output":234,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","ls","grep","ls"]},
+    {"project":"rust","row":3,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.59,"searches":3,"toolCalls":4,"toolTextChars":476,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":1335,"output":241,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","ls","grep","find"]},
+    {"project":"rust","row":4,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.21,"searches":2,"toolCalls":4,"toolTextChars":340,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14570,"output":239,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","grep","ls","ls"]},
+    {"project":"rust","row":5,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":12.42,"searches":3,"toolCalls":5,"toolTextChars":685,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14738,"output":269,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","grep","ls","grep","ls"]},
+    {"project":"rust","row":6,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":11.19,"searches":2,"toolCalls":4,"toolTextChars":680,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":7262,"output":229,"cacheRead":6912,"cacheWrite":0},"answer":"{\n  \"matcher_source\": \"crates/globset/src/glob.rs\",\n  \"globset_modules\": [\n    \"crates/globset/src/fnv.rs\",\n    \"crates/globset/src/glob.rs\",\n    \"crates/globset/src/pathutil.rs\",\n    \"crates/globset/src/serde_impl.rs\"\n  ],\n  \"lines_source\": \"crates/searcher/src/lines.rs\"\n}","correct":[true,true,true],"tools":["grep","grep","ls","ls"]},
+    {"project":"gson","row":1,"pair":1,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":18.19,"searches":3,"toolCalls":4,"toolTextChars":1553,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":7901,"output":226,"cacheRead":14080,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["index_deps","find","find","grep"]},
+    {"project":"gson","row":2,"pair":1,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":20.38,"searches":1,"toolCalls":2,"toolTextChars":2236,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":2211,"output":181,"cacheRead":20224,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["index_deps","grep"]},
+    {"project":"gson","row":3,"pair":2,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.11,"searches":3,"toolCalls":3,"toolTextChars":484,"failedTools":0,"index":false,"routes":0,"deps":0,"usage":{"input":14438,"output":194,"cacheRead":0,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["find","find","grep"]},
+    {"project":"gson","row":4,"pair":2,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":15.74,"searches":3,"toolCalls":4,"toolTextChars":1494,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":3391,"output":268,"cacheRead":18688,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["index_deps","grep","grep","grep"]},
+    {"project":"gson","row":5,"pair":3,"variant":"baseline","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":14.51,"searches":2,"toolCalls":3,"toolTextChars":1554,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":9158,"output":211,"cacheRead":12800,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["index_deps","find","grep"]},
+    {"project":"gson","row":6,"pair":3,"variant":"preview","attempt":1,"modelReported":"codex/gpt-6.2-sol","seconds":21.13,"searches":1,"toolCalls":2,"toolTextChars":7301,"failedTools":0,"index":true,"routes":0,"deps":1,"usage":{"input":9098,"output":170,"cacheRead":15616,"cacheWrite":0},"answer":"{\n  \"excluder_source\": \"gson/src/main/java/com/google/gson/internal/Excluder.java\",\n  \"type_token_source\": \"gson/src/main/java/com/google/gson/reflect/TypeToken.java\",\n  \"order_call\": \"Collections.reverse(factories)\"\n}","correct":[true,true,true],"tools":["index_deps","grep"]}
+  ]
+}

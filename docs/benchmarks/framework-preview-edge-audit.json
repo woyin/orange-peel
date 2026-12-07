@@ -1,0 +1,170 @@
+[
+  {
+    "project": "t3",
+    "source": "apps/tanstack-start/src/routes/index.tsx",
+    "target": "apps/tanstack-start/src/component/auth-showcase.tsx",
+    "selectionSha256": "0597c6b30c3c0d9ad271766e40ec0dc22bc65b284c8927b4bd509fffe6afb27c",
+    "verdict": "supported",
+    "evidence": "index.tsx:24；tsconfig.json 将 ~/* 映射到 src/*"
+  },
+  {
+    "project": "t3",
+    "source": "apps/tanstack-start/src/lib/trpc.ts",
+    "target": "apps/tanstack-start/src/lib/url.ts",
+    "selectionSha256": "0e36bf62ee6bd3375a5d6231ff4affaf4c96a95642904d5038e4772afaed08f1",
+    "verdict": "supported",
+    "evidence": "trpc.ts:16；url.ts:3 导出 getBaseUrl"
+  },
+  {
+    "project": "t3",
+    "source": "packages/ui/src/field.tsx",
+    "target": "packages/ui/src/label.tsx",
+    "selectionSha256": "11c39c669c1f514ba916e41687ac65e85f948d9bf1129cac19c00871eee6dfba",
+    "verdict": "supported",
+    "evidence": "field.tsx:8；packages/ui/package.json 的 ./label 出口指向该文件"
+  },
+  {
+    "project": "sveltekit",
+    "source": "src/routes/article/[slug]/+page.svelte",
+    "target": "src/routes/article/[slug]/CommentContainer.svelte",
+    "selectionSha256": "08f964bbcd7a6a2c40228865fe2b79bd0eca15d156349726e667a50566d0d9cb",
+    "verdict": "supported",
+    "evidence": "+page.svelte:3 相对导入"
+  },
+  {
+    "project": "sveltekit",
+    "source": "src/routes/editor/+page.svelte",
+    "target": "src/routes/editor/Editor.svelte",
+    "selectionSha256": "0df63a3407a2010cd33a69989c26edd5205948a4df84581642ca2170f4f121d4",
+    "verdict": "supported",
+    "evidence": "+page.svelte:2 相对导入"
+  },
+  {
+    "project": "sveltekit",
+    "source": "src/routes/editor/+page.server.js",
+    "target": "src/lib/api.js",
+    "selectionSha256": "0f95c4f3bdf4703f55401e5a81879a91d04770ce08c364d1f732c4b3956aa993",
+    "verdict": "supported",
+    "evidence": "+page.server.js:2；$lib 是 SvelteKit 的默认 src/lib 别名"
+  },
+  {
+    "project": "fastapi",
+    "source": "app/api/main.py",
+    "target": "app/api/routes/__init__.py",
+    "selectionSha256": "04cb1f886e207803280f0f071a351262e3c4db29d9fe8cbf9e3a1f69933c1e46",
+    "verdict": "package-initializer",
+    "evidence": "main.py:3 的 from-import 绑定到子模块；目标 __init__.py 为空，仅包初始化"
+  },
+  {
+    "project": "fastapi",
+    "source": "tests/api/routes/test_login.py",
+    "target": "tests/utils/utils.py",
+    "selectionSha256": "0ccd4c3a7d053d07cdcc540e629e28f2fa532eca6d360f7918fe07cf8deb3662",
+    "verdict": "supported",
+    "evidence": "test_login.py:13；utils.py:9、13 定义导入函数"
+  },
+  {
+    "project": "fastapi",
+    "source": "tests/conftest.py",
+    "target": "app/core/db.py",
+    "selectionSha256": "0d4ff2158e872f257ac6c1523a2b6638496916843bb23cffbd4be823ebbfbeb8",
+    "verdict": "supported",
+    "evidence": "conftest.py:8；db.py:7、15 定义导入符号"
+  },
+  {
+    "project": "spring",
+    "source": "src/test/java/org/springframework/samples/petclinic/PetClinicConcurrencyTests.java",
+    "target": "src/main/java/org/springframework/samples/petclinic/owner/OwnerRepository.java",
+    "selectionSha256": "12d704ee1c9ded2a08b2748b09759a31e60e7824cfa04210a493f9c16e6825f4",
+    "verdict": "supported",
+    "evidence": "PetClinicConcurrencyTests.java:21；OwnerRepository.java:36 类型声明"
+  },
+  {
+    "project": "spring",
+    "source": "src/test/java/org/springframework/samples/petclinic/service/ClinicServiceTests.java",
+    "target": "src/main/java/org/springframework/samples/petclinic/vet/VetRepository.java",
+    "selectionSha256": "211bb966788d70ec46e551db27601f413d9a0bf60ccebf87eefab584a64d1a70",
+    "verdict": "supported",
+    "evidence": "ClinicServiceTests.java:41；VetRepository.java:38 类型声明"
+  },
+  {
+    "project": "spring",
+    "source": "src/test/java/org/springframework/samples/petclinic/MySqlIntegrationTests.java",
+    "target": "src/main/java/org/springframework/samples/petclinic/vet/VetRepository.java",
+    "selectionSha256": "27e9f9886053efdfbd55028efb7ab7add2400a08ef8b61fd9e3fe4ca144dc507",
+    "verdict": "supported",
+    "evidence": "MySqlIntegrationTests.java:30；VetRepository.java:38 类型声明"
+  },
+  {
+    "project": "hub",
+    "source": "tests/test_inference_client.py",
+    "target": "src/huggingface_hub/inference/_providers/__init__.py",
+    "selectionSha256": "0077ea0bff4376060531160230cb23fb63994c04f84b8b61b893f44ced34e113",
+    "verdict": "supported",
+    "evidence": "test_inference_client.py:54；目标 __init__.py:121 定义函数"
+  },
+  {
+    "project": "hub",
+    "source": "tests/test_utils_assets.py",
+    "target": "src/huggingface_hub/__init__.py",
+    "selectionSha256": "00a52f84dd58581e15c646abc4e34a7cb17bb8c2644b51dad1d070ef252116c6",
+    "verdict": "supported",
+    "evidence": "test_utils_assets.py:7；__init__.py 中的惰性再导出，实现在 utils/_cache_assets.py:21"
+  },
+  {
+    "project": "hub",
+    "source": "src/huggingface_hub/inference/_providers/_common.py",
+    "target": "src/huggingface_hub/constants.py",
+    "selectionSha256": "01b12e4dfba0f7d3b10910dbe1c5347bb6b51033e2bf09d51fe87516e85975bc",
+    "verdict": "supported",
+    "evidence": "_common.py:4 导入子模块；constants.py:85 定义所用常量"
+  },
+  {
+    "project": "rust",
+    "source": "tests/regression.rs",
+    "target": "tests/util.rs",
+    "selectionSha256": "015705d6906069689462d57b78480ff37480117202ca93daa715ba3cfcbbc3ab",
+    "verdict": "supported",
+    "evidence": "regression.rs:2；显式 Cargo 测试入口 tests/tests.rs:8 声明 util"
+  },
+  {
+    "project": "rust",
+    "source": "crates/ignore/src/dir.rs",
+    "target": "crates/ignore/src/overrides.rs",
+    "selectionSha256": "03a89cbd5d43caee86feb06a728613144a6ace1164e6c2bc6829a4935fd3a030",
+    "verdict": "supported",
+    "evidence": "dir.rs:25–31；lib.rs:59 声明 overrides"
+  },
+  {
+    "project": "rust",
+    "source": "tests/tests.rs",
+    "target": "tests/json.rs",
+    "selectionSha256": "0479387275e8ec42e22439eb63cdd7eb97f71cac24c6595447503e91b6893e90",
+    "verdict": "supported",
+    "evidence": "tests/tests.rs:16 声明 json"
+  },
+  {
+    "project": "gson",
+    "source": "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java",
+    "target": "gson/src/main/java/com/google/gson/Gson.java",
+    "selectionSha256": "009814422a7bf567f6b5f9419bf2a7e92bec7dfc70b42311483636756d73491d",
+    "verdict": "supported",
+    "evidence": "RuntimeTypeAdapterFactory.java:20；Gson.java:151 类型声明；extras/pom.xml 声明跨模块依赖"
+  },
+  {
+    "project": "gson",
+    "source": "gson/src/main/java/com/google/gson/internal/sql/SqlTimestampTypeAdapter.java",
+    "target": "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "selectionSha256": "00d806299ab2a78086030e6a3d66e9d23f49641af616b981ee9bb80f528ec70f",
+    "verdict": "supported",
+    "evidence": "SqlTimestampTypeAdapter.java:23；JsonReader.java:211 类型声明"
+  },
+  {
+    "project": "gson",
+    "source": "gson/src/test/java/com/google/gson/functional/ConcurrencyTest.java",
+    "target": "gson/src/main/java/com/google/gson/Gson.java",
+    "selectionSha256": "01301b7fa4cdd9eaf29f8caac0d10b842354bc0d52f23f43ddfdc46a3e66f7d8",
+    "verdict": "supported",
+    "evidence": "ConcurrencyTest.java:20；Gson.java:151 类型声明"
+  }
+]

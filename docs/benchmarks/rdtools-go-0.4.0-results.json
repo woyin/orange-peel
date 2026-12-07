@@ -1,0 +1,195 @@
+{
+  "date": "2026-12-07",
+  "repo": "woyin/RDTools",
+  "sha": "045e48518b27253584896669da64b1a5f353789c",
+  "versions": {
+    "old": "0.3.9",
+    "new": "0.4.0"
+  },
+  "model": "codex/gpt-6.2-sol",
+  "thinking": "low",
+  "rows": [
+    {
+      "label": "1-old",
+      "variant": "old",
+      "seconds": 37.12,
+      "calls": [
+        "index_folder",
+        "read",
+        "grep",
+        "grep",
+        "index_deps",
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 31206,
+        "output": 863,
+        "cacheRead": 60928,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 127,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 3,
+      "checks": {
+        "dep": true,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 4,
+      "toolTextChars": 92394
+    },
+    {
+      "label": "2-new",
+      "variant": "new",
+      "seconds": 22.92,
+      "calls": [
+        "index_deps",
+        "index_refs",
+        "index_refs",
+        "read",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 9416,
+        "output": 403,
+        "cacheRead": 15872,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 127,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 3,
+      "checks": {
+        "dep": true,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 1,
+      "toolTextChars": 7726
+    },
+    {
+      "label": "3-new",
+      "variant": "new",
+      "seconds": 24.96,
+      "calls": [
+        "index_deps",
+        "index_refs",
+        "index_refs",
+        "read",
+        "grep",
+        "grep",
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 13244,
+        "output": 448,
+        "cacheRead": 19968,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 127,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 3,
+      "checks": {
+        "dep": true,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 4,
+      "toolTextChars": 22251
+    },
+    {
+      "label": "4-old",
+      "variant": "old",
+      "seconds": 44.05,
+      "calls": [
+        "index_deps",
+        "read",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "grep",
+        "index_deps",
+        "grep"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 15268,
+        "output": 923,
+        "cacheRead": 44032,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 127,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 3,
+      "checks": {
+        "dep": true,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 7,
+      "toolTextChars": 26421
+    },
+    {
+      "label": "5-old",
+      "variant": "old",
+      "seconds": 33.8,
+      "calls": [
+        "grep",
+        "grep",
+        "read",
+        "index_deps",
+        "grep",
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 16848,
+        "output": 800,
+        "cacheRead": 35072,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 126,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 2,
+      "checks": {
+        "dep": false,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 5,
+      "toolTextChars": 33720
+    },
+    {
+      "label": "6-new",
+      "variant": "new",
+      "seconds": 20.4,
+      "calls": [
+        "index_deps",
+        "index_refs",
+        "index_refs",
+        "read",
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "usage": {
+        "input": 28341,
+        "output": 417,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importer_count\": 127,\n  \"one_importer_dir\": \"backend-go/internal/api\",\n  \"production_calls\": [],\n  \"test_calls\": [\n    \"backend-go/internal/api/event_hints_pg_test.go:54\"\n  ],\n  \"implementers\": [\n    {\n      \"type\": \"*store.Store\",\n      \"path\": \"backend-go/internal/store/store.go\",\n      \"test\": false\n    },\n    {\n      \"type\": \"*fakeEventSource\",\n      \"path\": \"backend-go/internal/api/events_stream_test.go\",\n      \"test\": true\n    }\n  ]\n}",
+      "score": 3,
+      "checks": {
+        "dep": true,
+        "usage": true,
+        "impl": true
+      },
+      "searchCalls": 2,
+      "toolTextChars": 19662
+    }
+  ]
+}

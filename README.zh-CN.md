@@ -97,19 +97,27 @@ pi -e npm:pi-orange-peel
 | `index_overview` | 查看项目全局概览、语言分布、顶层目录、主要导出符号与目录级依赖边。 |
 | `index_folder` | 查看指定目录下的文件、导出符号与内外依赖（根目录传 `.`）。 |
 | `index_deps` | 查询单文件或 Go 包目录的正向依赖（`imports`）与反向引用（`importedBy`）。 |
+| `index_routes` | 按 URL 路径和可选的 HTTP 方法查找页面或 API 路由候选。 |
+| `index_refs` | 查找 Go 符号的声明、候选引用或接口实现候选。 |
 | `index_refresh` | 触发增量或全量刷新。 |
 
-扩展还会在 `before_agent_start` 时填充 `systemPromptOptions.sections.project_index`（≤1000 字符），并注入 1 条简短的 `promptGuidelines`，引导模型在查依赖/影响面与目录导出时优先使用 `index_deps` 和 `index_folder`。
+扩展还会在 `before_agent_start` 时填充 `systemPromptOptions.sections.project_index`（≤1000 字符），并注入 1 条简短的 `promptGuidelines`，引导模型用 `index_deps` 查依赖、用 `index_routes` 查 Web 路由、用 `index_refs` 查 Go 符号、用 `index_folder` 查看目录内容。
 
 ## 静态分析范围
 
-- **支持语言**：TypeScript/JavaScript、Go、Python、Rust、Java、Kotlin、C/C++、C#、Swift、PHP、Ruby（内置注释与字符串字面量剥离，避免误匹配）。
+- **支持语言**：TypeScript/JavaScript、Vue、Svelte、Go、Python、Rust、Java、Kotlin、C/C++、C#、Swift、PHP、Ruby（内置注释与字符串字面量剥离，避免误匹配）。
 - **内部依赖解析（`resolvedImports` 与 `importedBy`）**：
   - JavaScript/TypeScript 相对路径（支持 `.js` → `.ts`/`.tsx` 映射与 `/index.*` 解析）。
-  - 根目录 `tsconfig.json` 的 `paths` 别名支持精确匹配、单个通配符、按顺序尝试多个目标和可选的 `baseUrl`。配置继承和嵌套配置留待后续支持。
+  - 使用最近的 `tsconfig.json` 或 `jsconfig.json` 解析 `paths` 和 `baseUrl`。支持仓库内 JSON 配置继承和已声明工作区包中的静态配置子路径。别名支持精确匹配和单个通配符。
   - Node `package.json#imports` 支持最近包作用域内的相对字符串目标和通配符。条件目标和外部目标保持未解析状态。
-  - Python 显式相对导入可以解析到唯一的 `.py` 文件或包的 `__init__.py`。
-  - 基于 `go.mod` 模块前缀的 Go 内部包路径（支持按 Go 文件路径或包目录查询反向引用）。
+  - 按包名解析 npm 和 pnpm 工作区。读取 npm 工作区声明或 `pnpm-workspace.yaml` 的 `packages` 块，并解析静态 `exports` 或传统入口。当条件出口指向同一个已索引文件时，记录该依赖。
+  - Python 支持显式相对导入和最近 `pyproject.toml` 范围内的绝对导入。覆盖平铺布局、`src/` 和 setuptools 的静态根目录 `package-dir` 配置。绝对 `from` 导入也可关联同名的本地子模块。
+  - Vue 和 Svelte 从组件的脚本块提取 JS/TS 导入。支持 Nuxt 默认源码别名和 SvelteKit 的 `$lib/` 别名。
+  - Rust 解析本地模块和 Cargo 路径依赖。Java 根据包名和类型名将显式导入关联到唯一的已索引源文件。
+  - Go 包导入按最近的 `go.mod` 解析，支持模块位于仓库子目录。对 Go 文件使用 `importedBy` 时，结果列出导入该文件所属包的文件。暂不解析通过 `go.work` 或 `replace` 配置的跨模块导入。
+- **Web 路由**。调用 `index_routes`，传入 `{"path":"/api/items/42","method":"GET"}`，可查找 Next.js、Nuxt、SvelteKit、React Router、Express、NestJS、FastAPI、Django、Spring MVC 和 Go `net/http` 的路由候选。结果包含处理器或声明文件，有来源行号时一并返回。查询基于文件命名约定和静态声明。运行时拼接的路由、自定义框架配置、中间件和重写规则超出范围。
+- **Go 符号**。`index_folder` 列出 Go 声明，包含未导出名称。调用 `index_refs` 时，用 `path` 指定 Go 文件或包目录，用 `symbol` 指定声明名称。比如 `{"path":"backend/internal/store","symbol":"Save","receiver":"Store"}` 用于查方法引用。查询接口时传入 `"kind":"implementations"`，可查找同一模块中的候选类型。结果包含源码位置，并标明测试引用。
+  - 引用查询基于源码语法。局部同名变量和不同类型上的同名方法可能产生额外匹配，间接的方法调用可能漏报。接口实现候选按方法名匹配。构建标签、方法签名、Go 方法集规则和跨包内嵌类型超出分析范围。
 - **测试文件符号过滤**：目录概览优先展示生产代码导出符号，并过滤 Go 测试文件中的 `Test*`/`Benchmark*`/`Example*`/`Fuzz*` 符号。
 - **安全跳过规则**：自动跳过常见依赖与构建目录（`node_modules`、`.git`、`dist`、`build`、`.next`、`target`、`vendor`、`.pi` 等）、符号链接以及大于 512 KiB 的文件。
 
@@ -132,6 +140,24 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## A/B 对比实测数据
+
+### RDTools 的 Go 代码定位评测（0.4.0）
+
+六轮 Pi 会话使用同一份 RDTools 源码。`0.4.0` 答对 9/9，`0.3.9` 答对 8/9。每轮源码搜索次数中位数从 5 次降到 2 次，总耗时中位数从 37.12 秒降到 22.92 秒。结果覆盖一个模型和三道 Go 代码定位题。[方法与六轮明细](docs/benchmark-rdtools-0.4.0.zh-CN.md)
+
+### TS、JS、Rust 和 Java 项目对照（0.4.0）
+
+在 date-fns、Express、ripgrep 和 Gson 上运行了 24 轮 Pi 会话。`0.3.9` 和 `0.4.0` 均答对 36/36。另对 2,029 个索引文件逐一比较，两版提取的导入、已解析依赖和导出完全一致。 [方法与 24 轮明细](docs/benchmark-language-projects-0.4.0.zh-CN.md)
+
+### 开发预览版的框架路由与依赖定位
+
+在九份固定开源快照上完成 54 个 Pi 会话。原 `0.4.0` 安装包与开发预览包都答对 81/81。每轮源码搜索中位数从 2 次降到 1 次，六个路由项目从 1.5 次降到 0 次。会话耗时中位数从 14.68 秒降到 13.81 秒，配对内的工具调用次数有增有减。打包 MCP 查到全部 12 条测试路由和 10 条指定双向依赖。 [评测方法与 54 轮明细](docs/benchmark-frameworks-preview.zh-CN.md)
+
+### NestJS、Express、React Router 与 Go 路由
+
+24 个 Pi 会话中，两版都答对 36/36。总体每轮搜索中位数均为 1 次，RDTools 从 6 次降到 4 次。打包 MCP 查到全部 8 条新增路由，打包索引器通过 5 条无匹配反例。 [评测方法与 24 轮明细](docs/benchmark-routing-round2.zh-CN.md)
+
+### SkillsManager 评测
 
 在真实开源 Go 仓库 [woyin/SkillsManager](https://github.com/woyin/SkillsManager)（**184 个代码文件、其中 181 个 Go 文件、29 个目录**，欢迎自行拉取复现与评审）上，使用 3 款模型（`Sol-6.2`、`DeepSeek-V4.1`、`GLM-5.4`，统一 `thinking: low`）完成了 **30 轮严格控变量 A/B 对比测试**。
 

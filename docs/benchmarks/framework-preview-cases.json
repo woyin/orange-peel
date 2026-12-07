@@ -1,0 +1,74 @@
+[
+  {
+    "id": "t3", "project": "create-t3-turbo", "repo": "t3-oss/create-t3-turbo", "sha": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee", "subdir": ".",
+    "questions": [
+      { "kind": "route", "prompt": "在 apps/nextjs 内，GET /api/trpc/post.all 对应哪个路由文件？用 route_file 给文件路径。", "expected": { "route_file": "apps/nextjs/src/app/api/trpc/[trpc]/route.ts" } },
+      { "kind": "deps", "prompt": "apps/nextjs/src/app/layout.tsx 所导入的 @acme/ui/theme 指向哪个仓库内源码文件？用 theme_source 给路径。", "expected": { "theme_source": "packages/ui/src/theme.tsx" } },
+      { "kind": "deps", "prompt": "apps/tanstack-start/src/routes/index.tsx 所导入的 ~/component/auth-showcase 指向哪个仓库内源码文件？用 vite_source 给路径。", "expected": { "vite_source": "apps/tanstack-start/src/component/auth-showcase.tsx" } }
+    ]
+  },
+  {
+    "id": "nuxt", "project": "Nuxt Examples", "repo": "nuxt/examples", "sha": "991fac66bbff2e332024b20fc87d637cbc11f868", "subdir": "examples/routing/pages",
+    "questions": [
+      { "kind": "route", "prompt": "GET /about 由哪个页面组件提供？用 about_page 给路径。", "expected": { "about_page": "pages/about.vue" } },
+      { "kind": "route", "prompt": "GET /parent/static-123 由哪个叶子页面组件提供？用 static_page 给路径。", "expected": { "static_page": "pages/parent/static-[id].vue" } },
+      { "kind": "route", "prompt": "GET /catchall/docs/intro 由哪个页面组件提供？用 catchall_page 给路径。", "expected": { "catchall_page": "pages/catchall/[...id].vue" } }
+    ]
+  },
+  {
+    "id": "sveltekit", "project": "SvelteKit RealWorld", "repo": "sveltejs/realworld", "sha": "df796708040f5200ec572b28ab7f88ecee5794dd", "subdir": ".",
+    "questions": [
+      { "kind": "route", "prompt": "GET /article/a-verified-article 的页面组件文件在哪里？用 article_page 给路径。", "expected": { "article_page": "src/routes/article/[slug]/+page.svelte" } },
+      { "kind": "route", "prompt": "GET /profile/@reader 的页面组件文件在哪里？用 profile_page 给路径。", "expected": { "profile_page": "src/routes/profile/@[user]/+page.svelte" } },
+      { "kind": "deps", "prompt": "在 src/routes 内，哪些组件直接导入了文件 ArticleMeta.svelte？用 article_meta_importers 给路径数组。", "expected": { "article_meta_importers": ["src/routes/article/[slug]/+page.svelte"] } }
+    ]
+  },
+  {
+    "id": "fastapi", "project": "Full Stack FastAPI Template", "repo": "fastapi/full-stack-fastapi-template", "sha": "84c5a9e11a9e58262599e3d772f5386924e02ca7", "subdir": "backend",
+    "questions": [
+      { "kind": "route", "prompt": "按源码默认配置，GET /api/v1/users/me 的处理函数在哪个文件？用 me_file 给路径。", "expected": { "me_file": "app/api/routes/users.py" } },
+      { "kind": "route", "prompt": "按源码默认配置，POST /api/v1/login/access-token 的处理函数在哪个文件？用 login_file 给路径。", "expected": { "login_file": "app/api/routes/login.py" } },
+      { "kind": "deps", "prompt": "app/main.py 导入的 api_router 是从哪个本项目源码文件导入的？用 router_source 给路径。", "expected": { "router_source": "app/api/main.py" } }
+    ]
+  },
+  {
+    "id": "django", "project": "Lithium", "repo": "wsvincent/lithium", "sha": "063b54bd740750d5a46e2ede6c207eb93bd6e667", "subdir": ".",
+    "questions": [
+      { "kind": "route", "prompt": "GET /about/ 最终是在哪个 URL 配置文件中直接绑定视图的？用 about_urls 给路径。", "expected": { "about_urls": "pages/urls.py" } },
+      { "kind": "deps", "prompt": "定义 AboutPageView 的 Python 文件在哪里？用 about_view 给路径。", "expected": { "about_view": "pages/views.py" } },
+      { "kind": "source", "prompt": "HomePageView.template_name 的精确字符串是什么？用 home_template 给模板名。", "expected": { "home_template": "pages/home.html" } }
+    ]
+  },
+  {
+    "id": "spring", "project": "Spring Petclinic", "repo": "spring-projects/spring-petclinic", "sha": "1a87d2987d2cb7bd4247859db286b068cad1c40c", "subdir": ".",
+    "questions": [
+      { "kind": "route", "prompt": "GET /owners/42 的控制器文件在哪里？用 owner_controller 给路径。", "expected": { "owner_controller": "src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java" } },
+      { "kind": "route", "prompt": "POST /owners/42/pets/7/visits/new 的控制器文件在哪里？用 visit_controller 给路径。", "expected": { "visit_controller": "src/main/java/org/springframework/samples/petclinic/owner/VisitController.java" } },
+      { "kind": "source", "prompt": "处理上述 POST 新增就诊请求的 Java 方法叫什么？用 visit_method 给方法名。", "expected": { "visit_method": "processNewVisitForm" } }
+    ]
+  },
+  {
+    "id": "hub", "project": "Hugging Face Hub", "repo": "huggingface/huggingface_hub", "sha": "9255af95b4feeffc217a255cbd108c76b574e380", "subdir": ".",
+    "questions": [
+      { "kind": "deps", "prompt": "tests/test_auth.py 从 huggingface_hub 导入的 constants 对应哪个仓库内 Python 文件？用 constants_source 给路径。", "expected": { "constants_source": "src/huggingface_hub/constants.py" } },
+      { "kind": "deps", "prompt": "tests/test_auth.py 导入的 auth_switch 定义在哪个 Python 文件？用 login_source 给路径。", "expected": { "login_source": "src/huggingface_hub/_login.py" } },
+      { "kind": "deps", "prompt": "tests/test_auth.py 导入的 get_stored_tokens 定义在哪个 Python 文件？用 tokens_source 给路径。", "expected": { "tokens_source": "src/huggingface_hub/utils/_auth.py" } }
+    ]
+  },
+  {
+    "id": "rust", "project": "ripgrep", "repo": "BurntSushi/ripgrep", "sha": "4649aa9700619f94cf9c66876e9549d83420e16c", "subdir": ".",
+    "questions": [
+      { "kind": "deps", "prompt": "crates/globset/src/lib.rs 通过 pub use 重导出的 GlobMatcher 真正声明在哪个 Rust 文件？用 matcher_source 给路径。", "expected": { "matcher_source": "crates/globset/src/glob.rs" } },
+      { "kind": "deps", "prompt": "crates/globset/src/lib.rs 中所有以 mod 名; 形式声明且有独立文件的直接子模块分别在哪些文件？包含条件编译的声明。用 globset_modules 给路径数组。", "expected": { "globset_modules": ["crates/globset/src/fnv.rs", "crates/globset/src/glob.rs", "crates/globset/src/pathutil.rs", "crates/globset/src/serde_impl.rs"] } },
+      { "kind": "deps", "prompt": "crates/searcher/src/lib.rs 的 mod lines 声明指向哪个 Rust 文件？用 lines_source 给路径。", "expected": { "lines_source": "crates/searcher/src/lines.rs" } }
+    ]
+  },
+  {
+    "id": "gson", "project": "Gson", "repo": "google/gson", "sha": "828a97be0f8d58108b140b77df8dc76b657f4a87", "subdir": ".",
+    "questions": [
+      { "kind": "deps", "prompt": "GsonBuilder 导入的 com.google.gson.internal.Excluder 在哪个仓库内 Java 文件？用 excluder_source 给路径。", "expected": { "excluder_source": "gson/src/main/java/com/google/gson/internal/Excluder.java" } },
+      { "kind": "deps", "prompt": "GsonBuilder 导入的 com.google.gson.reflect.TypeToken 在哪个仓库内 Java 文件？用 type_token_source 给路径。", "expected": { "type_token_source": "gson/src/main/java/com/google/gson/reflect/TypeToken.java" } },
+      { "kind": "source", "prompt": "GsonBuilder.create() 对名为 factories 的列表执行哪条 Collections 调用来调整顺序？用 order_call 给表达式，省略分号。", "expected": { "order_call": "Collections.reverse(factories)" } }
+    ]
+  }
+]

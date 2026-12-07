@@ -97,19 +97,27 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
 | `index_overview` | Compact project summary: language breakdown, top-level folders, key exports, and folder-to-folder dependency edges. |
 | `index_folder` | List files, exports, and internal/external imports inside one folder (use `.` for project root). |
 | `index_deps` | Query `imports`, `importedBy`, or `both` for a file or Go package directory. |
+| `index_routes` | Find page or API route candidates by URL path and optional HTTP method. |
+| `index_refs` | Find Go symbol declarations and candidate references or interface implementations. |
 | `index_refresh` | Trigger an incremental or full re-index. |
 
-On `before_agent_start`, `orange-peel` also populates `systemPromptOptions.sections.project_index` (≤1000 chars) and adds a concise `promptGuidelines` rule nudging the model to prefer `index_deps` and `index_folder` before broad `grep`/`find`.
+On `before_agent_start`, `orange-peel` also populates `systemPromptOptions.sections.project_index` (≤1000 chars) and adds a concise `promptGuidelines` rule nudging the model to use `index_deps` for dependencies, `index_routes` for web routes, `index_refs` for Go symbols, and `index_folder` for directory contents.
 
 ## Static Analysis Scope
 
-- **Languages**: TypeScript/JavaScript, Go, Python, Rust, Java, Kotlin, C/C++, C#, Swift, PHP, Ruby (with comment & string-literal stripping to avoid false matches).
+- **Languages**: TypeScript/JavaScript, Vue, Svelte, Go, Python, Rust, Java, Kotlin, C/C++, C#, Swift, PHP, Ruby (with comment & string-literal stripping to avoid false matches).
 - **Internal dependency resolution (`resolvedImports` & `importedBy`)**:
   - JavaScript/TypeScript relative paths (including `.js` → `.ts`/`.tsx` and `/index.*` resolution).
-  - Root `tsconfig.json` `paths` aliases with exact keys, one wildcard, ordered targets, and optional `baseUrl`. Config inheritance and nested configs are outside this scope.
+  - The closest `tsconfig.json` or `jsconfig.json` supplies `paths` and `baseUrl`. The index follows local JSON `extends` and static config subpaths in declared workspace packages. Path aliases support exact keys and one wildcard.
   - Node `package.json#imports` resolves explicit relative string targets in the closest package scope, including wildcard keys. Conditional and external targets remain unresolved.
-  - Python explicit relative imports resolve to a unique `.py` file or package `__init__.py`.
-  - Go internal packages resolved via `go.mod` module prefix (supports querying `index_deps` by either file path or Go package directory).
+  - npm and pnpm workspace packages resolve by name. The index reads npm workspace declarations or the `packages` block in `pnpm-workspace.yaml`, and follows static package `exports` or legacy entry points. Conditional exports resolve when the indexed targets converge on one file.
+  - Python resolves explicit relative imports and absolute imports within the closest `pyproject.toml` scope. It supports flat layouts, `src/`, and a static setuptools root `package-dir` mapping. An absolute `from` import can also link a matching local submodule.
+  - Vue and Svelte component scripts contribute JS/TS imports. The index also recognizes default Nuxt source aliases and the SvelteKit `$lib/` alias.
+  - Rust resolves local modules and imports from Cargo path dependencies. Java links explicit imports to unique indexed classes by package and name.
+  - Go package imports resolve within the nearest `go.mod`, including modules under the project root. For a Go file, `importedBy` lists files that import its package. Cross-module paths configured by `go.work` or `replace` are outside this scope.
+- **Web routes**. Call `index_routes` with `{"path":"/api/items/42","method":"GET"}` to find route candidates for Next.js, Nuxt, SvelteKit, React Router, Express, NestJS, FastAPI, Django, Spring MVC, and Go `net/http`. Results link to handler or declaration files and show line numbers when available. Filesystem conventions and literal declarations drive the search. Routes assembled at runtime, custom framework configuration, middleware and rewrites are outside this scope.
+- **Go symbols**. `index_folder` lists Go declarations, including unexported names. Call `index_refs` with a Go file or package directory in `path` and a declaration name in `symbol`. For example, `{"path":"backend/internal/store","symbol":"Save","receiver":"Store"}` searches for method references. Pass `"kind":"implementations"` with an interface name to find candidate types in the same module. Results include source locations and mark test references.
+  - Reference search uses source syntax. Local shadowing and method names shared by unrelated types can produce extra matches. Indirect method calls may be missed. Implementation candidates match method names. Build tags, signatures, Go method-set rules, and embeds from other packages are outside this scope.
 - **Test-file export filtering**: Overview summaries prioritize production exports and filter out Go `Test*`/`Benchmark*`/`Example*`/`Fuzz*` symbols.
 - **Safety skips**: Ignores common dependency/build directories (`node_modules`, `.git`, `dist`, `build`, `.next`, `target`, `vendor`, `.pi`, etc.), symlinks, and files larger than 512 KiB.
 
@@ -132,6 +140,24 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## Benchmark Results
+
+### RDTools Go navigation in 0.4.0
+
+In six Pi sessions against the same RDTools snapshot, `0.4.0` answered 9 of 9 questions correctly, compared with 8 of 9 for `0.3.9`. Median source searches fell from 5 to 2, and median session time fell from 37.12 s to 22.92 s. These results cover one model and three Go navigation tasks. See the [methodology and all six runs](docs/benchmark-rdtools-0.4.0.zh-CN.md) (Chinese).
+
+### TypeScript, JavaScript, Rust, and Java in 0.4.0
+
+Across 24 Pi sessions on date-fns, Express, ripgrep, and Gson, `0.3.9` and `0.4.0` each answered 36 of 36 questions correctly. A separate file-by-file comparison found identical imports, resolved dependencies, and exports across 2,029 indexed files. See the [methodology and all 24 runs](docs/benchmark-language-projects-0.4.0.zh-CN.md) (Chinese).
+
+### Framework and dependency navigation in the development preview
+
+Across 54 paired Pi sessions on nine pinned public snapshots, the original `0.4.0` installation and the development preview each answered 81 of 81 questions correctly. Median source searches fell from 2 to 1 per session and from 1.5 to 0 across the six routing projects. Median session time went from 14.68 s to 13.81 s, with mixed tool-call results across pairs. Direct MCP checks found all 12 tested routes and all 10 tested dependencies in both directions. See [the methodology and all 54 runs](docs/benchmark-frameworks-preview.zh-CN.md) (Chinese).
+
+### NestJS, Express, React Router, and Go routes
+
+In 24 Pi sessions, both previews answered 36 of 36 questions correctly. Median source searches stayed at 1 per session overall. On RDTools they fell from 6 to 4. The packaged MCP directly located all 8 tested new routes, and the packaged indexer passed all 5 no-match checks. See [the methodology and all 24 runs](docs/benchmark-routing-round2.zh-CN.md) (Chinese).
+
+### SkillsManager benchmark
 
 Evaluated via a **30-run controlled A/B benchmark** across 3 models (`Sol-6.2`, `DeepSeek-V4.1`, `GLM-5.4`, `thinking: low`) on the real open-source Go repository [woyin/SkillsManager](https://github.com/woyin/SkillsManager) (**184 code files, 181 Go files, 29 directories**).
 

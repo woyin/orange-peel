@@ -1,0 +1,994 @@
+{
+  "configuration": {
+    "versions": {
+      "old": "0.3.9",
+      "new": "0.4.0"
+    },
+    "model": "codex/gpt-6.2-sol",
+    "thinking": "low",
+    "questions": {
+      "typescript": "1. 在 src 内，哪些生产 .ts 文件直接 import 了 _lib/normalizeDates/index.ts？排除名为 test.ts、*.test.ts、*.spec.ts 的文件。完整相对路径数组 importers。\n2. differenceInCalendarDays 的实现和同目录测试文件各在哪里？用 implementation、test 字段给路径。\n3. differenceInCalendarDays 调用 normalizeDates 时，给了哪些参数？用 arguments 数组按源码顺序给表达式。",
+      "javascript": "1. lib 中哪些 .js 文件直接 require('./utils') 或 require('./utils.js')？完整相对路径数组 importers。\n2. normalizeType 从哪个文件导出？用 export_path 字段给路径。\n3. lib/response.js 从 utils 取出 normalizeType 后，给出一处真正调用它的外层函数名或 res 方法名。用 response_caller 字段。",
+      "rust": "1. crates/globset 的库根文件是什么？用 lib_root 字段给路径。\n2. Glob 和 GlobSetBuilder 各在哪个文件声明？用 glob_path、builder_path 字段给路径。\n3. GlobMatcher 从库根经哪个模块重导出？用 matcher_module 和 matcher_path 给模块名与实际声明路径。",
+      "java": "1. TypeAdapterFactory 接口声明在哪个 Java 文件？用 interface_path 字段给路径。\n2. GsonBuilder.registerTypeAdapterFactory 将工厂写进哪个字段？用 builder_path、factory_field 给文件和字段名。\n3. GsonBuilder.create 构造 Gson 时，直接注册的工厂是按注册顺序还是逆序？用 ordering（forward 或 reverse）、ordering_path、ordering_call 字段给顺序、代码文件和执行重排的调用。"
+    }
+  },
+  "aggregates": {
+    "typescript": {
+      "old": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 4,
+        "text": 5971,
+        "seconds": 19.8,
+        "indexRuns": 3
+      },
+      "new": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 4,
+        "text": 5971,
+        "seconds": 23.28,
+        "indexRuns": 3
+      }
+    },
+    "javascript": {
+      "old": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 3,
+        "text": 2412,
+        "seconds": 17.16,
+        "indexRuns": 3
+      },
+      "new": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 3,
+        "text": 2241,
+        "seconds": 13.83,
+        "indexRuns": 2
+      }
+    },
+    "rust": {
+      "old": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 3,
+        "text": 1600,
+        "seconds": 17.46,
+        "indexRuns": 2
+      },
+      "new": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 1,
+        "calls": 2,
+        "text": 1565,
+        "seconds": 14.11,
+        "indexRuns": 0
+      }
+    },
+    "java": {
+      "old": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 2,
+        "calls": 3,
+        "text": 2366,
+        "seconds": 16.37,
+        "indexRuns": 0
+      },
+      "new": {
+        "runs": 3,
+        "score": 9,
+        "possible": 9,
+        "search": 2,
+        "calls": 2,
+        "text": 2236,
+        "seconds": 13.23,
+        "indexRuns": 0
+      }
+    },
+    "all": {
+      "old": {
+        "runs": 12,
+        "score": 36,
+        "possible": 36,
+        "search": 1,
+        "calls": 3,
+        "text": 2423.5,
+        "seconds": 17.59,
+        "indexRuns": 8
+      },
+      "new": {
+        "runs": 12,
+        "score": 36,
+        "possible": 36,
+        "search": 1,
+        "calls": 3,
+        "text": 2238.5,
+        "seconds": 14.61,
+        "indexRuns": 5
+      }
+    }
+  },
+  "indexComparison": [
+    {
+      "project": "typescript",
+      "oldFiles": 1539,
+      "newFiles": 1539,
+      "differences": 0,
+      "examples": [],
+      "representativeImporters": [
+        28,
+        28
+      ],
+      "matches": [
+        true,
+        true
+      ]
+    },
+    {
+      "project": "javascript",
+      "oldFiles": 142,
+      "newFiles": 142,
+      "differences": 0,
+      "examples": [],
+      "representativeImporters": [
+        7,
+        7
+      ],
+      "matches": [
+        true,
+        true
+      ]
+    },
+    {
+      "project": "rust",
+      "oldFiles": 99,
+      "newFiles": 99,
+      "differences": 0,
+      "examples": [],
+      "representativeImporters": [
+        0,
+        0
+      ]
+    },
+    {
+      "project": "java",
+      "oldFiles": 249,
+      "newFiles": 249,
+      "differences": 0,
+      "examples": [],
+      "representativeImporters": [
+        0,
+        0
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "language": "typescript",
+      "label": "1-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 24.52,
+      "calls": [
+        "index_deps",
+        "read",
+        "ls",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 5971,
+      "usage": {
+        "input": 8877,
+        "output": 496,
+        "cacheRead": 14848,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\"options?.in\", \"laterDate\", \"earlierDate\"]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "typescript",
+      "label": "2-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 24.16,
+      "calls": [
+        "index_deps",
+        "index_folder",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 7588,
+      "usage": {
+        "input": 9665,
+        "output": 501,
+        "cacheRead": 15616,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\n    \"options?.in\",\n    \"laterDate\",\n    \"earlierDate\"\n  ]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 2
+    },
+    {
+      "language": "typescript",
+      "label": "3-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 23.28,
+      "calls": [
+        "grep",
+        "index_folder",
+        "read",
+        "index_deps"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 4061,
+      "usage": {
+        "input": 8647,
+        "output": 500,
+        "cacheRead": 14848,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\n    \"options?.in\",\n    \"laterDate\",\n    \"earlierDate\"\n  ]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 2
+    },
+    {
+      "language": "typescript",
+      "label": "4-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 19.77,
+      "calls": [
+        "index_deps",
+        "index_folder",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 4045,
+      "usage": {
+        "input": 8296,
+        "output": 463,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\n    \"options?.in\",\n    \"laterDate\",\n    \"earlierDate\"\n  ]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 0,
+      "reads": 1,
+      "index": 2
+    },
+    {
+      "language": "typescript",
+      "label": "5-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 19.8,
+      "calls": [
+        "index_deps",
+        "read",
+        "ls",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 5971,
+      "usage": {
+        "input": 2998,
+        "output": 512,
+        "cacheRead": 20736,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\n    \"options?.in\",\n    \"laterDate\",\n    \"earlierDate\"\n  ]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "typescript",
+      "label": "6-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 22.55,
+      "calls": [
+        "index_deps",
+        "ls",
+        "read",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 5971,
+      "usage": {
+        "input": 3268,
+        "output": 514,
+        "cacheRead": 20736,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"src/_lib/normalizeInterval/index.ts\",\n    \"src/clamp/index.ts\",\n    \"src/closestTo/index.ts\",\n    \"src/differenceInBusinessDays/index.ts\",\n    \"src/differenceInCalendarDays/index.ts\",\n    \"src/differenceInCalendarISOWeekYears/index.ts\",\n    \"src/differenceInCalendarISOWeeks/index.ts\",\n    \"src/differenceInCalendarMonths/index.ts\",\n    \"src/differenceInCalendarQuarters/index.ts\",\n    \"src/differenceInCalendarWeeks/index.ts\",\n    \"src/differenceInCalendarYears/index.ts\",\n    \"src/differenceInDays/index.ts\",\n    \"src/differenceInHours/index.ts\",\n    \"src/differenceInISOWeekYears/index.ts\",\n    \"src/differenceInMonths/index.ts\",\n    \"src/differenceInYears/index.ts\",\n    \"src/formatDistance/index.ts\",\n    \"src/formatDistanceStrict/index.ts\",\n    \"src/formatRelative/index.ts\",\n    \"src/interval/index.ts\",\n    \"src/intlFormatDistance/index.ts\",\n    \"src/isSameDay/index.ts\",\n    \"src/isSameHour/index.ts\",\n    \"src/isSameISOWeekYear/index.ts\",\n    \"src/isSameMonth/index.ts\",\n    \"src/isSameQuarter/index.ts\",\n    \"src/isSameWeek/index.ts\",\n    \"src/isSameYear/index.ts\"\n  ],\n  \"implementation\": \"src/differenceInCalendarDays/index.ts\",\n  \"test\": \"src/differenceInCalendarDays/test.ts\",\n  \"arguments\": [\n    \"options?.in\",\n    \"laterDate\",\n    \"earlierDate\"\n  ]\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "javascript",
+      "label": "1-new",
+      "attempt": 2,
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 13.83,
+      "calls": [
+        "index_deps",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2330,
+      "usage": {
+        "input": 15626,
+        "output": 189,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\"lib/application.js\", \"lib/response.js\"],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "javascript",
+      "label": "2-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 17.16,
+      "calls": [
+        "index_deps",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2435,
+      "usage": {
+        "input": 7912,
+        "output": 197,
+        "cacheRead": 14336,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\"lib/application.js\", \"lib/response.js\"],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "javascript",
+      "label": "3-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 19.14,
+      "calls": [
+        "index_deps",
+        "grep",
+        "read",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2412,
+      "usage": {
+        "input": 15227,
+        "output": 220,
+        "cacheRead": 14848,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\"lib/application.js\", \"lib/response.js\"],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 2,
+      "index": 1
+    },
+    {
+      "language": "javascript",
+      "label": "4-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 13.24,
+      "calls": [
+        "index_deps",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1648,
+      "usage": {
+        "input": 8000,
+        "output": 185,
+        "cacheRead": 14080,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\"lib/application.js\", \"lib/response.js\"],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "javascript",
+      "label": "5-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 17.95,
+      "calls": [
+        "grep",
+        "read",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2241,
+      "usage": {
+        "input": 15778,
+        "output": 178,
+        "cacheRead": 14336,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\n    \"lib/application.js\",\n    \"lib/response.js\"\n  ],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 2,
+      "index": 0
+    },
+    {
+      "language": "javascript",
+      "label": "6-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 15.56,
+      "calls": [
+        "index_deps",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2269,
+      "usage": {
+        "input": 7928,
+        "output": 194,
+        "cacheRead": 14336,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"importers\": [\"lib/application.js\", \"lib/response.js\"],\n  \"export_path\": \"lib/utils.js\",\n  \"response_caller\": \"res.format\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "rust",
+      "label": "1-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 13.71,
+      "calls": [
+        "read",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1565,
+      "usage": {
+        "input": 8248,
+        "output": 167,
+        "cacheRead": 5888,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 0
+    },
+    {
+      "language": "rust",
+      "label": "2-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 14.11,
+      "calls": [
+        "read",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1565,
+      "usage": {
+        "input": 14331,
+        "output": 184,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 0
+    },
+    {
+      "language": "rust",
+      "label": "3-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 13.18,
+      "calls": [
+        "read",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1770,
+      "usage": {
+        "input": 14397,
+        "output": 182,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 0
+    },
+    {
+      "language": "rust",
+      "label": "4-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 17.73,
+      "calls": [
+        "index_folder",
+        "read",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1600,
+      "usage": {
+        "input": 7742,
+        "output": 214,
+        "cacheRead": 13312,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "rust",
+      "label": "5-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 17.46,
+      "calls": [
+        "read",
+        "index_folder",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 3685,
+      "usage": {
+        "input": 10109,
+        "output": 220,
+        "cacheRead": 12544,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 1
+    },
+    {
+      "language": "rust",
+      "label": "6-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 16.21,
+      "calls": [
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 735,
+      "usage": {
+        "input": 14560,
+        "output": 185,
+        "cacheRead": 6656,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"lib_root\": \"crates/globset/src/lib.rs\",\n  \"glob_path\": \"crates/globset/src/glob.rs\",\n  \"builder_path\": \"crates/globset/src/lib.rs\",\n  \"matcher_module\": \"glob\",\n  \"matcher_path\": \"crates/globset/src/glob.rs\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 1,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "1-new",
+      "attempt": 2,
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 13.23,
+      "calls": [
+        "find",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 3853,
+      "usage": {
+        "input": 8507,
+        "output": 214,
+        "cacheRead": 13824,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 2,
+      "reads": 0,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "2-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 20.43,
+      "calls": [
+        "grep",
+        "grep",
+        "read",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2574,
+      "usage": {
+        "input": 7941,
+        "output": 285,
+        "cacheRead": 13824,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 2,
+      "reads": 2,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "3-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 16.37,
+      "calls": [
+        "grep",
+        "grep",
+        "read"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1724,
+      "usage": {
+        "input": 14788,
+        "output": 245,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 2,
+      "reads": 1,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "4-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 15.1,
+      "calls": [
+        "find",
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2236,
+      "usage": {
+        "input": 15055,
+        "output": 260,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 3,
+      "reads": 0,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "5-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "code": 0,
+      "signal": null,
+      "seconds": 10.54,
+      "calls": [
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 1636,
+      "usage": {
+        "input": 7667,
+        "output": 170,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 1,
+      "reads": 0,
+      "index": 0
+    },
+    {
+      "language": "java",
+      "label": "6-old",
+      "variant": "old",
+      "version": "0.3.9",
+      "code": 0,
+      "signal": null,
+      "seconds": 12.25,
+      "calls": [
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2366,
+      "usage": {
+        "input": 7710,
+        "output": 228,
+        "cacheRead": 6912,
+        "cacheWrite": 0
+      },
+      "answer": "{\n  \"interface_path\": \"gson/src/main/java/com/google/gson/TypeAdapterFactory.java\",\n  \"builder_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"factory_field\": \"factories\",\n  \"ordering\": \"reverse\",\n  \"ordering_path\": \"gson/src/main/java/com/google/gson/GsonBuilder.java\",\n  \"ordering_call\": \"Collections.reverse(factories)\"\n}",
+      "checks": [
+        true,
+        true,
+        true
+      ],
+      "score": 3,
+      "search": 2,
+      "reads": 0,
+      "index": 0
+    }
+  ],
+  "failedAttempts": [
+    {
+      "language": "javascript",
+      "label": "1-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "seconds": 11.64,
+      "error": "Unable to verify model access right now. Please retry.",
+      "calls": [
+        "index_deps"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 145,
+      "usage": {
+        "input": 7038,
+        "output": 54,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    },
+    {
+      "language": "java",
+      "label": "1-new",
+      "variant": "new",
+      "version": "0.4.0",
+      "seconds": 13.83,
+      "error": "Unable to verify model access right now. Please retry.",
+      "calls": [
+        "grep",
+        "grep"
+      ],
+      "failedTools": 0,
+      "toolTextChars": 2608,
+      "usage": {
+        "input": 7037,
+        "output": 109,
+        "cacheRead": 0,
+        "cacheWrite": 0
+      }
+    }
+  ]
+}
