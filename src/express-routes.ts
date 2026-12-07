@@ -1,0 +1,1010 @@
+import { lstat, readFile, realpath } from "node:fs/promises";
+import path from "node:path";
+import type { FileEntry, FrameworkRoute } from "./types.ts";
+
+/**
+ * Static route discovery for Express.
+ *
+ * Only source text is inspected. Nothing is imported or executed. Route calls,
+ * router mounts and handler exports are recognised when all of their parts are
+ * statically written; expressions that stay dynamic are skipped rather than
+ * guessed.
+ *
+ * Reads stay inside the indexed boundary. The root is canonicalized once, every
+ * path component must be a real directory, and the file itself must be a regular
+ * file found by lstat, so a replacement symlink is not followed.
+ */
+
+type RouteKind = "page" | "api";
+
+interface LocalRoute {
+  route: string;
+  line: number;
+  kind: RouteKind;
+  methods?: string[];
+  handler?: string;
+  owner: string;
+}
+
+interface Edge {
+  from: string;
+  to: string;
+  prefix: string;
+}
+
+interface SourceScan {
+  entry: FileEntry;
+  text: string;
+  code: string;
+  lineStarts: number[];
+}
+
+interface Args {
+  start: number;
+  end: number;
+  masked: string;
+  raw: string;
+}
+
+interface Call {
+  args: Args[];
+  line: number;
+  close: number;
+}
+
+interface Binding {
+  specifier: string;
+  member?: string;
+  namespace?: boolean;
+  default?: boolean;
+}
+
+interface ExportRef {
+  local?: string;
+  line?: number;
+}
+
+interface Mount {
+  owner: string;
+  prefix?: string;
+  target: string;
+}
+
+interface JsFile {
+  scan: SourceScan;
+  bindings: Map<string, Binding>;
+  aliases: Set<string>;
+  routerAliases: Set<string>;
+  routers: Map<string, string>;
+  routes: LocalRoute[];
+  mounts: Mount[];
+  functions: Map<string, number>;
+  exports: Map<string, ExportRef>;
+  defaultExport?: ExportRef;
+}
+
+interface Discovered {
+  nodes: Map<string, undefined>;
+  edges: Edge[];
+  routes: { file: string; key: string; route: LocalRoute }[];
+}
+
+const scriptExtensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"]);
+const extensionOrder = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"];
+const replacementExtensions: Record<string, string[]> = {
+  ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"],
+};
+const routeMethods = new Set(["get", "post", "put", "patch", "delete", "del", "all", "options", "head"]);
+const methodNames: Record<string, string | undefined> = {
+  get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE",
+  del: "DELETE", options: "OPTIONS", head: "HEAD", all: undefined,
+};
+const regexKeywords = new Set([
+  "return", "throw", "case", "delete", "void", "typeof", "instanceof", "in", "of",
+  "new", "yield", "await", "else", "do",
+]);
+const READ_BATCH = 24;
+const EXPRESS = "Express";
+
+function missing(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function isScript(entry: FileEntry): boolean {
+  const ext = path.posix.extname(entry.path).toLowerCase();
+  return scriptExtensions.has(ext) || entry.language === "JavaScript" || entry.language === "TypeScript";
+}
+
+function measureLines(text: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) if (text[i] === "\n") starts.push(i + 1);
+  return starts;
+}
+
+function lineAt(starts: number[], index: number): number {
+  let low = 0;
+  let high = starts.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (starts[mid] <= index) low = mid;
+    else high = mid - 1;
+  }
+  return low + 1;
+}
+
+/** Replace comments and the bodies of strings with spaces, keeping offsets and newlines. */
+function maskJavaScript(source: string): string {
+  const chars = source.split("");
+  let canStartRegex = true;
+  let i = 0;
+  const blank = (start: number, end: number) => {
+    for (let k = start; k < end; k++) {
+      if (chars[k] !== "\n" && chars[k] !== "\r") chars[k] = " ";
+    }
+  };
+  while (i < source.length) {
+    const char = source[i];
+    if (char === "/" && source[i + 1] === "/") {
+      let stop = source.indexOf("\n", i + 2);
+      if (stop < 0) stop = source.length;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (char === "/" && source[i + 1] === "*") {
+      const found = source.indexOf("*/", i + 2);
+      const stop = found < 0 ? source.length : found + 2;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      let stop = i + 1;
+      let closed = false;
+      while (stop < source.length) {
+        if (source[stop] === "\\") {
+          stop += 2;
+          continue;
+        }
+        if (source[stop] === char) {
+          closed = true;
+          break;
+        }
+        if (char !== "`" && (source[stop] === "\n" || source[stop] === "\r")) break;
+        stop++;
+      }
+      const end = closed ? stop + 1 : stop;
+      blank(i + 1, closed ? stop : end);
+      i = end;
+      canStartRegex = false;
+      continue;
+    }
+    if (char === "/" && canStartRegex) {
+      let stop = i + 1;
+      let inClass = false;
+      while (stop < source.length) {
+        const next = source[stop];
+        if (next === "\\") {
+          stop += 2;
+          continue;
+        }
+        if (next === "[") inClass = true;
+        else if (next === "]") inClass = false;
+        else if (next === "/" && !inClass) {
+          stop++;
+          break;
+        }
+        stop++;
+      }
+      blank(i, stop);
+      i = stop;
+      canStartRegex = false;
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(char)) {
+      let stop = i + 1;
+      while (stop < source.length && /[\w$]/.test(source[stop])) stop++;
+      canStartRegex = regexKeywords.has(source.slice(i, stop));
+      i = stop;
+      continue;
+    }
+    if (/[0-9]/.test(char)) {
+      let stop = i + 1;
+      while (stop < source.length && /[\w.]/.test(source[stop])) stop++;
+      canStartRegex = false;
+      i = stop;
+      continue;
+    }
+    if (char === ")" || char === "]" || char === "}") {
+      canStartRegex = false;
+      i++;
+      continue;
+    }
+    if (char === ".") {
+      canStartRegex = false;
+      i++;
+      continue;
+    }
+    if (/[([{,;:?=!&|+\-*%<>~^]/.test(char)) canStartRegex = true;
+    i++;
+  }
+  return chars.join("");
+}
+
+function decodeEscape(text: string, index: number): { value: string; next: number } {
+  const char = text[index + 1];
+  if (char === undefined) return { value: "", next: index + 1 };
+  const simple: Record<string, string> = {
+    n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v", "0": "\0",
+    "'": "'", '"': '"', "`": "`", "\\": "\\", "/": "/",
+  };
+  if (simple[char] !== undefined) return { value: simple[char], next: index + 2 };
+  if (char === "\n") return { value: "", next: index + 2 };
+  if (char === "x" && /^[0-9a-fA-F]{2}$/.test(text.slice(index + 2, index + 4))) {
+    return { value: String.fromCharCode(parseInt(text.slice(index + 2, index + 4), 16)), next: index + 4 };
+  }
+  if (char === "u") {
+    const braced = text.slice(index + 2).match(/^\{([0-9a-fA-F]+)\}/);
+    if (braced) return { value: String.fromCodePoint(parseInt(braced[1], 16)), next: index + 2 + braced[0].length };
+    if (/^[0-9a-fA-F]{4}$/.test(text.slice(index + 2, index + 6))) {
+      return { value: String.fromCharCode(parseInt(text.slice(index + 2, index + 6), 16)), next: index + 6 };
+    }
+  }
+  return { value: char, next: index + 2 };
+}
+
+function literalAt(text: string, start = 0): { value: string; end: number } | undefined {
+  let index = start;
+  while (index < text.length && /\s/.test(text[index])) index++;
+  const quote = text[index];
+  if (quote !== '"' && quote !== "'" && quote !== "`") return undefined;
+  let value = "";
+  let i = index + 1;
+  while (i < text.length) {
+    const char = text[i];
+    if (char === "\\") {
+      const decoded = decodeEscape(text, i);
+      value += decoded.value;
+      i = decoded.next;
+      continue;
+    }
+    if (char === quote) return { value, end: i + 1 };
+    if (quote !== "`" && (char === "\n" || char === "\r")) return undefined;
+    if (quote === "`" && char === "$" && text[i + 1] === "{") return undefined;
+    value += char;
+    i++;
+  }
+  return undefined;
+}
+
+/** A quoted or template literal that is the whole value, optionally followed by a comment. */
+function staticString(raw: string): string | undefined {
+  const literal = literalAt(raw);
+  if (!literal) return undefined;
+  const rest = raw.slice(literal.end).trim();
+  if (rest !== "" && !rest.startsWith("//") && !rest.startsWith("/*")) return undefined;
+  return literal.value;
+}
+
+function splitTopLevel(raw: string, separator: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote: string | undefined;
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i];
+    if (quote) {
+      if (char === "\\") i++;
+      else if (char === quote) quote = undefined;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "(" || char === "[" || char === "{") depth++;
+    else if (char === ")" || char === "]" || char === "}") depth--;
+    else if (char === separator && depth === 0) {
+      parts.push(raw.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(raw.slice(start));
+  return parts;
+}
+
+function splitArgs(code: string, text: string, start: number, end: number): Args[] {
+  const args: Args[] = [];
+  let depth = 0;
+  let itemStart = start;
+  for (let i = start; i < end; i++) {
+    const char = code[i];
+    if (char === "(" || char === "[" || char === "{") depth++;
+    else if (char === ")" || char === "]" || char === "}") depth--;
+    else if (char === "," && depth === 0) {
+      args.push({
+        start: itemStart,
+        end: i,
+        masked: code.slice(itemStart, i).trim(),
+        raw: text.slice(itemStart, i).trim(),
+      });
+      itemStart = i + 1;
+    }
+  }
+  if (itemStart < end) {
+    args.push({
+      start: itemStart,
+      end,
+      masked: code.slice(itemStart, end).trim(),
+      raw: text.slice(itemStart, end).trim(),
+    });
+  }
+  return args.filter(arg => arg.raw.trim() !== "");
+}
+
+function matchClose(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "(") depth++;
+    else if (code[i] === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function matchBrace(code: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function callAt(scan: SourceScan, open: number, matchIndex = open): Call | undefined {
+  if (scan.code[open] !== "(") return undefined;
+  const close = matchClose(scan.code, open);
+  if (close < 0) return undefined;
+  return { args: splitArgs(scan.code, scan.text, open + 1, close), line: lineAt(scan.lineStarts, matchIndex), close };
+}
+
+function routePaths(raw: string): string[] | undefined {
+  const literal = staticString(raw);
+  if (literal !== undefined) return [literal];
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return undefined;
+  const values: string[] = [];
+  for (const item of splitTopLevel(trimmed.slice(1, -1), ",")) {
+    if (item.trim() === "") continue;
+    const value = staticString(item);
+    if (value === undefined) return undefined;
+    values.push(value);
+  }
+  return values.length ? values : undefined;
+}
+
+function joinRoute(parts: string[]): string {
+  let route = "";
+  for (const part of parts) {
+    if (!part) continue;
+    if (!route) {
+      route = part;
+      continue;
+    }
+    const left = route.endsWith("/") ? route.slice(0, -1) : route;
+    const right = part.startsWith("/") ? part : "/" + part;
+    route = left + right;
+  }
+  if (!route.startsWith("/")) route = "/" + route;
+  return route.replace(/\/{2,}/g, "/");
+}
+
+function compact(expression: string): string {
+  return expression.replace(/\s+/g, "");
+}
+
+function isExpressSpecifier(specifier: string): boolean {
+  return specifier === "express" || /(^|\/)express(\/|$)/.test(specifier);
+}
+
+function moduleSpecifier(scan: SourceScan, call: Call): string | undefined {
+  return call.args.length ? staticString(call.args[0].raw) : undefined;
+}
+
+/** Parse import bindings and destructured/named CommonJS bindings. */
+function importBindings(scan: SourceScan): { bindings: Map<string, Binding>; aliases: Set<string>; routerAliases: Set<string> } {
+  const bindings = new Map<string, Binding>();
+  const aliases = new Set<string>(["express"]);
+  const routerAliases = new Set<string>(["Router"]);
+
+  for (const match of scan.code.matchAll(/^[ \t]*import[ \t]+([^;\r\n]+?)[ \t]+from[ \t]*(['"])/gm)) {
+    const quote = match.index + match[0].length - 1;
+    const literal = literalAt(scan.text, quote);
+    if (!literal) continue;
+    const specifier = literal.value;
+    const expressLike = isExpressSpecifier(specifier);
+    let clause = match[1].trim();
+    const namedStart = clause.indexOf("{");
+    if (namedStart >= 0) {
+      const before = clause.slice(0, namedStart).replace(/,\s*$/, "").trim();
+      if (before) {
+        const local = before.startsWith("*") ? before.replace(/^\*\s*as\s+/, "").trim() : before;
+        if (local) {
+          bindings.set(local, { specifier, default: !before.startsWith("*"), namespace: before.startsWith("*") });
+          if (expressLike) aliases.add(local);
+        }
+      }
+      const namedEnd = clause.indexOf("}", namedStart);
+      if (namedEnd >= 0) {
+        for (const item of clause.slice(namedStart + 1, namedEnd).split(",")) {
+          const names = item.trim().match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+          if (!names) continue;
+          bindings.set(names[2] ?? names[1], { specifier, member: names[1], default: false });
+          if (expressLike && names[1] === "Router") routerAliases.add(names[2] ?? names[1]);
+        }
+      }
+    } else if (clause.startsWith("*")) {
+      const local = clause.replace(/^\*\s*as\s+/, "").trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(local)) {
+        bindings.set(local, { specifier, namespace: true });
+        if (expressLike) aliases.add(local);
+      }
+    } else if (/^[A-Za-z_$][\w$]*$/.test(clause)) {
+      bindings.set(clause, { specifier, default: true });
+      if (expressLike) aliases.add(clause);
+    }
+  }
+
+  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*require[ \t]*\(/g)) {
+    const open = match.index + match[0].length - 1;
+    const call = callAt(scan, open);
+    if (!call) continue;
+    const specifier = moduleSpecifier(scan, call);
+    if (specifier === undefined) continue;
+    let index = call.close + 1;
+    while (index < scan.code.length && /\s/.test(scan.code[index])) index++;
+    let member: string | undefined;
+    if (scan.code[index] === ".") {
+      const property = scan.code.slice(index + 1).match(/^\s*([A-Za-z_$][\w$]*)/);
+      if (property) member = property[1];
+    }
+    const expressLike = isExpressSpecifier(specifier);
+    bindings.set(match[1], member === undefined
+      ? { specifier, namespace: true }
+      : { specifier, member, default: member === "default" });
+    if (expressLike && member === undefined) aliases.add(match[1]);
+    if (expressLike && member === "Router") routerAliases.add(match[1]);
+  }
+
+  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]*\{([^}]*)\}[ \t]*=[ \t]*require[ \t]*\(/g)) {
+    const open = match.index + match[0].length - 1;
+    const call = callAt(scan, open);
+    if (!call) continue;
+    const specifier = moduleSpecifier(scan, call);
+    if (specifier === undefined) continue;
+    const expressLike = isExpressSpecifier(specifier);
+    for (const item of match[1].split(",")) {
+      const names = item.trim().match(/^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/);
+      if (!names) continue;
+      const local = names[2] ?? names[1];
+      bindings.set(local, { specifier, member: names[1], default: names[1] === "default" });
+      if (expressLike && names[1] === "Router") routerAliases.add(local);
+    }
+  }
+
+  return { bindings, aliases, routerAliases };
+}
+
+function constructorKind(scan: SourceScan, rhsMasked: string, rhsRaw: string, expressAliases: Set<string>, routerAliases: Set<string>): "app" | "router" | undefined {
+  let rhs = rhsMasked.trim().replace(/^module\s*\.\s*exports\s*=\s*/, "");
+  if (rhs.startsWith("new ")) rhs = rhs.slice(4).trim();
+
+  const requireMatch = /\brequire\s*\(/.exec(rhs);
+  if (requireMatch) {
+    const open = requireMatch.index + requireMatch[0].length - 1;
+    const close = matchClose(rhs, open);
+    if (close < 0) return undefined;
+    const call = splitArgs(rhs, rhsRaw, open + 1, close);
+    if (!call.length) return undefined;
+    const specifier = staticString(call[0].raw);
+    if (!specifier || !isExpressSpecifier(specifier)) return undefined;
+    const rest = rhs.slice(close + 1).match(/^\s*\.\s*([A-Za-z_$][\w$]*)/);
+    if (rest) return rest[1] === "Router" ? "router" : undefined;
+    return rhs.slice(close + 1).trim() === "(" ? "app" : undefined;
+  }
+
+  const callee = rhs.match(/^([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\(/);
+  if (!callee) return undefined;
+  const name = compact(callee[1]);
+  if (!name.includes(".")) {
+    if (routerAliases.has(name)) return "router";
+    if (expressAliases.has(name) || /^express$/i.test(name)) return "app";
+    return undefined;
+  }
+  const [root, ...parts] = name.split(".");
+  const last = parts[parts.length - 1];
+  if (last === "Router" && (expressAliases.has(root) || /^express$/i.test(root))) return "router";
+  return undefined;
+}
+
+function scanRouters(scan: SourceScan, importInfo: { aliases: Set<string>; routerAliases: Set<string>; bindings: Map<string, Binding> }): Map<string, string> {
+  const routers = new Map<string, string>();
+  const declarations = /(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*([^;\r\n]+)/g;
+  for (const match of scan.code.matchAll(declarations)) {
+    const rhsStart = match.index + match[0].lastIndexOf(match[2]);
+    const kind = constructorKind(scan, match[2], scan.text.slice(rhsStart, rhsStart + match[2].length), importInfo.aliases, importInfo.routerAliases);
+    if (kind) routers.set(match[1], match[1] + "\u0000" + scan.entry.path);
+  }
+  // A few projects assign an app without a declaration keyword.
+  for (const match of scan.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:module\s*\.\s*exports\s*=\s*)?(express\s*\([^;\r\n]*\)|[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\.\s*Router\s*\([^;\r\n]*\))/g)) {
+    const rhsStart = match.index + match[0].lastIndexOf(match[2]);
+    const kind = constructorKind(scan, match[2], scan.text.slice(rhsStart, rhsStart + match[2].length), importInfo.aliases, importInfo.routerAliases);
+    if (kind && !routers.has(match[1])) routers.set(match[1], match[1] + "\u0000" + scan.entry.path);
+  }
+  // Simple aliases such as `var api = app` share the same router identity.
+  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*([A-Za-z_$][\w$]*)[ \t]*[;\r\n]/g)) {
+    const target = routers.get(match[2]);
+    if (target) routers.set(match[1], target);
+  }
+  return routers;
+}
+
+function exportedFunctions(scan: SourceScan): { functions: Map<string, number>; exports: Map<string, ExportRef>; defaultExport?: ExportRef } {
+  const functions = new Map<string, number>();
+  const exports = new Map<string, ExportRef>();
+  let defaultExport: ExportRef | undefined;
+
+  for (const match of scan.code.matchAll(/(?:^|[;\r\n])[ \t]*(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/gm)) {
+    functions.set(match[1], lineAt(scan.lineStarts, match.index + match[0].lastIndexOf("function")));
+  }
+  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
+    functions.set(match[1], lineAt(scan.lineStarts, match.index));
+  }
+  for (const match of scan.code.matchAll(/(?:exports|module\s*\.\s*exports)[ \t]*\.[ \t]*([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
+    const line = lineAt(scan.lineStarts, match.index);
+    functions.set(match[1], line);
+    exports.set(match[1], { local: match[1], line });
+  }
+  for (const match of scan.code.matchAll(/export[ \t]+(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/g)) {
+    const line = lineAt(scan.lineStarts, match.index);
+    functions.set(match[1], line);
+    exports.set(match[1], { local: match[1], line });
+  }
+  for (const match of scan.code.matchAll(/export[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
+    const line = lineAt(scan.lineStarts, match.index);
+    functions.set(match[1], line);
+    exports.set(match[1], { local: match[1], line });
+  }
+  for (const match of scan.code.matchAll(/export[ \t]+(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=/g)) {
+    exports.set(match[1], { local: match[1], line: lineAt(scan.lineStarts, match.index) });
+  }
+
+  for (const match of scan.code.matchAll(/(?:exports|module\s*\.\s*exports)[ \t]*\.[ \t]*([A-Za-z_$][\w$]*)[ \t]*=[ \t]*([A-Za-z_$][\w$]*)[ \t]*[;\r\n]/g)) {
+    exports.set(match[1], { local: match[2], line: lineAt(scan.lineStarts, match.index) });
+  }
+
+  for (const match of scan.code.matchAll(/export[ \t]*\{([^}]*)\}/g)) {
+    for (const item of match[1].split(",")) {
+      const names = item.trim().match(/^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
+      if (!names) continue;
+      exports.set(names[2] ?? names[1], { local: names[1], line: lineAt(scan.lineStarts, match.index) });
+    }
+  }
+
+  for (const match of scan.code.matchAll(/(?:(?:module\s*\.\s*exports)[ \t]*=|export[ \t]+default)[ \t]*([A-Za-z_$][\w$]*)[ \t]*(?:[;\r\n]|$)/g)) {
+    defaultExport = { local: match[1], line: lineAt(scan.lineStarts, match.index) };
+  }
+  const defaultFunction = scan.code.match(/(?:(?:module\s*\.\s*exports)[ \t]*=|export[ \t]+default)[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/);
+  if (defaultFunction) defaultExport = { line: lineAt(scan.lineStarts, defaultFunction.index ?? 0) };
+
+  for (const match of scan.code.matchAll(/module\s*\.\s*exports[ \t]*=[ \t]*\{/g)) {
+    const open = match.index + match[0].length - 1;
+    const close = matchBrace(scan.code, open);
+    if (close < 0) continue;
+    const innerRaw = scan.text.slice(open + 1, close);
+    const innerCode = scan.code.slice(open + 1, close);
+    let offset = 0;
+    for (const item of splitTopLevel(innerRaw, ",")) {
+      const itemStart = innerRaw.indexOf(item, offset);
+      offset = itemStart + item.length;
+      const codeItem = innerCode.slice(itemStart, itemStart + item.length);
+      const trimmed = codeItem.trim();
+      if (!trimmed || trimmed.startsWith("...")) continue;
+      const method = trimmed.match(/^(?:async[ \t]+)?([A-Za-z_$][\w$]*)[ \t]*\(/);
+      if (method) {
+        const line = lineAt(scan.lineStarts, open + 1 + itemStart + codeItem.indexOf(method[1]));
+        functions.set(method[1], line);
+        exports.set(method[1], { local: method[1], line });
+        continue;
+      }
+      const colon = trimmed.indexOf(":");
+      if (colon < 0) {
+        const name = trimmed.match(/^([A-Za-z_$][\w$]*)$/);
+        if (name) exports.set(name[1], { local: name[1] });
+        continue;
+      }
+      const keyRaw = item.slice(0, colon).trim();
+      const key = staticString(keyRaw) ?? keyRaw.match(/^([A-Za-z_$][\w$]*)$/)?.[1];
+      if (!key) continue;
+      const valueRaw = item.slice(colon + 1).trim();
+      const valueCode = codeItem.slice(colon + 1).trim();
+      if (/^(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(valueCode)) {
+        const line = lineAt(scan.lineStarts, open + 1 + itemStart + codeItem.indexOf(valueRaw));
+        functions.set(key, line);
+        exports.set(key, { local: key, line });
+      } else {
+        const local = valueCode.match(/^([A-Za-z_$][\w$]*)$/)?.[1];
+        if (local) exports.set(key, { local });
+      }
+    }
+  }
+
+  return { functions, exports, defaultExport };
+}
+
+function resolveModule(scan: SourceScan, specifier: string, files: Map<string, JsFile>): string | undefined {
+  if (!specifier.startsWith(".")) return undefined;
+  const folder = scan.entry.folder === "." ? "" : scan.entry.folder;
+  const base = path.posix.normalize(path.posix.join(folder, specifier)).replace(/^\.\//, "");
+  if (base.startsWith("../") || path.posix.isAbsolute(base)) return undefined;
+  const candidates: string[] = [];
+  const ext = path.posix.extname(base);
+  candidates.push(base);
+  if (ext && replacementExtensions[ext]) {
+    const stem = base.slice(0, -ext.length);
+    for (const replacement of replacementExtensions[ext]) candidates.push(stem + replacement);
+  }
+  if (!scriptExtensions.has(ext)) for (const suffix of extensionOrder) candidates.push(base + suffix);
+  for (const suffix of extensionOrder) candidates.push(path.posix.join(base, "index" + suffix));
+  for (const candidate of candidates) if (files.has(candidate)) return candidate;
+  for (const resolved of scan.entry.resolvedImports) if (candidates.includes(resolved) && files.has(resolved)) return resolved;
+  return undefined;
+}
+
+function scanFile(scan: SourceScan, files: Map<string, JsFile>): JsFile {
+  const importInfo = importBindings(scan);
+  const routers = scanRouters(scan, importInfo);
+  const { functions, exports, defaultExport } = exportedFunctions(scan);
+  const routes: LocalRoute[] = [];
+  const mounts: Mount[] = [];
+
+  for (const match of scan.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)[ \t]*\.[ \t]*(get|post|put|patch|delete|del|all|options|head)[ \t]*\(/g)) {
+    if (!routers.has(match[1]) || !routeMethods.has(match[2])) continue;
+    const open = match.index + match[0].length - 1;
+    const call = callAt(scan, open, match.index);
+    if (!call || call.args.length === 0) continue;
+    const paths = routePaths(call.args[0].raw);
+    if (!paths) continue;
+    const rest = call.args.slice(1);
+    const last = rest[rest.length - 1];
+    let handler: string | undefined;
+    if (last) {
+      const array = last.raw.trim();
+      const items = array.startsWith("[") && array.endsWith("]") ? splitTopLevel(array.slice(1, -1), ",") : [last.raw];
+      const final = items[items.length - 1]?.trim();
+      if (final && final !== "") handler = compact(final);
+    }
+    const method = methodNames[match[2]];
+    for (const route of paths) {
+      routes.push({
+        route,
+        line: call.line,
+        kind: "api",
+        owner: routers.get(match[1])!,
+        ...(method ? { methods: [method] } : {}),
+        ...(handler ? { handler } : {}),
+      });
+    }
+  }
+
+  // app.route('/book').get(...).post(...)
+  for (const match of scan.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)[ \t]*\.[ \t]*route[ \t]*\(/g)) {
+    if (!routers.has(match[1])) continue;
+    const open = match.index + match[0].length - 1;
+    const call = callAt(scan, open, match.index);
+    if (!call || call.args.length === 0) continue;
+    const paths = routePaths(call.args[0].raw);
+    if (!paths) continue;
+    let index = call.close + 1;
+    while (index < scan.code.length) {
+      const chain = scan.code.slice(index).match(/^\s*\.\s*(get|post|put|patch|delete|del|all|options|head)\s*\(/);
+      if (!chain) break;
+      const methodOpen = index + (chain[0].lastIndexOf("("));
+      const methodCall = callAt(scan, methodOpen, index + chain[0].indexOf(chain[1]));
+      if (!methodCall) break;
+      const rest = methodCall.args;
+      const last = rest[rest.length - 1];
+      const handler = last ? compact(last.raw) : undefined;
+      const method = methodNames[chain[1]];
+      for (const route of paths) {
+        routes.push({
+          route,
+          line: call.line,
+          kind: "api",
+          owner: routers.get(match[1])!,
+          ...(method ? { methods: [method] } : {}),
+          ...(handler ? { handler } : {}),
+        });
+      }
+      index = methodCall.close + 1;
+    }
+  }
+
+  for (const match of scan.code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)[ \t]*\.[ \t]*use[ \t]*\(/g)) {
+    if (!routers.has(match[1])) continue;
+    const open = match.index + match[0].length - 1;
+    const call = callAt(scan, open, match.index);
+    if (!call || call.args.length === 0) continue;
+    const firstPaths = routePaths(call.args[0].raw);
+    const prefixes = firstPaths ?? [""];
+    const targets = firstPaths ? call.args.slice(1) : call.args;
+    for (const target of targets) {
+      const expression = compact(target.raw);
+      if (!expression) continue;
+      for (const prefix of prefixes) mounts.push({ owner: match[1], prefix, target: expression });
+    }
+  }
+
+  return { scan, ...importInfo, routers, routes, mounts, functions, exports, defaultExport };
+}
+
+async function directoryInside(base: string, folder: string, cache: Map<string, Promise<boolean>>): Promise<boolean> {
+  if (folder === base) return true;
+  if (!folder.startsWith(base + path.sep)) return false;
+  const cached = cache.get(folder);
+  if (cached) return cached;
+  const pending = (async () => {
+    if (!(await directoryInside(base, path.dirname(folder), cache))) return false;
+    try {
+      return (await lstat(folder)).isDirectory();
+    } catch (error) {
+      if (missing(error)) return false;
+      throw error;
+    }
+  })();
+  cache.set(folder, pending);
+  return pending;
+}
+
+async function readSource(base: string, entry: FileEntry, directories: Map<string, Promise<boolean>>): Promise<SourceScan | undefined> {
+  if (path.isAbsolute(entry.path)) return undefined;
+  const absolute = path.join(base, entry.path);
+  if (absolute !== base && !absolute.startsWith(base + path.sep)) return undefined;
+  if (!(await directoryInside(base, path.dirname(absolute), directories))) return undefined;
+  try {
+    const info = await lstat(absolute);
+    if (!info.isFile()) return undefined;
+    const text = await readFile(absolute, "utf8");
+    return { entry, text, code: maskJavaScript(text), lineStarts: measureLines(text) };
+  } catch (error) {
+    if (missing(error)) return undefined;
+    throw error;
+  }
+}
+
+async function readSources(root: string, files: FileEntry[]): Promise<SourceScan[]> {
+  const base = await realpath(path.resolve(root));
+  const directories = new Map<string, Promise<boolean>>();
+  const candidates = files.filter(isScript);
+  const scans: SourceScan[] = [];
+  for (let index = 0; index < candidates.length; index += READ_BATCH) {
+    const batch = candidates.slice(index, index + READ_BATCH);
+    const read = await Promise.all(batch.map(entry => readSource(base, entry, directories)));
+    for (const scan of read) if (scan) scans.push(scan);
+  }
+  return scans;
+}
+
+function exportedRef(file: JsFile | undefined, name: string): ExportRef | undefined {
+  if (!file) return undefined;
+  return file.exports.get(name);
+}
+
+function routerExport(file: JsFile | undefined, name: string | undefined): string | undefined {
+  if (!file) return undefined;
+  if (name === undefined) {
+    const local = file.defaultExport?.local;
+    return local === undefined ? undefined : file.routers.get(local);
+  }
+  const ref = file.exports.get(name);
+  return ref?.local === undefined ? undefined : file.routers.get(ref.local);
+}
+
+function resolveRouterExpression(owner: JsFile, expression: string, files: Map<string, JsFile>): string | undefined {
+  const compactExpression = compact(expression);
+  if (compactExpression.startsWith("[")) {
+    for (const item of splitTopLevel(compactExpression.slice(1, -1), ",")) {
+      const found = resolveRouterExpression(owner, item, files);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (compactExpression.startsWith("require")) {
+    const match = /^require\s*\(/.exec(compactExpression);
+    if (!match) return undefined;
+    const open = compactExpression.indexOf("(");
+    const close = matchClose(compactExpression, open);
+    if (close < 0) return undefined;
+    const args = splitArgs(compactExpression, expression, open + 1, close);
+    const specifier = args.length ? staticString(args[0].raw) : undefined;
+    if (specifier === undefined) return undefined;
+    const target = resolveModule(owner.scan, specifier, files);
+    const rest = compactExpression.slice(close + 1);
+    if (rest.startsWith(".")) return routerExport(files.get(target ?? ""), rest.slice(1));
+    return routerExport(files.get(target ?? ""), undefined);
+  }
+  const segments = compactExpression.split(".").filter(Boolean);
+  if (!segments.length) return undefined;
+  if (segments.length === 1) {
+    const local = owner.routers.get(segments[0]);
+    if (local) return local;
+    const binding = owner.bindings.get(segments[0]);
+    if (!binding) return undefined;
+    const target = resolveModule(owner.scan, binding.specifier, files);
+    return routerExport(files.get(target ?? ""), binding.member);
+  }
+  const root = segments[0];
+  const binding = owner.bindings.get(root);
+  if (!binding) return undefined;
+  const target = resolveModule(owner.scan, binding.specifier, files);
+  const name = binding.member ?? segments[1];
+  return routerExport(files.get(target ?? ""), name);
+}
+
+function resolveHandler(owner: JsFile, expression: string | undefined, files: Map<string, JsFile>, fallbackLine?: number): { file: string; line?: number } {
+  const fallback = { file: owner.scan.entry.path, ...(fallbackLine !== undefined ? { line: fallbackLine } : {}) };
+  if (!expression) return fallback;
+  let target: string | undefined;
+  let exportedName: string | undefined;
+  let defaultHandler = false;
+
+  if (expression.startsWith("require")) {
+    const open = expression.indexOf("(");
+    const close = matchClose(expression, open);
+    if (close < 0) return fallback;
+    const args = splitArgs(expression, expression, open + 1, close);
+    const specifier = args.length ? staticString(args[0].raw) : undefined;
+    if (specifier === undefined) return fallback;
+    target = resolveModule(owner.scan, specifier, files);
+    const rest = expression.slice(close + 1).replace(/^\./, "");
+    exportedName = rest || undefined;
+    defaultHandler = !exportedName;
+  } else {
+    const segments = expression.split(".").filter(Boolean);
+    if (!segments.length) return fallback;
+    if (segments.length === 1) {
+      const localLine = owner.functions.get(segments[0]);
+      if (localLine !== undefined) return { file: owner.scan.entry.path, line: localLine };
+      const binding = owner.bindings.get(segments[0]);
+      if (!binding) return fallback;
+      target = resolveModule(owner.scan, binding.specifier, files);
+      exportedName = binding.member;
+      defaultHandler = binding.member === undefined;
+    } else {
+      const root = segments[0];
+      const binding = owner.bindings.get(root);
+      if (!binding) return fallback;
+      target = resolveModule(owner.scan, binding.specifier, files);
+      exportedName = binding.member ?? segments[1];
+    }
+  }
+
+  const file = files.get(target ?? "");
+  if (!file) return fallback;
+  if (defaultHandler) {
+    const ref = file.defaultExport;
+    if (!ref) return { file: file.scan.entry.path };
+    const line = ref.local ? file.functions.get(ref.local) ?? ref.line : ref.line;
+    return { file: file.scan.entry.path, ...(line !== undefined ? { line } : {}) };
+  }
+  const ref = exportedRef(file, exportedName ?? "");
+  if (!ref) return { file: file.scan.entry.path };
+  const line = ref.local ? file.functions.get(ref.local) ?? ref.line : ref.line;
+  return { file: file.scan.entry.path, ...(line !== undefined ? { line } : {}) };
+}
+
+/**
+ * Prefixes per node, propagated through router mounts. A node with no incoming
+ * edge is reported at its own prefix, so an unmounted router still contributes
+ * useful declarations. Unknown prefixes are omitted instead of guessed.
+ */
+function effectivePrefixes(nodes: Map<string, undefined>, edges: Edge[]): Map<string, string[]> {
+  const incoming = new Set(edges.map(edge => edge.to));
+  const prefixes = new Map<string, Set<string>>();
+  for (const key of nodes.keys()) prefixes.set(key, new Set(incoming.has(key) ? [] : [""]));
+  for (let round = 0; round < 12; round++) {
+    let changed = false;
+    for (const edge of edges) {
+      const source = prefixes.get(edge.from);
+      const target = prefixes.get(edge.to);
+      if (!source || !target) continue;
+      for (const prefix of source) {
+        const value = joinRoute([prefix, edge.prefix]);
+        if (target.has(value) || target.size >= 32) continue;
+        target.add(value);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const result = new Map<string, string[]>();
+  for (const [key, set] of prefixes) {
+    if (set.size === 0) set.add("");
+    result.set(key, [...set].sort());
+  }
+  return result;
+}
+
+export async function expressRoutes(root: string, files: FileEntry[]): Promise<FrameworkRoute[]> {
+  const scans = await readSources(root, files);
+  const byPath = new Map<string, JsFile>();
+  const discovered: Discovered = { nodes: new Map(), edges: [], routes: [] };
+
+  // Two passes: constructors, imports and exports first, then mounts and
+  // handlers can see every module even when a route was read before its target.
+  const jsFiles: JsFile[] = [];
+  for (const scan of scans) {
+    const fake: JsFile = {
+      scan, bindings: new Map(), aliases: new Set(), routerAliases: new Set(),
+      routers: new Map(), routes: [], mounts: [], functions: new Map(), exports: new Map(),
+    };
+    byPath.set(scan.entry.path, fake);
+    jsFiles.push(fake);
+  }
+  for (let i = 0; i < scans.length; i++) {
+    const scanned = scanFile(scans[i], byPath);
+    jsFiles[i] = scanned;
+    byPath.set(scans[i].entry.path, scanned);
+  }
+
+  const keyToFile = new Map<string, JsFile>();
+  for (const file of jsFiles) {
+    for (const key of file.routers.values()) {
+      discovered.nodes.set(key, undefined);
+      keyToFile.set(key, file);
+    }
+    for (const route of file.routes) discovered.routes.push({ file: file.scan.entry.path, key: route.owner, route });
+    for (const mount of file.mounts) {
+      const from = file.routers.get(mount.owner);
+      const to = resolveRouterExpression(file, mount.target, byPath);
+      if (from && to) discovered.edges.push({ from, to, prefix: mount.prefix ?? "" });
+    }
+  }
+
+  const prefixes = effectivePrefixes(discovered.nodes, discovered.edges);
+  const routes: FrameworkRoute[] = [];
+  const seen = new Set<string>();
+  for (const item of discovered.routes) {
+    const routeOwner = keyToFile.get(item.key);
+    for (const prefix of prefixes.get(item.key) ?? []) {
+      const route = joinRoute([prefix, item.route.route]);
+      const handler = routeOwner && item.route.handler
+        ? resolveHandler(routeOwner, item.route.handler, byPath, item.route.line)
+        : { file: item.file, ...(item.route.line !== undefined ? { line: item.route.line } : {}) };
+      const methods = item.route.methods;
+      const key = [EXPRESS, handler.file, route, item.route.kind, (methods ?? []).join(",")].join("\u0000");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      routes.push({
+        framework: EXPRESS,
+        route,
+        file: handler.file,
+        ...(handler.line !== undefined ? { line: handler.line } : {}),
+        ...(methods ? { methods } : {}),
+        kind: item.route.kind,
+      });
+    }
+  }
+
+  routes.sort((left, right) =>
+    left.file.localeCompare(right.file) ||
+    (left.line ?? 0) - (right.line ?? 0) ||
+    left.route.localeCompare(right.route));
+  return routes;
+}

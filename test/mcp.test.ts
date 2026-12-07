@@ -9,7 +9,7 @@ import { createMcpHandler } from "../mcp.ts";
 
 const MCP_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../mcp.ts");
 
-test("MCP handler supports initialize, tools/list, and all 4 index tools", async t => {
+test("MCP handler supports initialize, tools/list, and all 6 index tools", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "src"), { recursive: true });
@@ -27,7 +27,7 @@ test("MCP handler supports initialize, tools/list, and all 4 index tools", async
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
-  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_refresh"]);
+  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_refresh"]);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",
@@ -56,6 +56,28 @@ test("MCP handler supports initialize, tools/list, and all 4 index tools", async
 
   const unknown = await handle({ jsonrpc: "2.0", id: 7, method: "nope/unknown" });
   assert.equal((unknown?.error as { code: number }).code, -32601);
+});
+
+test("MCP route queries find handlers and reflect route edits", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-routes-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, "package.json"), '{"dependencies":{"next":"15.0.0"}}');
+  const folder = path.join(root, "app/api/items/[id]");
+  await mkdir(folder, { recursive: true });
+  const file = path.join(folder, "route.ts");
+  await writeFile(file, "export function GET() {}\n");
+  const handle = createMcpHandler(root);
+  const query = async (method: string) => {
+    const response = await handle({ id: 1, method: "tools/call", params: {
+      name: "index_routes", arguments: { path: "/api/items/42", method },
+    } });
+    return (response?.result as { content: Array<{ text: string }> }).content[0].text;
+  };
+  assert.match(await query("GET"), /app\/api\/items\/\[id\]\/route.ts/);
+  assert.match(await query("POST"), /No indexed route matches/);
+  await writeFile(file, "export function POST() {}\n");
+  assert.match(await query("POST"), /app\/api\/items\/\[id\]\/route.ts/);
+  assert.match(await query("GET"), /No indexed route matches/);
 });
 
 test("MCP stdio process responds cleanly to newline-delimited JSON-RPC", async t => {

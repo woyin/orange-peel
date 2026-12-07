@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { ProjectIndexer } from "./indexer.ts";
+import type { FrameworkRoute, ReferencesResult } from "./types.ts";
 
 const summarize = (items: string[]) => items.join(", ") || "none";
 
@@ -44,6 +45,7 @@ export function formatFolder(indexer: ProjectIndexer, folderPath: string): strin
     return [
       `- ${file.path} (${file.language})`,
       `  Exports: ${summarize(file.exports)}`,
+      ...(file.symbols?.length ? [`  Symbols: ${summarize(file.symbols.map(symbol => symbol.receiver ? `${symbol.receiver}.${symbol.name}` : symbol.name))}`] : []),
       `  Internal imports: ${summarize(file.resolvedImports)}`,
       `  External imports: ${summarize(file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier)))}`,
       `  Relative specifiers: ${summarize(file.imports.filter(relative))}`,
@@ -55,10 +57,61 @@ export function formatDeps(indexer: ProjectIndexer, filePath: string, direction:
   const result = indexer.getDependencies(filePath, direction);
   if (!result.exists) return `File is not indexed: ${result.path}`;
   const lines = [result.path];
+  if ("package" in result && result.package) {
+    const folder = indexer.getCache().files[result.path]?.folder ?? result.path;
+    lines.push(`Package: ${folder} (${result.package})`);
+  }
+  if ("module" in result && result.module) lines.push(`Module: ${result.module}`);
   if (direction !== "importedBy") {
     lines.push(`Imports: ${summarize(result.imports)}`, `Internal imports: ${summarize(result.resolvedImports)}`);
   }
-  if (direction !== "imports") lines.push(`Imported by: ${summarize(result.importedBy)}`);
+  if (direction !== "imports") {
+    // Go packages have many importers; group them by package folder to keep the line readable.
+    lines.push(`Imported by: ${result.package && result.importedBy.length > 1 ? groupFolders(result.importedBy) : summarize(result.importedBy)}`);
+  }
+  return lines.join("\n");
+}
+
+function groupFolders(files: string[]): string {
+  const groups = new Map<string, string[]>();
+  for (const file of files) {
+    const folder = path.posix.dirname(file);
+    groups.set(folder, [...(groups.get(folder) ?? []), path.posix.basename(file)]);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([folder, names]) => names.length === 1
+    ? path.posix.join(folder, names[0])
+    : `${folder} (${names.length} files: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", …" : ""})`).join("; ") || "none";
+}
+
+export function formatRoutes(query: string, routes: FrameworkRoute[]): string {
+  if (!routes.length) return `No indexed route matches ${query}.`;
+  return routes.map(item => {
+    const methods = item.methods?.join(", ");
+    const source = item.line === undefined ? item.file : `${item.file}:${item.line}`;
+    return `${[item.framework, item.kind, methods, item.route].filter(Boolean).join(" · ")} → ${source}`;
+  }).join("\n");
+}
+
+export function formatRefs(result: ReferencesResult): string {
+  const first = result.definitions[0];
+  const where = result.package ? ` in package ${result.package.name}${result.package.importPath ? ` (${result.package.importPath})` : ""}` : "";
+  if (!first) return [`No symbol ${result.symbol} at ${result.path}.${where}.`, ...result.notes.map(note => `Note: ${note}`)].join("\n");
+  const extra = result.definitions.length > 1 ? ` (+${result.definitions.length - 1} more declarations)` : "";
+  const lines = [`${first.path}:${first.line} · ${result.symbol}${first.receiver ? ` (${first.kind} on ${first.receiver})` : ` (${first.kind})`}${where}${extra}`];
+  if (result.kind === "implementations") {
+    lines.push(`Implementations: ${result.implementations.length}`);
+    lines.push(...result.implementations.map(item => `  ${item.type} — ${item.path}:${item.line}`));
+  } else {
+    lines.push(`References: ${result.references.length}${result.references.some(ref => ref.test) ? ` (${result.references.filter(ref => ref.test).length} in test files)` : ""}`);
+    const counts = new Map<string, number>();
+    for (const ref of result.references) counts.set(ref.how, (counts.get(ref.how) ?? 0) + 1);
+    const order = ["same-package", "qualified", "dot-import", "method-name"];
+    const labels: Record<string, string> = { "same-package": "same package", qualified: "qualified", "dot-import": "dot import", "method-name": "method name" };
+    if (counts.size > 1) lines.push(`Matched by: ${order.filter(how => counts.has(how)).map(how => `${labels[how]} ${counts.get(how)}`).join(", ")}`);
+    lines.push(...result.references.map(ref => `  ${ref.path}:${ref.line}: ${ref.text}${ref.test ? " [test]" : ""}`));
+  }
+  lines.push(...result.definitions.slice(1).map(item => `Also declared at ${item.path}:${item.line}${item.receiver ? ` (${item.kind} on ${item.receiver})` : ` (${item.kind})`}`));
+  lines.push(...result.notes.map(note => `Note: ${note}`));
   return lines.join("\n");
 }
 

@@ -3,7 +3,11 @@ import { stripTypeScriptTypes } from "node:module";
 
 const root = new URL("../", import.meta.url);
 await mkdir(new URL("dist/src/", root), { recursive: true });
-for (const file of ["mcp", "src/indexer", "src/analyzer", "src/formatter"]) {
+for (const file of [
+  "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/project-layout",
+  "src/framework-routes", "src/frontend-frameworks", "src/python-routes", "src/rust-layout", "src/java-layout",
+  "src/express-routes", "src/go-routes", "src/nest-routes", "src/react-router-routes",
+]) {
   const source = await readFile(new URL(`${file}.ts`, root), "utf8");
   const output = stripTypeScriptTypes(source).replace(/^(import .* from "\.\.?\/[^"\n]+)\.ts";/gm, '$1.js";');
   await writeFile(new URL(`dist/${file}.js`, root), output, { mode: file === "mcp" ? 0o755 : 0o644 });

@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { exportMarkdown, formatDeps, formatFolder, formatOverview } from "./src/formatter.ts";
+import { exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -62,6 +62,35 @@ export default function (pi: ExtensionAPI) {
       const indexer = await forCwd(ctx.cwd);
       const direction = params.direction ?? "both";
       return toolResult(formatDeps(indexer, params.path, direction), indexer.getDependencies(params.path, direction));
+    },
+  });
+
+  pi.registerTool({
+    name: "index_routes",
+    label: "Application routes",
+    description: "Find static web route candidates by URL path and optional HTTP method. Returns framework, route pattern and source file.",
+    parameters: Type.Object({ path: Type.String(), method: Type.Optional(Type.String()) }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      const routes = await indexer.getRoutes(params.path, params.method);
+      return toolResult(formatRoutes(params.path, routes), { routes });
+    },
+  });
+
+  pi.registerTool({
+    name: "index_refs",
+    label: "Symbol references",
+    description: "Find where a Go symbol is declared and used: same-package references, qualified uses in importing packages, method calls matched by name, or candidate implementations of an interface. Pass a Go file path or package directory and the symbol name.",
+    parameters: Type.Object({
+      path: Type.String(),
+      symbol: Type.String(),
+      kind: Type.Optional(Type.Union([Type.Literal("references"), Type.Literal("implementations")])),
+      receiver: Type.Optional(Type.String()),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      const result = await indexer.getReferences(params.path, params.symbol, params);
+      return toolResult(formatRefs(result), result);
     },
   });
 
@@ -160,7 +189,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   const INDEX_GUIDELINE =
-    "Use index_deps (imports/importedBy) for file or Go package dependency/impact queries and index_folder for directory exports before broad grep/find.";
+    "Use index_deps (imports/importedBy) for file or Go package dependency/impact queries, index_routes to map web URL paths to source files, index_refs for Go symbol references and interface implementers, and index_folder for directory exports before broad grep/find.";
 
   pi.on("before_agent_start", async (event, ctx) => {
     const sections = event.systemPromptOptions?.sections;

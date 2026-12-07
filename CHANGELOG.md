@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+- Resolve JS/TS imports through nested configs, workspace config inheritance, and npm/pnpm package entry points.
+- Resolve local Python absolute imports in flat and `src/` layouts. The index cache records Python `from` imports and layout manifests.
+- Index Vue and Svelte component scripts, Rust/Cargo local modules and dependencies, and Java package imports.
+- Add `index_routes` for static Next.js, Nuxt, SvelteKit, FastAPI, Django, and Spring MVC route candidates in Pi and MCP.
+- Extend static route lookup to NestJS controllers, Express mounts and handlers, React Router configuration helpers, and Go `net/http` ServeMux.
+
+## [0.4.0]
+
+- Resolve Go package dependencies from nested `go.mod` files.
+- Index exported and unexported Go declarations, and add syntax-based `index_refs` to Pi and MCP.
+- Rebuild older project index caches on refresh.
+
 ## [0.3.9] - 2026-12-05
 
 - 跳过未变化索引的依赖重算和缓存写入。

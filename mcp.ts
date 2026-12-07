@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { formatDeps, formatFolder, formatOverview } from "./src/formatter.ts";
+import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 
 interface JsonRpcRequest {
@@ -55,6 +55,34 @@ const TOOLS = [
       properties: {
         path: { type: "string", description: "Relative file path or Go package directory." },
         direction: { type: "string", enum: ["imports", "importedBy", "both"], description: "Query direction (default 'both')." },
+        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+      },
+    },
+  },
+  {
+    name: "index_routes",
+    description: "Find static web route candidates by URL path and optional HTTP method.",
+    inputSchema: {
+      type: "object",
+      required: ["path"],
+      properties: {
+        path: { type: "string", description: "URL path beginning with /, e.g. /api/posts/42." },
+        method: { type: "string", description: "Optional HTTP method, e.g. GET or POST." },
+        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+      },
+    },
+  },
+  {
+    name: "index_refs",
+    description: "Find where a Go symbol is declared and used: same-package references, qualified uses in importing packages, method calls matched by name, or candidate implementations of an interface.",
+    inputSchema: {
+      type: "object",
+      required: ["path", "symbol"],
+      properties: {
+        path: { type: "string", description: "Go file path or Go package directory that declares the symbol." },
+        symbol: { type: "string", description: "Symbol name: function, method, type, variable, or constant." },
+        kind: { type: "string", enum: ["references", "implementations"], description: "references (default) lists uses; implementations lists types that provide every method of an interface." },
+        receiver: { type: "string", description: "Optional receiver type name to select one method among several with the same name." },
         cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
       },
     },
@@ -131,8 +159,8 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
           return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } };
         }
 
-        // Fast incremental refresh so edits made by any coding agent are reflected automatically.
-        await indexer.refresh(false);
+        // Route queries refresh through getRoutes so both entry points see filesystem edits.
+        if (name !== "index_routes") await indexer.refresh(false);
 
         if (name === "index_overview") {
           const maxChars = typeof args.maxChars === "number" ? args.maxChars : undefined;
@@ -146,6 +174,18 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
           const targetPath = typeof args.path === "string" ? args.path : "";
           const dir = args.direction === "imports" || args.direction === "importedBy" ? args.direction : "both";
           return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatDeps(indexer, targetPath, dir) }] } };
+        }
+        if (name === "index_routes") {
+          const target = typeof args.path === "string" ? args.path : "";
+          const routes = await indexer.getRoutes(target, typeof args.method === "string" ? args.method : undefined);
+          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatRoutes(target, routes) }] } };
+        }
+        if (name === "index_refs") {
+          const result = await indexer.getReferences(typeof args.path === "string" ? args.path : "", typeof args.symbol === "string" ? args.symbol : "", {
+            kind: args.kind === "implementations" ? "implementations" : "references",
+            receiver: typeof args.receiver === "string" ? args.receiver : undefined,
+          });
+          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatRefs(result) }] } };
         }
 
         return {

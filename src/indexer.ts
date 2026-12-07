@@ -1,12 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { analyzeSource, languageForPath } from "./analyzer.ts";
-import type { FileEntry, FolderSummary, IndexCache, RefreshStats } from "./types.ts";
+import { analyzeGo, analyzeSource, isGoSymbol, languageForPath, maskGo } from "./analyzer.ts";
+import { expressRoutes } from "./express-routes.ts";
+import { frontendRoutes, frontendScripts } from "./frontend-frameworks.ts";
+import { findFrameworkRoutes } from "./framework-routes.ts";
+import { goRoutes } from "./go-routes.ts";
+import { javaAnalysis, javaResolver, springRoutes } from "./java-layout.ts";
+import { nestRoutes } from "./nest-routes.ts";
+import { isJavaScript, ProjectLayout } from "./project-layout.ts";
+import { pythonRoutes } from "./python-routes.ts";
+import { reactRouterRoutes } from "./react-router-routes.ts";
+import { rustImports, rustResolver } from "./rust-layout.ts";
+import type { FileEntry, FolderSummary, FrameworkRoute, IndexCache, ReferencesResult, RefreshStats, SymbolReference } from "./types.ts";
 
 const ignored = new Set([
   "node_modules", ".git", "dist", "build", ".next", "target", "vendor", "__pycache__",
-  ".cache", "coverage", ".turbo", ".venv", "venv", ".pi", ".idea", ".vscode",
+  ".cache", "coverage", ".turbo", ".nuxt", ".output", ".svelte-kit", ".gradle", ".venv", "venv", ".pi", ".idea", ".vscode",
 ]);
 const maxSize = 512 * 1024;
 const moduleExtensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
@@ -25,8 +35,16 @@ function validEntry(key: string, entry: FileEntry): boolean {
     entry.folder === path.posix.dirname(key) && entry.language === languageForPath(key) &&
     Number.isFinite(entry.mtimeMs) && Number.isFinite(entry.size) &&
     [entry.imports, entry.exports, entry.resolvedImports].every(list =>
-      Array.isArray(list) && list.every(value => typeof value === "string"));
+      Array.isArray(list) && list.every(value => typeof value === "string")) &&
+    (entry.pythonFrom === undefined || (!!entry.pythonFrom && typeof entry.pythonFrom === "object" &&
+      !Array.isArray(entry.pythonFrom) && Object.values(entry.pythonFrom).every(names =>
+        Array.isArray(names) && names.every(name => typeof name === "string")))) &&
+    (entry.package === undefined || typeof entry.package === "string") &&
+    (entry.importAliases === undefined || (!!entry.importAliases && typeof entry.importAliases === "object" &&
+      !Array.isArray(entry.importAliases) && Object.values(entry.importAliases).every(value => typeof value === "string"))) &&
+    (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.every(isGoSymbol)));
 }
+
 
 function isTestFile(relPath: string): boolean {
   const base = path.posix.basename(relPath);
@@ -43,47 +61,22 @@ function parseGoModule(goMod: string): string | undefined {
   }
 }
 
-function parseTsPaths(source: string) {
-  if (!source) return;
-  try {
-    const json = source.replace(/"(?:\\[\s\S]|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
-      token => token.startsWith("/") ? " " : token)
-      .replace(/"(?:\\[\s\S]|[^"\\])*"|,(?=\s*[}\]])/g, token => token === "," ? "" : token);
-    const options = JSON.parse(json.replace(/^\uFEFF/, ""))?.compilerOptions;
-    if (!options?.paths || typeof options.paths !== "object" || Array.isArray(options.paths)) return;
-    const base = typeof options.baseUrl === "string" ? options.baseUrl : ".";
-    const rules = Object.entries(options.paths).flatMap(([pattern, targets]) => {
-      const star = pattern.indexOf("*");
-      if (!Array.isArray(targets) || star !== pattern.lastIndexOf("*")) return [];
-      const paths = targets.filter((target): target is string => typeof target === "string" &&
-        target.indexOf("*") === target.lastIndexOf("*"));
-      if (paths.length === 0) return [];
-      return [{ pattern, star, paths }];
-    });
-    return { base, rules: rules.sort((a, b) => (b.star < 0 ? Infinity : b.star) - (a.star < 0 ? Infinity : a.star)) };
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-  }
-}
-
 export class ProjectIndexer {
   readonly root: string;
   readonly cachePath: string;
   private cache: IndexCache;
-  private goModule?: string;
+  private goModules = new Map<string, string>();
+  private committedGoModules = "";
+  private sources = new Map<string, { mtimeMs: number; size: number; raw: string; masked?: MaskedSource }>();
   private refreshed = false;
-  private committedGoModule?: string;
-  private tsPathsSource = "";
-  private committedTsPathsSource = "";
-  private tsPaths: ReturnType<typeof parseTsPaths>;
-  private packageImports = new Map<string, Record<string, unknown>>();
-  private committedPackageImports = "";
+  private layout = new ProjectLayout();
+  private committedLayout = "";
   private pending: Promise<unknown> = Promise.resolve();
 
   constructor(root: string, options?: { cachePath?: string }) {
     this.root = path.resolve(root);
     this.cachePath = path.resolve(this.root, options?.cachePath ?? ".pi/cache/project-index.json");
-    this.cache = { version: 2, root: this.root, updatedAt: "", files: Object.create(null) };
+    this.cache = { version: 5, root: this.root, updatedAt: "", files: Object.create(null) };
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -92,95 +85,57 @@ export class ProjectIndexer {
     return result;
   }
 
-  private async detectGoModule(): Promise<string | undefined> {
-    try {
-      this.goModule = parseGoModule(await readFile(path.join(this.root, "go.mod"), "utf8"));
-    } catch (error) {
-      if (missing(error)) this.goModule = undefined;
-      else throw error;
-    }
-    return this.goModule;
-  }
-
-  private async detectTsPaths(): Promise<void> {
-    let source = "";
-    try {
-      source = await readFile(path.join(this.root, "tsconfig.json"), "utf8");
-    } catch (error) {
-      if (!missing(error)) throw error;
-    }
-    if (source !== this.tsPathsSource) {
-      this.tsPaths = parseTsPaths(source);
-      this.tsPathsSource = source;
-    }
-  }
-
-  private async detectPackageImports(files: IndexCache["files"]): Promise<string> {
-    const visited = new Set<string>();
-    const packages = new Map<string, Record<string, unknown>>();
-    for (const entry of Object.values(files)) {
-      if (!["JavaScript", "TypeScript"].includes(entry.language)) continue;
-      for (let folder = entry.folder; !visited.has(folder); folder = path.posix.dirname(folder)) {
-        visited.add(folder);
-        let source: string;
-        try {
-          source = await readFile(path.join(this.root, folder, "package.json"), "utf8");
-        } catch (error) {
-          if (missing(error)) continue;
-          throw error;
-        }
-        let imports: unknown;
-        try {
-          imports = JSON.parse(source.replace(/^\uFEFF/, ""))?.imports;
-        } catch (error) {
-          if (!(error instanceof SyntaxError)) throw error;
-        }
-        packages.set(folder, imports && typeof imports === "object" && !Array.isArray(imports)
-          ? imports as Record<string, unknown> : {});
+  /** Reads every go.mod found by the last walk. Each Go file belongs to the nearest module above it. */
+  private async detectGoModules(folders: Iterable<string>): Promise<string> {
+    const modules = new Map<string, string>();
+    for (const folder of [...new Set(folders)].sort()) {
+      let source: string;
+      try {
+        source = await readFile(path.join(this.root, folder, "go.mod"), "utf8");
+      } catch (error) {
+        if (missing(error)) continue;
+        throw error;
       }
+      const module = parseGoModule(source);
+      if (module) modules.set(folder, module);
     }
-    this.packageImports = packages;
-    return JSON.stringify([...packages].sort(([a], [b]) => a.localeCompare(b)));
+    this.goModules = modules;
+    return JSON.stringify([...modules]);
   }
 
-  private resolvePackageImport(folder: string, specifier: string): string | undefined {
-    for (let scope = folder; ; scope = path.posix.dirname(scope)) {
-      const imports = this.packageImports.get(scope);
-      if (imports) {
-        const pattern = Object.hasOwn(imports, specifier) ? specifier : Object.keys(imports)
-          .filter(key => {
-            const star = key.indexOf("*");
-            return key.startsWith("#") && star >= 0 && star === key.lastIndexOf("*") &&
-              specifier.startsWith(key.slice(0, star)) && specifier.endsWith(key.slice(star + 1)) &&
-              specifier.length >= key.length;
-          })
-          .sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length)[0];
-        if (!pattern) return;
-        const target = imports[pattern];
-        if (typeof target !== "string" || !target.startsWith("./")) return;
-        const star = pattern.indexOf("*");
-        const local = star < 0 ? target : target.replaceAll("*",
-          () => specifier.slice(star, specifier.length - (pattern.length - star - 1)));
-        if (local.slice(2).split(/[\\/]+/).some(part => [".", "..", "node_modules"].includes(part))) return;
-        return path.posix.join(scope, local);
-      }
-      if (scope === ".") return;
+  private moduleDirFor(folder: string): { dir: string; module: string } | undefined {
+    for (let dir = folder; ; dir = path.posix.dirname(dir)) {
+      const module = this.goModules.get(dir);
+      if (module) return { dir, module };
+      if (dir === ".") return undefined;
     }
+  }
+
+  private goImportPath(folder: string): string | undefined {
+    const owner = this.moduleDirFor(folder);
+    if (!owner) return undefined;
+    return path.posix.join(owner.module, path.posix.relative(owner.dir, folder));
   }
 
   loadCache(): Promise<void> {
     return this.enqueue(async () => {
-      await this.detectGoModule();
-      await this.detectTsPaths();
       try {
         const data = JSON.parse(await readFile(this.cachePath, "utf8")) as IndexCache;
-        if (data?.version !== 2 || data.root !== this.root || typeof data.updatedAt !== "string" ||
+        if (data?.version !== 5 || data.root !== this.root || typeof data.updatedAt !== "string" ||
             !data.files || typeof data.files !== "object" || Array.isArray(data.files)) return;
+        if (data.layoutManifests !== undefined && (!Array.isArray(data.layoutManifests) ||
+            !data.layoutManifests.every(file => typeof file === "string" && ProjectLayout.isManifest(file)))) return;
         const entries = Object.entries(data.files);
         if (!entries.every(([key, entry]) => validEntry(key, entry))) return;
+        const modules = data.goModules;
+        if (modules && (typeof modules !== "object" || Array.isArray(modules) ||
+            !Object.values(modules).every(value => typeof value === "string"))) return;
+        this.goModules = new Map(Object.entries(modules ?? {}));
+        this.committedGoModules = JSON.stringify([...this.goModules]);
         this.cache = { ...data, files: Object.assign(Object.create(null), data.files) };
-        await this.detectPackageImports(this.cache.files);
-        this.resolveInternalImports();
+        this.layout = await ProjectLayout.load(this.root, Object.values(this.cache.files), data.layoutManifests);
+        const files = await this.withResolvedImports(this.cache.files);
+        this.cache = { ...this.cache, files };
       } catch (error) {
         if (!(error instanceof SyntaxError) && !missing(error)) throw error;
       }
@@ -195,7 +150,7 @@ export class ProjectIndexer {
     const temp = `${this.cachePath}.${randomUUID()}.tmp`;
     await mkdir(path.dirname(this.cachePath), { recursive: true });
     try {
-      await writeFile(temp, JSON.stringify(cache, null, 2) + "\n", { flag: "wx" });
+      await writeFile(temp, JSON.stringify(cache) + "\n", { flag: "wx" });
       await rename(temp, this.cachePath);
     } finally {
       await rm(temp, { force: true });
@@ -212,13 +167,15 @@ export class ProjectIndexer {
       path.resolve(this.root, relative) !== this.cachePath && !!languageForPath(relative);
   }
 
-  private async *walk(folder: string): AsyncGenerator<string> {
+  private async *walk(folder: string, manifests: Set<string>, layoutFiles: string[]): AsyncGenerator<string> {
     try {
       const entries = await readdir(path.join(this.root, folder), { withFileTypes: true });
       entries.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name));
       for (const entry of entries) {
         const relative = path.posix.join(folder, entry.name);
-        if (entry.isDirectory() && !ignored.has(entry.name)) yield* this.walk(relative);
+        if (entry.isDirectory() && !ignored.has(entry.name)) yield* this.walk(relative, manifests, layoutFiles);
+        if (entry.isFile() && entry.name === "go.mod") manifests.add(folder);
+        if (entry.isFile() && ProjectLayout.isManifest(relative)) layoutFiles.push(relative);
         if (entry.isFile() && this.eligible(relative)) yield relative;
       }
     } catch (error) {
@@ -234,9 +191,20 @@ export class ProjectIndexer {
       if (!stat.isFile() || stat.size > maxSize) return;
       if (previous?.mtimeMs === stat.mtimeMs && previous.size === stat.size) return previous;
       const source = await readFile(absolute, "utf8");
+      const extra = language === "Go" ? analyzeGo(source) : undefined;
+      const pythonFrom = language === "Python" ? new Map<string, Set<string>>() : undefined;
+      const component = language === "Vue" || language === "Svelte";
+      const analysis = analyzeSource(component ? frontendScripts(source) : source, component ? "TypeScript" : language, pythonFrom);
+      const java = language === "Java" ? javaAnalysis(source) : undefined;
+      const imports = java?.imports ?? (language === "Rust" ? rustImports(source) : analysis.imports);
+      const packageName = extra?.package ?? java?.package;
       return {
         path: relative, folder: path.posix.dirname(relative), language,
-        mtimeMs: stat.mtimeMs, size: stat.size, ...analyzeSource(source, language), resolvedImports: [],
+        mtimeMs: stat.mtimeMs, size: stat.size, ...analysis, imports, resolvedImports: [],
+        ...(pythonFrom?.size ? { pythonFrom: Object.fromEntries([...pythonFrom].map(([module, names]) => [module, [...names].sort()])) } : {}),
+        ...(packageName === undefined ? {} : { package: packageName }),
+        ...(extra?.importAliases && Object.keys(extra.importAliases).length ? { importAliases: extra.importAliases } : {}),
+        ...(extra?.symbols.length ? { symbols: extra.symbols } : {}),
       };
     } catch (error) {
       if (!missing(error)) throw error;
@@ -246,28 +214,37 @@ export class ProjectIndexer {
   refresh(force = false): Promise<RefreshStats> {
     return this.enqueue(async () => {
       const start = Date.now();
-      await this.detectGoModule();
-      await this.detectTsPaths();
       const previous = this.cache.files;
       const files: IndexCache["files"] = Object.create(null);
+      const manifests = new Set<string>();
+      const layoutFiles: string[] = [];
       let scanned = 0;
       let updated = 0;
-      for await (const relative of this.walk(".")) {
-        const entry = await this.readEntry(relative, force ? undefined : previous[relative]);
-        if (!entry) continue;
-        files[relative] = entry;
-        scanned++;
-        if (entry !== previous[relative]) updated++;
+      let batch: string[] = [];
+      const readBatch = async () => {
+        const entries = await Promise.all(batch.map(relative => this.readEntry(relative, force ? undefined : previous[relative])));
+        for (const entry of entries) {
+          if (!entry) continue;
+          files[entry.path] = entry;
+          scanned++;
+          if (entry !== previous[entry.path]) updated++;
+        }
+        batch = [];
+      };
+      for await (const relative of this.walk(".", manifests, layoutFiles)) {
+        batch.push(relative);
+        if (batch.length === 24) await readBatch();
       }
-      const packageImports = await this.detectPackageImports(files);
+      if (batch.length) await readBatch();
+      const goModules = await this.detectGoModules(manifests);
+      this.layout = await ProjectLayout.load(this.root, Object.values(files), layoutFiles);
+      const layout = this.layout.signature();
       const removed = Object.keys(previous).filter(relative => !files[relative]).length;
       if (!this.refreshed || force || updated || removed ||
-          this.goModule !== this.committedGoModule || this.tsPathsSource !== this.committedTsPathsSource ||
-          packageImports !== this.committedPackageImports) {
+          goModules !== this.committedGoModules || layout !== this.committedLayout) {
         await this.commit(files);
-        this.committedGoModule = this.goModule;
-        this.committedTsPathsSource = this.tsPathsSource;
-        this.committedPackageImports = packageImports;
+        this.committedGoModules = goModules;
+        this.committedLayout = layout;
         this.refreshed = true;
       }
       return { totalFiles: scanned, scanned, updated, removed, elapsedMs: Date.now() - start };
@@ -276,9 +253,8 @@ export class ProjectIndexer {
 
   updateFile(filePath: string): Promise<boolean> {
     const changedPath = this.relative(filePath);
-    if (changedPath === "tsconfig.json" || changedPath === "go.mod" ||
-        (path.posix.basename(changedPath) === "package.json" && !changedPath.startsWith("../") &&
-          !changedPath.split("/").some(part => ignored.has(part)))) {
+    if (!changedPath.startsWith("../") && !changedPath.split("/").some(part => ignored.has(part)) &&
+        (path.posix.basename(changedPath) === "go.mod" || this.layout.watches(changedPath))) {
       return this.refresh().then(() => true);
     }
     return this.enqueue(async () => {
@@ -297,95 +273,129 @@ export class ProjectIndexer {
       const files = Object.assign(Object.create(null), this.cache.files);
       if (entry) files[relative] = entry;
       else delete files[relative];
-      const packageImports = await this.detectPackageImports(files);
+      const known = this.layout.manifestPaths();
+      this.layout = await ProjectLayout.load(this.root, Object.values(files), known.length ? known : undefined);
+      const layout = this.layout.signature();
       await this.commit(files);
-      this.committedPackageImports = packageImports;
+      this.committedLayout = layout;
       return true;
     });
   }
 
   private async commit(files: IndexCache["files"]): Promise<void> {
-    const cache = { ...this.cache, updatedAt: new Date().toISOString(), files: this.withResolvedImports(files) };
+    const cache: IndexCache = { ...this.cache, updatedAt: new Date().toISOString(), files: await this.withResolvedImports(files),
+      goModules: Object.fromEntries([...this.goModules].sort(([a], [b]) => a.localeCompare(b))),
+      layoutManifests: this.layout.manifestPaths() };
     await this.persist(cache);
     this.cache = cache;
   }
 
-  private tsAliasTargets(specifier: string): string[] {
-    if (!this.tsPaths) return [];
-    for (const { pattern, star, paths } of this.tsPaths.rules) {
-      const prefix = pattern.slice(0, star);
-      const suffix = pattern.slice(star + 1);
-      if (star < 0 ? pattern !== specifier : !specifier.startsWith(prefix) ||
-          !specifier.endsWith(suffix) || specifier.length < prefix.length + suffix.length) continue;
-      const wildcard = star < 0 ? "" : specifier.slice(prefix.length, specifier.length - suffix.length);
-      const base = path.resolve(this.root, this.tsPaths.base);
-      return paths.map(target => this.relative(path.resolve(base, target.replace("*", () => wildcard))));
+  private resolveJavaScript(folder: string, specifier: string, files: IndexCache["files"]): string | undefined {
+    const find = (base: string) => {
+      const ext = path.posix.extname(base);
+      const candidates = [base];
+      for (const alias of extensionAliases.get(ext) ?? []) candidates.push(base.slice(0, -ext.length) + alias);
+      for (const suffix of moduleExtensions) candidates.push(base + suffix);
+      for (const suffix of moduleExtensions) candidates.push(path.posix.join(base, "index" + suffix));
+      return candidates.find(candidate => files[candidate]);
+    };
+    if (specifier.startsWith("./") || specifier.startsWith("../")) {
+      return find(path.posix.join(folder, specifier).replace(/\/$/, "") || ".");
+    }
+    const aliases = [...this.layout.aliases(folder, specifier), ...this.layout.frameworkAliases(folder, specifier)];
+    for (const alias of aliases) {
+      const target = find(alias);
+      if (target) return target;
+    }
+    if (specifier.startsWith("#")) return this.layout.packageImport(folder, specifier).find(target => files[target]);
+    const workspace = this.layout.workspaceTargets(folder, specifier);
+    if (!workspace.publicMap) {
+      for (const base of workspace.paths) {
+        const target = find(base);
+        if (target) return target;
+      }
+      return;
+    }
+    const targets = new Set(workspace.paths.map(find).filter(Boolean));
+    if (targets.size === 1) return targets.values().next().value;
+  }
+
+  private resolvePython(entry: FileEntry, specifier: string, files: IndexCache["files"]): string[] {
+    const relative = specifier.match(/^(\.+)(\w+(?:\.\w+)*)?$/);
+    if (relative) {
+      let folder = entry.folder;
+      for (let level = 1; level < relative[1].length; level++) {
+        folder = folder === "." ? ".." : path.posix.dirname(folder);
+      }
+      if (folder === "." || folder === "..") return [];
+      const base = path.posix.join(folder, (relative[2] ?? "").replaceAll(".", "/"));
+      const candidates = [path.posix.join(base, "__init__.py")];
+      if (relative[2]) candidates.push(base + ".py");
+      const targets = candidates.filter(candidate => files[candidate]);
+      return targets.length === 1 ? targets : [];
+    }
+    if (!/^\w+(?:\.\w+)*$/.test(specifier)) return [];
+    const candidates = (base: string) => [path.posix.join(base, "__init__.py"), base + ".py"].find(candidate => files[candidate]);
+    const parts = specifier.split(".");
+    const members = entry.pythonFrom && Object.hasOwn(entry.pythonFrom, specifier) ? entry.pythonFrom[specifier] : [];
+    for (const root of this.layout.pythonRoots(entry.folder)) {
+      const base = path.posix.join(root, ...parts);
+      const target = candidates(base);
+      const children = target?.endsWith(".py") && !target.endsWith("/__init__.py") ? [] :
+        members.map(name => candidates(path.posix.join(base, name))).filter((name): name is string => !!name);
+      if (target || children.length) return target ? [target, ...children] : children;
+      if (candidates(path.posix.join(root, parts[0]))) return [];
     }
     return [];
   }
 
-  private withResolvedImports(files: IndexCache["files"]): IndexCache["files"] {
+  private async withResolvedImports(files: IndexCache["files"]): Promise<IndexCache["files"]> {
+    const entries = Object.values(files);
+    const rust = entries.filter(entry => entry.language === "Rust");
+    const cargoManifests = this.layout.manifestPaths().filter(file => path.posix.basename(file) === "Cargo.toml");
+    const resolveRust = rust.length ? await rustResolver(this.root, rust, cargoManifests) : undefined;
+    const resolveJava = javaResolver(entries.filter(entry => entry.language === "Java"));
     const goFolders = new Set<string>();
-    for (const entry of Object.values(files)) {
+    for (const entry of entries) {
       if (entry.language === "Go") goFolders.add(entry.folder);
     }
     const resolved: IndexCache["files"] = Object.create(null);
     for (const [relative, entry] of Object.entries(files)) {
       const dependencies = new Set<string>();
       const resolvedSpecifiers: string[] = [];
-      if (entry.language === "JavaScript" || entry.language === "TypeScript") {
+      if (isJavaScript(entry) || entry.language === "Python") {
         for (const specifier of entry.imports) {
-          if (specifier.startsWith("#")) {
-            const target = this.resolvePackageImport(entry.folder, specifier);
-            if (target && files[target]) {
-              dependencies.add(target);
+          const targets = entry.language === "Python" ? this.resolvePython(entry, specifier, files) :
+            [this.resolveJavaScript(entry.folder, specifier, files)].filter((target): target is string => !!target);
+          if (targets.length) {
+            for (const target of targets) dependencies.add(target);
+            resolvedSpecifiers.push(specifier);
+          }
+        }
+      } else if (entry.language === "Rust" || entry.language === "Java") {
+        const resolve = entry.language === "Rust" ? resolveRust : resolveJava;
+        for (const specifier of entry.imports) {
+          const targets = (resolve?.(entry, specifier) ?? []).filter(target => target !== entry.path && files[target]);
+          if (targets.length) {
+            for (const target of targets) dependencies.add(target);
+            resolvedSpecifiers.push(specifier);
+          }
+        }
+      } else if (entry.language === "Go") {
+        const owner = this.moduleDirFor(entry.folder);
+        if (owner) {
+          const prefix = `${owner.module}/`;
+          for (const specifier of entry.imports) {
+            let targetFolder: string | undefined;
+            if (specifier === owner.module) targetFolder = owner.dir;
+            else if (specifier.startsWith(prefix)) targetFolder = path.posix.join(owner.dir, specifier.slice(prefix.length));
+            // An external test package in the same folder imports its own package by path.
+            const externalTest = entry.package?.endsWith("_test");
+            if (targetFolder && (targetFolder !== entry.folder || externalTest) && goFolders.has(targetFolder) &&
+                this.goImportPath(targetFolder) === specifier) {
+              dependencies.add(targetFolder);
               resolvedSpecifiers.push(specifier);
             }
-            continue;
-          }
-          const bases = specifier.startsWith("./") || specifier.startsWith("../")
-            ? [path.posix.join(entry.folder, specifier).replace(/\/$/, "") || "."]
-            : this.tsAliasTargets(specifier);
-          for (const base of bases) {
-            const ext = path.posix.extname(base);
-            const candidates = [base];
-            for (const alias of extensionAliases.get(ext) ?? []) candidates.push(base.slice(0, -ext.length) + alias);
-            for (const suffix of moduleExtensions) candidates.push(base + suffix);
-            for (const suffix of moduleExtensions) candidates.push(path.posix.join(base, "index" + suffix));
-            const match = candidates.find(candidate => files[candidate]);
-            if (!match) continue;
-            dependencies.add(match);
-            resolvedSpecifiers.push(specifier);
-            break;
-          }
-        }
-      } else if (entry.language === "Python") {
-        for (const specifier of entry.imports) {
-          const match = specifier.match(/^(\.+)(\w+(?:\.\w+)*)?$/);
-          if (!match) continue;
-          let folder = entry.folder;
-          for (let level = 1; level < match[1].length; level++) {
-            folder = folder === "." ? ".." : path.posix.dirname(folder);
-          }
-          if (folder === "." || folder === "..") continue;
-          const base = path.posix.join(folder, (match[2] ?? "").replaceAll(".", "/"));
-          const candidates = [path.posix.join(base, "__init__.py")];
-          if (match[2]) candidates.push(base + ".py");
-          const targets = candidates.filter(candidate => files[candidate]);
-          if (targets.length === 1) {
-            dependencies.add(targets[0]);
-            resolvedSpecifiers.push(specifier);
-          }
-        }
-      } else if (entry.language === "Go" && this.goModule) {
-        const prefix = `${this.goModule}/`;
-        for (const specifier of entry.imports) {
-          let targetFolder: string | undefined;
-          if (specifier === this.goModule) targetFolder = ".";
-          else if (specifier.startsWith(prefix)) targetFolder = specifier.slice(prefix.length).replace(/\/+$/, "");
-          if (targetFolder && targetFolder !== entry.folder && goFolders.has(targetFolder)) {
-            dependencies.add(targetFolder);
-            resolvedSpecifiers.push(specifier);
           }
         }
       }
@@ -394,8 +404,22 @@ export class ProjectIndexer {
     return resolved;
   }
 
-  resolveInternalImports(): void {
-    this.cache = { ...this.cache, files: this.withResolvedImports(this.cache.files) };
+  async getRoutes(query: string, method?: string): Promise<FrameworkRoute[]> {
+    // Validate before walking the project.
+    findFrameworkRoutes([], query, method);
+    await this.refresh(false);
+    const entries = Object.values(this.cache.files);
+    const scripts = entries.filter(isJavaScript);
+    const groups = await Promise.all([
+      frontendRoutes(this.root, scripts),
+      expressRoutes(this.root, scripts.filter(entry => !isTestFile(entry.path))),
+      nestRoutes(this.root, scripts),
+      reactRouterRoutes(this.root, scripts),
+      goRoutes(this.root, entries.filter(entry => entry.language === "Go" && !isTestFile(entry.path))),
+      pythonRoutes(this.root, entries.filter(entry => entry.language === "Python")),
+      springRoutes(this.root, entries.filter(entry => entry.language === "Java")),
+    ]);
+    return findFrameworkRoutes(groups.flat(), query, method);
   }
 
   getFolders(): FolderSummary[] {
@@ -428,6 +452,15 @@ export class ProjectIndexer {
     });
   }
 
+  private goInfo(folder: string, pkg?: string): { package: string; module?: string } {
+    const files = Object.values(this.cache.files).filter(file => file.language === "Go" && file.folder === folder);
+    const owner = this.moduleDirFor(folder);
+    return {
+      package: pkg ?? files.find(file => file.package && !file.package.endsWith("_test"))?.package ?? "",
+      ...(owner ? { module: `${owner.module} (${path.posix.join(owner.dir, "go.mod")})` } : {}),
+    };
+  }
+
   getDependencies(relPath: string, direction: "imports" | "importedBy" | "both") {
     const relative = this.relative(relPath);
     const entry = this.cache.files[relative];
@@ -435,6 +468,7 @@ export class ProjectIndexer {
       const matchTargets = entry.language === "Go" ? [relative, entry.folder] : [relative];
       return {
         path: relative, exists: true,
+        ...(entry.language === "Go" ? this.goInfo(entry.folder, entry.package) : {}),
         imports: direction === "importedBy" ? [] : entry.imports,
         resolvedImports: direction === "importedBy" ? [] : entry.resolvedImports,
         importedBy: direction === "imports" ? [] : Object.values(this.cache.files)
@@ -450,12 +484,17 @@ export class ProjectIndexer {
         for (const imp of file.imports) imports.add(imp);
         for (const res of file.resolvedImports) resolvedImports.add(res);
       }
+      const info: { package?: string; module?: string } = folderFiles.some(file => file.language === "Go")
+        ? this.goInfo(relative) : {};
       return {
         path: relative, exists: true,
+        ...info,
         imports: direction === "importedBy" ? [] : [...imports].sort(),
         resolvedImports: direction === "importedBy" ? [] : [...resolvedImports].sort(),
+        // An external test package sits in the folder of the package it imports.
         importedBy: direction === "imports" ? [] : Object.values(this.cache.files)
-          .filter(file => file.folder !== relative && file.resolvedImports.includes(relative))
+          .filter(file => (file.folder !== relative || (!!info.package && !!file.package && file.package !== info.package)) &&
+            file.resolvedImports.includes(relative))
           .map(file => file.path).sort(),
       };
     }
@@ -465,7 +504,202 @@ export class ProjectIndexer {
     };
   }
 
+  getReferences(target: string, symbol: string, options: { kind?: "references" | "implementations"; receiver?: string } = {}): Promise<ReferencesResult> {
+    const kind = options.kind ?? "references";
+    const relative = this.relative(target);
+    const files = this.cache.files;
+    const entry = files[relative];
+    const folder = entry ? entry.folder : relative;
+    const packageFiles = Object.values(files).filter(file => file.language === "Go" && file.folder === folder);
+    const packageName = entry?.package ?? packageFiles.find(file => file.package && !file.package.endsWith("_test"))?.package;
+    const result: ReferencesResult = { path: relative, symbol, kind, definitions: [], references: [], implementations: [], ambiguous: false, notes: [] };
+    if (!packageName) {
+      result.notes.push(`No Go package found at ${relative}.`);
+      return Promise.resolve(result);
+    }
+    result.package = { folder, name: packageName, importPath: packageName.endsWith("_test") ? undefined : this.goImportPath(folder) };
+    result.definitions = packageFiles.filter(file => file.package === packageName).flatMap(file => (file.symbols ?? [])
+      .filter(item => item.name === symbol && (!options.receiver || item.receiver === options.receiver) &&
+        (kind === "references" || item.kind === "type"))
+      .map(item => ({ path: file.path, line: item.line, kind: item.kind, ...(item.receiver ? { receiver: item.receiver } : {}) })));
+    if (result.definitions.length === 0) {
+      result.notes.push(`No symbol ${symbol} in package ${packageName} (${folder}).`);
+      return Promise.resolve(result);
+    }
+    result.ambiguous = result.definitions.length > 1;
+    if (kind === "implementations") {
+      this.findImplementations(result, symbol);
+      return Promise.resolve(result);
+    }
+    return this.findReferences(result, packageFiles, packageName);
+  }
+
+  private findImplementations(result: ReferencesResult, symbol: string): void {
+    const declared = result.definitions[0];
+    const declaration = (this.cache.files[declared.path].symbols ?? [])
+      .find(item => item.name === symbol && item.kind === "type" && item.line === declared.line);
+    if (!declaration?.methods) {
+      result.notes.push(`${symbol} is not an interface.`);
+      return;
+    }
+    const scope = this.moduleDirFor(result.package!.folder);
+    const key = (file: FileEntry, name: string) => `${file.folder}\u0000${file.package}\u0000${name}`;
+    const files = Object.values(this.cache.files).filter(file => file.language === "Go" &&
+      this.moduleDirFor(file.folder)?.dir === scope?.dir);
+    const types = new Map<string, { file: FileEntry; line: number; name: string; methods: Set<string>; embeds: string[] }>();
+    for (const file of files) {
+      for (const item of file.symbols ?? []) {
+        if (item.kind !== "type" || types.has(key(file, item.name))) continue;
+        types.set(key(file, item.name), { file, line: item.line, name: item.name,
+          methods: new Set(item.methods ?? []), embeds: item.embeds ?? [] });
+      }
+    }
+    for (const file of files) {
+      for (const item of file.symbols ?? []) {
+        if (item.receiver) types.get(key(file, item.receiver))?.methods.add(item.name);
+      }
+    }
+    const self = key(this.cache.files[declared.path], symbol);
+    const methodNames = (id: string, seen = new Set<string>()): Set<string> => {
+      const type = types.get(id);
+      if (!type || seen.has(id)) return new Set();
+      seen.add(id);
+      const names = new Set(type.methods);
+      for (const embedded of type.embeds) {
+        for (const name of methodNames(key(type.file, embedded), seen)) names.add(name);
+      }
+      return names;
+    };
+    const required = methodNames(self);
+    result.notes.push("Implementations are candidates based on method names. Signatures, pointer method sets, and embeds from other packages are not resolved.");
+    if (!required.size) {
+      result.notes.push("The interface has no indexed methods to compare.");
+      return;
+    }
+    for (const [id, type] of types) {
+      if (id === self || (!type.methods.size && !type.embeds.length)) continue;
+      const names = methodNames(id);
+      if ([...required].every(name => names.has(name) && (/^\p{Lu}/u.test(name) ||
+          (type.file.folder === result.package!.folder && type.file.package === result.package!.name)))) {
+        result.implementations.push({ path: type.file.path, line: type.line, type: type.name });
+      }
+    }
+    result.implementations.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+    result.notes.push("Implementations are matched by method names only: signatures are not compared, and embedded types from other packages are not followed.");
+  }
+
+  private async findReferences(result: ReferencesResult, packageFiles: FileEntry[], packageName: string): Promise<ReferencesResult> {
+    const { symbol } = result;
+    const folder = result.package!.folder;
+    const { importPath } = result.package!;
+    const hasMethod = result.definitions.some(item => item.kind === "method");
+    const hasPackageSymbol = result.definitions.some(item => item.kind !== "method");
+    if (result.ambiguous) {
+      result.notes.push(`${result.definitions.length} declarations named ${symbol} exist in package ${packageName}; results cover all of them. Pass receiver to narrow.`);
+    }
+    result.notes.push("Syntax-based matches can include shadowed names and miss indirect references.");
+    if (hasMethod) result.notes.push("Method references are matched by name after a dot, in this package and in every package that imports it; the receiver type is not resolved.");
+    if (!importPath) result.notes.push("Search is limited to this package because it has no resolved import path.");
+    const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const plain = new RegExp(`(?<![\\w.])${escape(symbol)}\\b`, "g");
+    const member = new RegExp(`\\.[ \\t]*${escape(symbol)}\\b`, "g");
+    const qualified = (alias: string) => new RegExp(`(?<![\\w.])${escape(alias)}[ \\t]*\\.[ \\t]*${escape(symbol)}\\b`, "g");
+    const declared = new Map<string, Set<number>>();
+    for (const item of result.definitions) {
+      const lines = declared.get(item.path) ?? new Set<number>();
+      lines.add(item.line);
+      declared.set(item.path, lines);
+    }
+    const candidates: { file: FileEntry; pattern: RegExp; how: SymbolReference["how"] }[] = [];
+    const scan = async ({ file, pattern, how }: typeof candidates[number]) => {
+      const source = await this.sourceOf(file, symbol);
+      if (!source) return;
+      for (const match of source.text.matchAll(pattern)) {
+        const index = match.index;
+        if (source.literals[index]) continue;
+        const line = source.lineAt(index);
+        if (declared.get(file.path)?.has(line)) continue;
+        const snippet = source.text.slice(source.starts[line - 1], source.starts[line] ?? source.text.length)
+          .replace(/\s+/g, " ").trim().slice(0, 120);
+        result.references.push({ path: file.path, line, text: snippet, test: isTestFile(file.path), how });
+      }
+    };
+    for (const file of packageFiles) {
+      if (file.package !== packageName) continue;
+      if (hasPackageSymbol) candidates.push({ file, pattern: plain, how: "same-package" });
+      if (hasMethod) candidates.push({ file, pattern: member, how: "same-package" });
+    }
+    if (importPath && /^\p{Lu}/u.test(symbol)) {
+      const files = Object.values(this.cache.files).filter(file => file.language === "Go");
+      const importers = files.filter(file => file.imports.includes(importPath) &&
+        !(file.folder === folder && file.package === packageName));
+      if (hasMethod) {
+        // Any file in the importing package can hold a value of the receiver type.
+        const packages = new Set(importers.map(file => `${file.folder}\u0000${file.package}`));
+        for (const file of files) {
+          if (packages.has(`${file.folder}\u0000${file.package}`)) candidates.push({ file, pattern: member, how: "method-name" });
+        }
+      }
+      if (hasPackageSymbol) {
+        for (const file of importers) {
+          const alias = Object.entries(file.importAliases ?? {}).find(([, spec]) => spec === importPath)?.[0];
+          if (alias === ".") candidates.push({ file, pattern: plain, how: "dot-import" });
+          else if (alias !== "_") candidates.push({ file, pattern: qualified(alias ?? packageName), how: "qualified" });
+        }
+      }
+    }
+    for (let offset = 0; offset < candidates.length; offset += 24) {
+      await Promise.all(candidates.slice(offset, offset + 24).map(scan));
+    }
+    result.references.sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.text.localeCompare(b.text));
+    const limit = 500;
+    if (result.references.length > limit) {
+      result.notes.push(`${result.references.length - limit} references were omitted after the first ${limit}.`);
+      result.references.length = limit;
+    }
+    return result;
+  }
+
+  private async sourceOf(file: FileEntry, symbol: string): Promise<MaskedSource | undefined> {
+    let source = this.sources.get(file.path);
+    if (!source || source.mtimeMs !== file.mtimeMs || source.size !== file.size) {
+      const raw = await readFile(path.join(this.root, file.path), "utf8");
+      source = { mtimeMs: file.mtimeMs, size: file.size, raw };
+      if (this.sources.size >= 1024) this.sources.delete(this.sources.keys().next().value!);
+      this.sources.set(file.path, source);
+    }
+    if (!source.raw.includes(symbol)) return;
+    if (source.masked) return source.masked;
+    const { text, literals } = maskGo(source.raw);
+    const starts = [0];
+    for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
+    source.masked = {
+      text, literals, starts,
+      lineAt(index: number) {
+        let low = 0;
+        let high = starts.length - 1;
+        while (low < high) {
+          const mid = (low + high + 1) >>> 1;
+          if (starts[mid] <= index) low = mid;
+          else high = mid - 1;
+        }
+        return low + 1;
+      },
+    };
+    return source.masked;
+  }
+
   getCache(): IndexCache {
     return this.cache;
   }
+}
+
+interface MaskedSource {
+  /** The source with comments blanked. */
+  text: string;
+  /** Marks every character inside a string literal. */
+  literals: Uint8Array;
+  /** Offset of each line start. */
+  starts: number[];
+  lineAt(index: number): number;
 }

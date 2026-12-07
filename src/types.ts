@@ -1,3 +1,5 @@
+import type { GoSymbol } from "./analyzer.ts";
+
 export interface FileEntry {
   path: string;
   folder: string;
@@ -8,6 +10,15 @@ export interface FileEntry {
   resolvedImports: string[];
   resolvedSpecifiers?: string[];
   exports: string[];
+  /** Explicit names listed in Python absolute from-import statements. */
+  pythonFrom?: Record<string, string[]>;
+  /** Go package clause or Java package name. */
+  package?: string;
+  // Go only:
+  /** Explicit import aliases, including ".", mapped to import paths. */
+  importAliases?: Record<string, string>;
+  /** Top-level declarations in source order. */
+  symbols?: GoSymbol[];
 }
 
 export interface FolderSummary {
@@ -19,10 +30,22 @@ export interface FolderSummary {
 }
 
 export interface IndexCache {
-  version: 2;
+  version: 5;
   root: string;
   updatedAt: string;
+  /** Folders holding a go.mod, mapped to their module paths. */
+  goModules?: Record<string, string>;
+  layoutManifests?: string[];
   files: Record<string, FileEntry>;
+}
+
+export interface FrameworkRoute {
+  framework: string;
+  route: string;
+  file: string;
+  line?: number;
+  methods?: string[];
+  kind: "page" | "api";
 }
 
 export interface RefreshStats {
@@ -31,4 +54,41 @@ export interface RefreshStats {
   updated: number;
   removed: number;
   elapsedMs: number;
+}
+
+export interface SymbolDefinition {
+  path: string;
+  line: number;
+  kind: GoSymbol["kind"];
+  receiver?: string;
+}
+
+export interface SymbolReference {
+  path: string;
+  line: number;
+  /** The source line, trimmed and collapsed. */
+  text: string;
+  test: boolean;
+  /** How the reference reaches the symbol. */
+  how: "same-package" | "qualified" | "dot-import" | "method-name";
+}
+
+export interface InterfaceImplementation {
+  path: string;
+  line: number;
+  type: string;
+}
+
+export interface ReferencesResult {
+  path: string;
+  symbol: string;
+  kind: "references" | "implementations";
+  package?: { folder: string; name: string; importPath?: string };
+  definitions: SymbolDefinition[];
+  references: SymbolReference[];
+  implementations: InterfaceImplementation[];
+  /** More than one declaration matches the name, such as methods on different receivers. */
+  ambiguous: boolean;
+  /** Limits of the result that the caller must know to interpret it. */
+  notes: string[];
 }

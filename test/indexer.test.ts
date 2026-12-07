@@ -221,14 +221,15 @@ test("extension tools, commands, and lifecycle events work together", async t =>
     registerCommand: (name: string, command: Parameters<ExtensionAPI["registerCommand"]>[1]) => commands.set(name, command),
     on: (name: string, handler: Handler) => events.set(name, handler),
   } as unknown as ExtensionAPI);
-  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_refresh"]);
+  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_refresh"]);
   assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-export", "index-clean-legacy"]);
   assert.deepEqual([...events.keys()], ["session_start", "tool_result", "before_agent_start"]);
 
   const notices: { text: string; level: string }[] = [];
   const ctx = { cwd: root, ui: { notify: (text: string, level: string) => notices.push({ text, level }) } } as unknown as Context;
   const call = (name: string, params: Record<string, unknown>, context = ctx) =>
-    tools.get(name)!.execute("test", params, undefined, undefined, context);
+    tools.get(name)!.execute("test", params, undefined, undefined,
+      context as unknown as Parameters<Parameters<ExtensionAPI["registerTool"]>[0]["execute"]>[4]);
   const emit = (name: string, event: Record<string, unknown> = {}, context = ctx) => events.get(name)!(event, context);
   await emit("session_start");
   const overview = await call("index_overview", { maxChars: 40 });
