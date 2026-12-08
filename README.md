@@ -195,6 +195,20 @@ Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP wit
 > 1. **Avoid `npx` cold-start timeouts**: Install globally (`npm install -g pi-orange-peel`) and configure `"command": "orange-peel-mcp"`. On first run, `npx` network resolution can exceed MCP client startup timeouts and silently drop the server on turn 1.
 > 2. **Prevent redundant Bash recounting**: Bash-capable MCP agents often re-run shell/Python scripts to verify MCP output unless told to trust `orange-peel`'s deterministic results in `AGENTS.md` / `CLAUDE.md` or the task prompt.
 
+#### Enterprise Multi-Module Spring Boot (`macrozheng/mall`, 524 Java files, 6 Maven modules)
+
+0-token local indexing completed in **138 ms**. Combined Spring MVC route (`POST /product/create`) + architecture health audit (folder cycles, top fan-in Java file, largest file), comparing **Without `orange-peel` → With `orange-peel`** across Pi, Codex CLI, and Claude Code:
+
+| Client · Model | Score | Tool calls (Total / Index / Search or Shell) | Context tokens (incl. cache) | Output tokens | Wall time |
+|---|---:|---|---:|---:|---:|
+| **Pi · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 15 (0/12) → **2 (2/0)** | 78,638 → **15,440 (-80.4%)** | 730 → **172 (-76.4%)** | 42.5s → **11.6s (-72.8%)** |
+| **Pi · `DeepSeek-V4.1` (low)** | 4/4 → **4/4** | 9 (0/8) → **2 (2/0)** | 25,141 → **15,336 (-39.0%)** | 336 → **171 (-49.1%)** | 20.8s → **12.6s (-39.2%)** |
+| **Pi · `GLM-5.4` (low)** | 4/4 → **4/4** | 36 (0/34) → **3 (2/0)** | 234,328 → **10,105 (-95.7%)** | 7,643 → **400 (-94.8%)** | 113.3s → **16.8s (-85.2%)** |
+| **Codex CLI · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 2 (0/2) → **2 (2/0)** | 71,239 → **70,029 (-1.7%)** | 513 → **227 (-55.8%)** | 24.7s → **19.5s (-20.7%)** |
+| **Claude Code · `claude-sonnet-5-5`** | 4/4 → **4/4** | 3 (0/3) → **3 (2/0)** | 114,444 → **84,359 (-26.3%)** | 1,135 → **491 (-56.7%)** | 14.8s → **9.3s (-36.8%)** |
+
+*(Claude Code cost dropped from $0.1000 to $0.0905; all 5 runs called `index_routes` + `index_health` with 0 blind searches and 0 shell scripts.)*
+
 ### 2. Multi-Language Cold-Start Navigation
 
 Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes, or reverse dependencies without file-path hints.

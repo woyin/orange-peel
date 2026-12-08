@@ -203,6 +203,20 @@ codex mcp add orange-peel -- orange-peel-mcp
 > 1. **避免 `npx` 冷启动超时**：优先全局安装 `npm install -g pi-orange-peel` 并直接配置 `"command": "orange-peel-mcp"`。实测 `npx` 首次联网解析容易触发 MCP 客户端启动超时，导致首轮静默丢工具。
 > 2. **避免 Bash 重复复核**：自带 Bash 权限的 Agent（Codex / Claude Code）默认习惯再写 Shell/Python 脚本二次统计，在 `AGENTS.md` / `CLAUDE.md` 或任务提示里写明“直接信任 `orange-peel` 确定性输出”后，可稳定落到 1 次 MCP、0 次 Shell。
 
+#### 企业级多模块 Spring Boot 实测（`macrozheng/mall`，524 个 Java 文件，6 个 Maven 模块）
+
+本地 0-token 建索引耗时 **138 ms**。在同一题中同时要求定位 `POST /product/create` 的 Spring Controller、排查目录级循环依赖、找出全仓生产扇入最高文件与最大文件，在 Pi、Codex CLI 与 Claude Code 上对比 **无 `orange-peel` → 启用 `orange-peel`**：
+
+| 客户端 · 模型 | 得分 | 工具调用（总 / 索引 / 搜索或 Shell） | 上下文 Token（含缓存） | 输出 Token | 耗时 |
+|---|---:|---|---:|---:|---:|
+| **Pi · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 15 (0/12) → **2 (2/0)** | 78,638 → **15,440（-80.4%）** | 730 → **172（-76.4%）** | 42.5s → **11.6s（-72.8%）** |
+| **Pi · `DeepSeek-V4.1` (low)** | 4/4 → **4/4** | 9 (0/8) → **2 (2/0)** | 25,141 → **15,336（-39.0%）** | 336 → **171（-49.1%）** | 20.8s → **12.6s（-39.2%）** |
+| **Pi · `GLM-5.4` (low)** | 4/4 → **4/4** | 36 (0/34) → **3 (2/0)** | 234,328 → **10,105（-95.7%）** | 7,643 → **400（-94.8%）** | 113.3s → **16.8s（-85.2%）** |
+| **Codex CLI · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 2 (0/2) → **2 (2/0)** | 71,239 → **70,029（-1.7%）** | 513 → **227（-55.8%）** | 24.7s → **19.5s（-20.7%）** |
+| **Claude Code · `claude-sonnet-5-5`** | 4/4 → **4/4** | 3 (0/3) → **3 (2/0)** | 114,444 → **84,359（-26.3%）** | 1,135 → **491（-56.7%）** | 14.8s → **9.3s（-36.8%）** |
+
+*（Claude Code 费用由 $0.1000 降至 $0.0905；全部 5 组有效运行均精准调用 `index_routes` + `index_health`，盲搜与 Shell 脚本调用归零。）*
+
 ### 2. 多语言冷启动与跨模块导航（5 个仓库）
 
 在 `woyin/SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic` 和 `full-stack-fastapi-template` 测试架构理解、路由和反向依赖定位。每仓每组运行一次独立冷启动会话，题目不给文件路径。
