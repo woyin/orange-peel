@@ -77,7 +77,7 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
   ```
 
 > Tip for Claude Code / Codex / OpenCode: Add one line to your global `AGENTS.md` / `CLAUDE.md` so the agent actively uses the MCP tools:  
-> `When index_overview, index_folder, or index_deps tools are available, prefer them for project orientation, directory exports, and file/package dependency lookup before broad grep/find.`
+> `When index_deps, index_routes, index_refs, or index_folder tools are available, prefer them for reverse impact (importedBy), web URL routing, Go symbol references, and unfamiliar directory exports; use grep/read directly for known identifiers.`
 
 ## Commands & Tools
 
@@ -141,19 +141,32 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 
 ## Benchmark Results
 
-### Bounded `index_folder` & adaptive guideline (4-repo 3-arm check)
+### v0.5.0: Bounded `index_folder` & adaptive guideline (4-repo 3-arm check)
 
-Evaluated with `codex/gpt-6.2-sol` (`thinking: low`) across four public repositories (`spf13/cobra`, `encode/httpx`, `pmndrs/zustand`, `pallets/click`), comparing **No extension** vs **Previous `main`** vs **Bounded `index_folder` + adaptive guideline**:
+Evaluated with `codex/gpt-6.2-sol` (`thinking: low`) across four public repositories (`spf13/cobra`, `encode/httpx`, `pmndrs/zustand`, `pallets/click`), comparing **No extension** vs **Pre-0.5.0** vs **v0.5.0** (1 isolated session per arm per repo, no file paths hinted):
 
-| Repository | Top folder output (old → new) | Adaptive guideline | Tool chars (No ext → Old → New) | Context tokens (No ext → Old → New) | Wall time (No ext → Old → New) |
+| Repository | Top folder output (Pre-0.5 → v0.5) | Adaptive guideline | Tool chars (No ext → Pre-0.5 → v0.5) | Context tokens (No ext → Pre-0.5 → v0.5) | Wall time (No ext → Pre-0.5 → v0.5) |
 |---|---:|---|---:|---:|---:|
 | `spf13/cobra` (Go, 36 files) | 30,728 → **3,838** (-88%) | Skipped (flat) | 2,768 → 35,724 → **1,914** | 21,380 → 38,250 → **22,064** | 20.2s → 21.8s → **19.3s** |
 | `encode/httpx` (Python, 60 files) | 7,035 → **3,818** (-46%) | Enabled | 3,868 → 9,008 → **877** | 22,256 → 25,899 → **14,668** | 20.2s → 21.0s → **15.4s** |
 | `pmndrs/zustand` (TS, 52 files) | 1,791 → **1,151** (-36%) | Enabled | 1,534 → 3,492 → **1,721** | 13,845 → 23,453 → **15,157** | 15.7s → 24.6s → **17.4s** |
 | `pallets/click` (Python, 91 files) | 7,066 → **3,626** (-49%) | Enabled | 2,406 → 8,614 → **2,568** | 20,673 → 16,671 → 29,564 | 19.8s → 17.5s → 24.1s |
-| **Total (4 repos)** | **46,620 → 12,433 (-73%)** | — | **10,576 → 56,838 → 7,080 (-87.5% vs old)** | **78,154 → 104,273 → 81,453 (-21.9% vs old)** | **75.9s → 84.9s → 76.2s (-10.2% vs old)** |
+| **Total (4 repos)** | **46,620 → 12,433 (-73%)** | — | **10,576 → 56,838 → 7,080 (-87.5% vs pre-0.5)** | **78,154 → 104,273 → 81,453 (-21.9% vs pre-0.5)** | **75.9s → 84.9s → 76.2s (-10.2% vs pre-0.5)** |
 
-Compared with previous `main`, bounded folder output and adaptive guidelines cut tool output by **87.5%**, context tokens by **21.9%**, and wall time by **10.2%**, eliminating small-repo overhead while preserving strong gains on larger multi-folder repos (in a companion 5-language check across `SkillsManager`, `vue3-realworld`, `ripgrep`, `spring-petclinic`, and `full-stack-fastapi-template`, deterministic `orange-peel` cut `ls` calls from 8 to 0, source searches from 16 to 9, context tokens by **-16.7%**, and wall time by **-12.1%** vs no extension). Single-run session timings carry normal model variance; folder output reductions are deterministic.
+### 5-language With vs Without `orange-peel` check
+
+Evaluated with `codex/gpt-6.2-sol` (`thinking: low`, 1 isolated session per arm per repo, cold-start architecture / route / reverse-dependency tasks with no file paths hinted):
+
+| Repository (Language, Files) | Accuracy | `ls` calls | Source searches (`grep`/`find`) | Context tokens (No ext → `orange-peel`) | Wall time (No ext → `orange-peel`) |
+|---|---:|---:|---:|---:|---:|
+| `SkillsManager` (Go, 185) | 3/3 → 3/3 | 1 → **0** | 3 → 3 | 29,482 → **24,433** (-17.1%) | 20.4s → **19.5s** |
+| `vue3-realworld` (Vue/TS, 92) | 3/3 → 3/3 | 5 → **0** | 4 → **1** | 31,032 → **24,471** (-21.1%) | 27.3s → **19.3s** |
+| `ripgrep` (Rust, 99) | 3/3 → 3/3 | 1 → **0** | 6 → **3** | 26,081 → 26,525 (+1.7%) | 19.3s → **19.2s** |
+| `spring-petclinic` (Java, 50) | 3/3 → 3/3 | 0 → 0 | 1 → 1 | 21,025 → 25,260 (+20.1%) | 19.5s → 22.0s |
+| `full-stack-fastapi-template` (Python/TS, 152) | 3/3 → 3/3 | 1 → **0** | 2 → **1** | 31,183 → **14,906** (-52.2%) | 22.5s → **15.8s** |
+| **Total (5 repos)** | **15/15 → 15/15** | **8 → 0 (-100%)** | **16 → 9 (-43.8%)** | **138,803 → 115,595 (-16.7%)** | **109.0s → 95.8s (-12.1%)** |
+
+> **Practical takeaway**: `orange-peel` delivers its clearest wins on medium-to-large, multi-folder, dependency-rich repositories (-17% to -52% context tokens, zero `ls` exploration, and ~half the blind searches). With v0.5.0's bounded `index_folder` output (-87.5% tool text vs pre-0.5.0) and adaptive guidelines, small flat libraries stay roughly neutral instead of incurring overhead. Single-run session numbers carry normal model variance; folder output size reductions are deterministic.
 
 ### RDTools Go navigation in 0.4.0
 
@@ -177,7 +190,7 @@ Evaluated via a **30-run controlled A/B benchmark** across 3 models (`Sol-6.2`, 
 
 All runs used stateless cold-start sessions (`--no-session --no-extensions --no-mcp --no-skills --no-context-files`) so the **only** variable between Arm A (no index) and Arm B (`orange-peel`) was this extension.
 
-### 1. By Model (5 tasks combined, A → B1)
+#### 1. By Model (5 tasks combined, A → B1)
 
 | Model (`thinking=low`) | Total Tokens (A → B1) | Net Token Savings | Wall Time (A → B1) | Speedup | Tool Calls (A → B1) | Accuracy |
 |---|---|---:|---|---:|---|---|
@@ -186,7 +199,7 @@ All runs used stateless cold-start sessions (`--no-session --no-extensions --no-
 | **GLM-5.4** | 351,186 → 267,231 | **-23.9%** | 306.9s → 264.0s | **+14.0%** | 95 → 63 | 13/15 → **14/15** |
 | **Total (30 runs)** | **899,665 → 767,786** | **-14.7%** | **644.1s → 594.7s** | **+7.7%** | **201 → 155** | **42/45 → 43/45** |
 
-### 2. By Task Category (3 models combined, A → B1)
+#### 2. By Task Category (3 models combined, A → B1)
 
 | Task | Total Tokens (A → B1) | Net Token Savings | Wall Time (A → B1) | Speedup | Turns (A → B1) | Tool Calls (A → B1) |
 |---|---|---:|---|---:|---|---|
@@ -196,7 +209,7 @@ All runs used stateless cold-start sessions (`--no-session --no-extensions --no-
 | **T4 Feature modification plan** | 194,466 → 207,775 | +6.8% | 127.1s → 159.9s | -25.8% | 18 → 22 | 38 → 41 |
 | **T5 Single-file local read (control)** | 26,612 → 28,040 | +5.4% | 61.1s → 39.3s | +35.6% | 6 → 6 | 3 → 3 |
 
-### 3. Effect of `promptGuidelines` on Cross-Module Impact (T2: A → B1 → B2)
+#### 3. Effect of `promptGuidelines` on Cross-Module Impact (T2: A → B1 → B2)
 
 Adding a concise 1-line `promptGuidelines` nudge in `before_agent_start` raised active `index_*` tool adoption on T2 from **0/3 to 3/3 (100%)**:
 

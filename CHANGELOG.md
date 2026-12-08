@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.5.0] - 2026-12-08
 
 - Resolve JS/TS imports through nested configs, workspace config inheritance, and npm/pnpm package entry points.
 - Resolve local Python absolute imports in flat and `src/` layouts. The index cache records Python `from` imports and layout manifests.

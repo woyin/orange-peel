@@ -14,7 +14,7 @@
 - **0-token 确定性维护**：在 Pi 进程内直接解析，在 `session_start` 以及每次成功的 `write` / `edit` 工具调用后自动增量更新。
 - **缓存外置与原子写入**：索引持久化至 `<cwd>/.pi/cache/project-index.json`（临时文件原子替换），可随时删除重建。
 - **零外部运行时依赖**：仅使用 Node.js 内置模块与 Pi 自带的 TypeBox 运行时。
-- **轻量上下文 + 按需查询**：在 `before_agent_start` 注入不超过 1000 字符的顶层项目地图，并开放 4 个按需工具，避免把全量索引塞进上下文。
+- **轻量上下文 + 按需查询**：在 `before_agent_start` 注入不超过 1000 字符的顶层项目地图，并开放 6 个按需查询工具，避免把全量索引塞进上下文。
 
 ## 安装与加载
 
@@ -76,8 +76,8 @@ pi -e npm:pi-orange-peel
   }
   ```
 
-> 提示：在 Claude Code / Codex / OpenCode 中，可在全局 `AGENTS.md` / `CLAUDE.md` 增加一行引导，让模型优先调用 MCP 索引工具：  
-> `When index_overview, index_folder, or index_deps tools are available, prefer them for project orientation, directory exports, and file/package dependency lookup before broad grep/find.`
+> 提示：在 Claude Code / Codex / OpenCode 中，可在全局 `AGENTS.md` / `CLAUDE.md` 增加一行引导，让模型在合适场景调用 MCP 索引工具：  
+> `When index_deps, index_routes, index_refs, or index_folder tools are available, prefer them for reverse impact (importedBy), web URL routing, Go symbol references, and unfamiliar directory exports; use grep/read directly for known identifiers.`
 
 ## 命令与工具
 
@@ -141,11 +141,11 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 
 ## A/B 对比实测数据
 
-### `index_folder` 有界分页与自适应引导实测（4 仓库三臂对照）
+### v0.5.0：`index_folder` 有界分页与自适应引导实测（4 仓库三臂对照）
 
-使用 `codex/gpt-6.2-sol`（`thinking: low`）在 4 个公开开源仓库（`spf13/cobra`、`encode/httpx`、`pmndrs/zustand`、`pallets/click`）上对比 **无扩展**、**旧版 `main`** 与 **新版（有界 `index_folder` + 自适应引导）**：
+使用 `codex/gpt-6.2-sol`（`thinking: low`）在 4 个公开开源仓库（`spf13/cobra`、`encode/httpx`、`pmndrs/zustand`、`pallets/click`）上对比 **无扩展**、**0.5.0 前旧版** 与 **v0.5.0**（每仓每组 1 次独立冷启动会话，题目不给任何文件路径提示）：
 
-| 仓库 | 主目录输出体积（旧 → 新） | 自适应引导 | 工具返回字符数（无扩展 → 旧 → 新） | 总上下文 Token（无扩展 → 旧 → 新） | 耗时（无扩展 → 旧 → 新） |
+| 仓库 | 主目录输出体积（旧 → v0.5） | 自适应引导 | 工具返回字符数（无扩展 → 旧 → v0.5） | 总上下文 Token（无扩展 → 旧 → v0.5） | 耗时（无扩展 → 旧 → v0.5） |
 |---|---:|---|---:|---:|---:|
 | `spf13/cobra`（Go，36 文件） | 30,728 → **3,838**（-88%） | 跳过（扁平小仓） | 2,768 → 35,724 → **1,914** | 21,380 → 38,250 → **22,064** | 20.2s → 21.8s → **19.3s** |
 | `encode/httpx`（Python，60 文件） | 7,035 → **3,818**（-46%） | 启用 | 3,868 → 9,008 → **877** | 22,256 → 25,899 → **14,668** | 20.2s → 21.0s → **15.4s** |
@@ -153,7 +153,20 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 | `pallets/click`（Python，91 文件） | 7,066 → **3,626**（-49%） | 启用 | 2,406 → 8,614 → **2,568** | 20,673 → 16,671 → 29,564 | 19.8s → 17.5s → 24.1s |
 | **4 仓库合计** | **46,620 → 12,433（-73%）** | — | **10,576 → 56,838 → 7,080（较旧版 -87.5%）** | **78,154 → 104,273 → 81,453（较旧版 -21.9%）** | **75.9s → 84.9s → 76.2s（较旧版 -10.2%）** |
 
-相比旧版 `main`，工具返回体积下降 **87.5%**、总上下文 Token 下降 **21.9%**、总耗时下降 **10.2%**，抹平了旧版在扁平小仓上的负优化；而在多目录复杂仓库上仍保持稳定收益（同期 5 语言对照涵盖 `SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic`、`full-stack-fastapi-template`，启用确定性索引相比无扩展使 `ls` 从 8 次降至 0 次、源码搜索从 16 次降至 9 次、总上下文 Token **-16.7%**、总耗时 **-12.1%**）。单轮会话耗时受模型波动影响，单目录体积降幅为确定性结果。
+### 5 语言「启用 vs 不启用 `orange-peel`」对照
+
+使用 `codex/gpt-6.2-sol`（`thinking: low`，每仓每组 1 次独立冷启动会话，测无文件路径提示的冷启动架构、路由与反向依赖任务）：
+
+| 仓库（语言，文件数） | 正确率 | `ls` 探索 | 源码搜索（`grep`/`find`） | 总上下文 Token（无扩展 → 启用） | 耗时（无扩展 → 启用） |
+|---|---:|---:|---:|---:|---:|
+| `SkillsManager`（Go，185） | 3/3 → 3/3 | 1 → **0** | 3 → 3 | 29,482 → **24,433**（-17.1%） | 20.4s → **19.5s** |
+| `vue3-realworld`（Vue/TS，92） | 3/3 → 3/3 | 5 → **0** | 4 → **1** | 31,032 → **24,471**（-21.1%） | 27.3s → **19.3s** |
+| `ripgrep`（Rust，99） | 3/3 → 3/3 | 1 → **0** | 6 → **3** | 26,081 → 26,525（+1.7%） | 19.3s → **19.2s** |
+| `spring-petclinic`（Java，50） | 3/3 → 3/3 | 0 → 0 | 1 → 1 | 21,025 → 25,260（+20.1%） | 19.5s → 22.0s |
+| `full-stack-fastapi-template`（Python/TS，152） | 3/3 → 3/3 | 1 → **0** | 2 → **1** | 31,183 → **14,906**（-52.2%） | 22.5s → **15.8s** |
+| **5 仓库合计** | **15/15 → 15/15** | **8 → 0（-100%）** | **16 → 9（-43.8%）** | **138,803 → 115,595（-16.7%）** | **109.0s → 95.8s（-12.1%）** |
+
+> **实测总结**：`orange-peel` 在中大型、多目录、跨模块依赖密集的仓库上收益最清晰（总上下文 Token 降 17%–52%，`ls` 探索归零，盲搜近乎减半）。配合 v0.5.0 的 `index_folder` 有界分页（工具输出较旧版 -87.5%）与自适应引导，小型扁平库基本与无扩展打平、不再拖后腿。单轮会话指标存在正常模型随机波动，目录体积降幅为确定性结果。
 
 ### RDTools 的 Go 代码定位评测（0.4.0）
 
@@ -177,7 +190,7 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 
 所有运行均采用无状态冷启动（`--no-session --no-extensions --no-mcp --no-skills --no-context-files`），确保 A 组（无索引）与 B 组（`orange-peel`）之间**唯一变量就是本扩展**。
 
-### 1. 按模型汇总（5 题合计，A → B1）
+#### 1. 按模型汇总（5 题合计，A → B1）
 
 | 模型（`thinking=low`） | 总 Token（A → B1） | Token 净省 | 总耗时（A → B1） | 提速 | 工具调用（A → B1） | 准确率 |
 |---|---|---:|---|---:|---|---|
@@ -186,7 +199,7 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 | **GLM-5.4** | 351,186 → 267,231 | **-23.9%** | 306.9s → 264.0s | **+14.0%** | 95 → 63 | 13/15 → **14/15** |
 | **全量合计（30 轮）** | **899,665 → 767,786** | **-14.7%** | **644.1s → 594.7s** | **+7.7%** | **201 → 155** | **42/45 → 43/45** |
 
-### 2. 按任务类型汇总（3 模型合计，A → B1）
+#### 2. 按任务类型汇总（3 模型合计，A → B1）
 
 | 题号与场景 | 总 Token（A → B1） | Token 净省 | 总耗时（A → B1） | 提速 | 轮数（A → B1） | 工具调用（A → B1） |
 |---|---|---:|---|---:|---|---|
@@ -196,7 +209,7 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 | **T4 功能修改方案设计** | 194,466 → 207,775 | +6.8% | 127.1s → 159.9s | -25.8% | 18 → 22 | 38 → 41 |
 | **T5 单文件局部题（对照）** | 26,612 → 28,040 | +5.4% | 61.1s → 39.3s | +35.6% | 6 → 6 | 3 → 3 |
 
-### 3. 加入 `promptGuidelines` 后的 T2 复测（A → B1 → B2）
+#### 3. 加入 `promptGuidelines` 后的 T2 复测（A → B1 → B2）
 
 在 `before_agent_start` 补充 1 条极简引导规则后，3 款模型在 T2 中对 `index_*` 工具的主动调用率从 **0/3 提升至 3/3（100%）**：
 
