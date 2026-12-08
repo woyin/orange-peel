@@ -218,6 +218,16 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 *（Claude Code 费用由 $0.1000 降至 $0.0905；全部 6 组有效运行均精准调用 `index_routes` + `index_health`，盲搜与 Shell 脚本调用归零。）*
 
+**跨模块改动影响面评估**（重构 `JwtTokenUtil.java` 前，评估受影响的 Maven 模块、全部直接引用它的 Java 文件以及是否触及目录级循环依赖）：
+
+| 客户端 · 模型 | 得分 | 工具调用（总 / 索引 / 搜索或 Shell） | 上下文 Token（含缓存） | 输出 Token | 耗时 |
+|---|---:|---|---:|---:|---:|
+| **Pi · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 6 (0/4) → **3 (1/2)** | 26,891 → **15,240（-43.3%）** | 335 → **271（-19.1%）** | 20.5s → **17.3s（-15.4%）** |
+| **Codex CLI · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 3 (0/3) → **2 (2/0)** | 98,371 → **69,712（-29.1%）** | 685 → **305（-55.5%）** | 29.7s → **19.2s（-35.5%）** |
+| **Claude Code · `claude-sonnet-5-5`** | 3/3 → **3/3** | 3 (0/3) → **3 (2/0)** | 110,696 → **85,033（-23.2%）** | 736 → **542（-26.4%）** | 15.3s → **10.1s（-34.0%）** |
+
+上述 5 道架构体检、路由定位与跨模块改动影响面任务的完整原题与评分标准见：[docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json)。
+
 ### 2. 多语言冷启动与跨模块导航（5 个仓库）
 
 在 `woyin/SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic` 和 `full-stack-fastapi-template` 测试架构理解、路由和反向依赖定位。每仓每组运行一次独立冷启动会话，题目不给文件路径。

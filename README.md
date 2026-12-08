@@ -210,6 +210,16 @@ Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP wit
 
 *(Claude Code cost dropped from $0.1000 to $0.0905; all 6 runs called `index_routes` + `index_health` with 0 blind searches and 0 shell scripts.)*
 
+**Cross-module refactoring impact** (`JwtTokenUtil.java` — find all affected Maven modules, all direct Java importers, and whether any importer sits inside a folder dependency cycle):
+
+| Client · Model | Score | Tool calls (Total / Index / Search or Shell) | Context tokens (incl. cache) | Output tokens | Wall time |
+|---|---:|---|---:|---:|---:|
+| **Pi · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 6 (0/4) → **3 (1/2)** | 26,891 → **15,240 (-43.3%)** | 335 → **271 (-19.1%)** | 20.5s → **17.3s (-15.4%)** |
+| **Codex CLI · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 3 (0/3) → **2 (2/0)** | 98,371 → **69,712 (-29.1%)** | 685 → **305 (-55.5%)** | 29.7s → **19.2s (-35.5%)** |
+| **Claude Code · `claude-sonnet-5-5`** | 3/3 → **3/3** | 3 (0/3) → **3 (2/0)** | 110,696 → **85,033 (-23.2%)** | 736 → **542 (-26.4%)** | 15.3s → **10.1s (-34.0%)** |
+
+Exact prompts and grading specs for all five health, route, and change-impact tasks above: [docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json).
+
 ### 2. Multi-Language Cold-Start Navigation
 
 Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes, or reverse dependencies without file-path hints.

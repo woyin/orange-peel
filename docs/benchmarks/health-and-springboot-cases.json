@@ -1,0 +1,149 @@
+{
+  "description": "Public open-source benchmark cases for architecture health audits (fastify, gin, flask), Spring Boot route+health audit (macrozheng/mall), and cross-module change-impact analysis (macrozheng/mall JwtTokenUtil). Compatible with docs/benchmarks/run-ablation.mjs after filling local repo paths and model config.",
+  "repositories": {
+    "fastify": "https://github.com/fastify/fastify",
+    "gin": "https://github.com/gin-gonic/gin",
+    "flask": "https://github.com/pallets/flask",
+    "mall": "https://github.com/macrozheng/mall"
+  },
+  "cases": [
+    {
+      "id": "fastify-health",
+      "repo": "fastify",
+      "language": "JS/TS",
+      "category": "architecture-health",
+      "cwd": "<path-to-fastify>",
+      "prompt": "Perform a read-only architecture health audit of this repository and return ONLY a single JSON object (no markdown fences):\n{\n  \"has_file_cycles\": false,\n  \"largest_prod_file\": \"relative path of the single largest production source file (>=800 lines, excluding tests)\",\n  \"top_fan_in_prod_files\": [\"top 2 production files with the most production importers (from fastify.js, lib/symbols.js, lib/errors.js)\"]\n}",
+      "expected": {
+        "has_file_cycles": {
+          "type": "exact",
+          "value": false
+        },
+        "largest_prod_file": {
+          "type": "exact",
+          "value": "lib/config-validator.js",
+          "normalizePath": true
+        },
+        "top_fan_in_prod_files": {
+          "type": "set",
+          "values": [
+            "fastify.js",
+            "lib/symbols.js"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gin-health",
+      "repo": "gin",
+      "language": "Go",
+      "category": "architecture-health",
+      "cwd": "<path-to-gin>",
+      "prompt": "Perform a read-only architecture health audit of this Go repository and return ONLY a single JSON object (no markdown fences):\n{\n  \"has_folder_cycles\": false,\n  \"largest_prod_file\": \"relative path of the single largest production .go file (>=800 lines, excluding tests)\",\n  \"top_fan_in_go_package\": \"relative directory path of the Go package with the most production importers\"\n}",
+      "expected": {
+        "has_folder_cycles": {
+          "type": "exact",
+          "value": false
+        },
+        "largest_prod_file": {
+          "type": "exact",
+          "value": "context.go",
+          "normalizePath": true
+        },
+        "top_fan_in_go_package": {
+          "type": "exact",
+          "value": "internal/bytesconv",
+          "normalizePath": true
+        }
+      }
+    },
+    {
+      "id": "flask-health",
+      "repo": "flask",
+      "language": "Python",
+      "category": "architecture-health",
+      "cwd": "<path-to-flask>",
+      "prompt": "Perform a read-only architecture health audit of this Python repository and return ONLY a single JSON object (no markdown fences):\n{\n  \"has_file_cycles\": true,\n  \"has_folder_cycles\": true,\n  \"largest_prod_file\": \"relative path of the single largest production .py file (>=800 lines, excluding tests)\",\n  \"top_fan_in_prod_file\": \"relative path of the single production .py file with the most production importers\"\n}",
+      "expected": {
+        "has_file_cycles": {
+          "type": "exact",
+          "value": true
+        },
+        "has_folder_cycles": {
+          "type": "exact",
+          "value": true
+        },
+        "largest_prod_file": {
+          "type": "exact",
+          "value": "src/flask/app.py",
+          "normalizePath": true
+        },
+        "top_fan_in_prod_file": {
+          "type": "exact",
+          "value": "src/flask/globals.py",
+          "normalizePath": true
+        }
+      }
+    },
+    {
+      "id": "mall-route-and-health",
+      "repo": "macrozheng/mall",
+      "language": "Java (Spring Boot)",
+      "category": "route-and-architecture-health",
+      "cwd": "<path-to-mall>",
+      "prompt": "Perform a read-only Spring Boot architecture & route audit of this multi-module Java repository and return ONLY a single JSON object (no markdown fences):\n{\n  \"product_create_controller\": \"relative path of the Spring Boot controller handling POST /product/create\",\n  \"has_folder_cycles\": true,\n  \"top_fan_in_file\": \"relative path of the single Java file with the most production importers across the repo\",\n  \"largest_java_file\": \"relative path of the single largest Java file (>=800 lines)\"\n}",
+      "expected": {
+        "product_create_controller": {
+          "type": "exact",
+          "value": "mall-admin/src/main/java/com/macro/mall/controller/PmsProductController.java",
+          "normalizePath": true
+        },
+        "has_folder_cycles": {
+          "type": "exact",
+          "value": true
+        },
+        "top_fan_in_file": {
+          "type": "exact",
+          "value": "mall-common/src/main/java/com/macro/mall/common/api/CommonResult.java",
+          "normalizePath": true
+        },
+        "largest_java_file": {
+          "type": "exact",
+          "value": "mall-mbg/src/main/java/com/macro/mall/model/OmsOrderExample.java",
+          "normalizePath": true
+        }
+      }
+    },
+    {
+      "id": "mall-jwt-change-impact",
+      "repo": "macrozheng/mall",
+      "language": "Java (Spring Boot)",
+      "category": "cross-module-change-impact",
+      "cwd": "<path-to-mall>",
+      "prompt": "Before refactoring mall-security/src/main/java/com/macro/mall/security/util/JwtTokenUtil.java (changing its public method signatures), perform a read-only cross-module change-impact analysis and return ONLY a single JSON object (no markdown fences):\n{\n  \"affected_modules\": [\"exact Maven top-level module names that directly import JwtTokenUtil\"],\n  \"direct_importers\": [\"exact relative paths of all Java files that directly import JwtTokenUtil\"],\n  \"touches_folder_cycle\": true\n}\nWhere touches_folder_cycle is true if any direct importer sits in a directory that participates in a folder-level dependency cycle.",
+      "expected": {
+        "affected_modules": {
+          "type": "set",
+          "values": [
+            "mall-admin",
+            "mall-portal",
+            "mall-security"
+          ]
+        },
+        "direct_importers": {
+          "type": "set",
+          "values": [
+            "mall-admin/src/main/java/com/macro/mall/service/impl/UmsAdminServiceImpl.java",
+            "mall-portal/src/main/java/com/macro/mall/portal/service/impl/UmsMemberServiceImpl.java",
+            "mall-security/src/main/java/com/macro/mall/security/component/JwtAuthenticationTokenFilter.java",
+            "mall-security/src/main/java/com/macro/mall/security/config/CommonSecurityConfig.java"
+          ]
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": true
+        }
+      }
+    }
+  ]
+}
