@@ -281,7 +281,7 @@ test("MCP server exposes index_refs", async t => {
   const handle = createMcpHandler(root);
   const list = await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" });
   assert.deepEqual((list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name),
-    ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_refresh"]);
+    ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_health", "index_refresh"]);
   const call = await handle({
     jsonrpc: "2.0", id: 2, method: "tools/call",
     params: { name: "index_refs", arguments: { path: "app/internal/model/model.go", symbol: "Reader", kind: "implementations" } },

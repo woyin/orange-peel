@@ -221,8 +221,8 @@ test("extension tools, commands, and lifecycle events work together", async t =>
     registerCommand: (name: string, command: Parameters<ExtensionAPI["registerCommand"]>[1]) => commands.set(name, command),
     on: (name: string, handler: Handler) => events.set(name, handler),
   } as unknown as ExtensionAPI);
-  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_refresh"]);
-  assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-export", "index-clean-legacy"]);
+  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_health", "index_refresh"]);
+  assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-health", "index-export", "index-clean-legacy"]);
   assert.deepEqual([...events.keys()], ["session_start", "tool_result", "before_agent_start"]);
 
   const notices: { text: string; level: string }[] = [];

@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
+import { analyzeHealth, formatHealth } from "./src/health.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -101,6 +102,23 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    name: "index_health",
+    label: "Project health",
+    description: "Deterministic 0-token architecture health check: circular file/folder dependencies, high fan-in hotspots, and large files (>=maxLines). Use when auditing architecture, cycles, refactoring risk, or oversized files.",
+    parameters: Type.Object({
+      maxLines: Type.Optional(Type.Integer({ minimum: 1 })),
+      topFanIn: Type.Optional(Type.Integer({ minimum: 1 })),
+      includeTests: Type.Optional(Type.Boolean()),
+      maxCycles: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      const report = await analyzeHealth(indexer, params);
+      return toolResult(formatHealth(report), report);
+    },
+  });
+
+  pi.registerTool({
     name: "index_refresh",
     label: "Refresh project index",
     description: "Refresh the project index. Set force to analyze every eligible file again.",
@@ -132,6 +150,16 @@ export default function (pi: ExtensionAPI) {
       } catch (error) {
         ctx.ui.notify(`项目索引状态读取失败。${String(error)}`, "warning");
       }
+    },
+  });
+
+  pi.registerCommand("index-health", {
+    description: "Run a 0-token architecture health check (circular deps, high fan-in hotspots, large files)",
+    async handler(_args, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      await indexer.refresh(false);
+      const report = await analyzeHealth(indexer);
+      ctx.ui.notify(formatHealth(report), "info");
     },
   });
 

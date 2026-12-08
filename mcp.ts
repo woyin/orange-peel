@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
+import { analyzeHealth, formatHealth } from "./src/health.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 
 interface JsonRpcRequest {
@@ -92,6 +93,20 @@ const TOOLS = [
     },
   },
   {
+    name: "index_health",
+    description: "Deterministic 0-token architecture health check: circular file/folder dependencies, high fan-in hotspots, and large files (>=maxLines). Use when auditing architecture, cycles, refactoring risk, or oversized files.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        maxLines: { type: "integer", minimum: 1 },
+        topFanIn: { type: "integer", minimum: 1 },
+        includeTests: { type: "boolean" },
+        maxCycles: { type: "integer", minimum: 1 },
+        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+      },
+    },
+  },
+  {
     name: "index_refresh",
     description: "Refresh the project index. Set force=true to reanalyze every eligible file.",
     inputSchema: {
@@ -166,6 +181,16 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
         // Route queries refresh through getRoutes so both entry points see filesystem edits.
         if (name !== "index_routes") await indexer.refresh(false);
 
+        if (name === "index_health") {
+          const options = {
+            maxLines: typeof args.maxLines === "number" ? args.maxLines : undefined,
+            topFanIn: typeof args.topFanIn === "number" ? args.topFanIn : undefined,
+            includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
+            maxCycles: typeof args.maxCycles === "number" ? args.maxCycles : undefined,
+          };
+          const report = await analyzeHealth(indexer, options);
+          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatHealth(report) }] } };
+        }
         if (name === "index_overview") {
           const maxChars = typeof args.maxChars === "number" ? args.maxChars : undefined;
           return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatOverview(indexer, maxChars) }] } };

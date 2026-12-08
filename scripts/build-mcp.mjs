@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 const root = new URL("../", import.meta.url);
 await mkdir(new URL("dist/src/", root), { recursive: true });
 for (const file of [
-  "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/project-layout",
+  "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/health", "src/project-layout",
   "src/framework-routes", "src/frontend-frameworks", "src/python-routes", "src/rust-layout", "src/java-layout",
   "src/express-routes", "src/go-routes", "src/nest-routes", "src/react-router-routes",
 ]) {

@@ -9,7 +9,7 @@ import { createMcpHandler } from "../mcp.ts";
 
 const MCP_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../mcp.ts");
 
-test("MCP handler supports initialize, tools/list, and all 6 index tools", async t => {
+test("MCP handler supports initialize, tools/list, and all 7 index tools", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "src"), { recursive: true });
@@ -27,7 +27,7 @@ test("MCP handler supports initialize, tools/list, and all 6 index tools", async
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
-  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_refresh"]);
+  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_health", "index_refresh"]);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",
@@ -48,13 +48,19 @@ test("MCP handler supports initialize, tools/list, and all 6 index tools", async
   });
   assert.match((deps?.result as { content: Array<{ text: string }> }).content[0].text, /src\/app\.ts/);
 
-  const refresh = await handle({
+  const health = await handle({
     jsonrpc: "2.0", id: 6, method: "tools/call",
+    params: { name: "index_health", arguments: { maxLines: 1 } },
+  });
+  assert.match((health?.result as { content: Array<{ text: string }> }).content[0].text, /^Project health .*2 large files \(>=1 lines\)/);
+
+  const refresh = await handle({
+    jsonrpc: "2.0", id: 7, method: "tools/call",
     params: { name: "index_refresh", arguments: { force: true } },
   });
   assert.match((refresh?.result as { content: Array<{ text: string }> }).content[0].text, /Indexed 2 files/);
 
-  const unknown = await handle({ jsonrpc: "2.0", id: 7, method: "nope/unknown" });
+  const unknown = await handle({ jsonrpc: "2.0", id: 8, method: "nope/unknown" });
   assert.equal((unknown?.error as { code: number }).code, -32601);
 });
 
