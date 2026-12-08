@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-`orange-peel` 给编程 Agent 一张项目地图，让它少翻目录，按需查依赖、路由和改动影响范围。它以 [Pi](https://github.com/badlogic/pi-mono) 扩展运行，也内置零运行时依赖的 `orange-peel-mcp`，供 Claude Code、Codex CLI 和 OpenCode 共用，确定性索引只读源码，建索引和更新均消耗 0 Token。
+`orange-peel` 给编程 Agent 一张项目地图，让它少翻目录，按需查依赖、路由和改动影响范围。它以 [Pi](https://github.com/badlogic/pi-mono) 扩展运行，也内置零运行时依赖的标准 stdio MCP 服务 `orange-peel-mcp`，可供 Cursor、TRAE、Qoder、WorkBuddy、Claude Code、Codex CLI、OpenCode 等任意支持 MCP 的 Coding Agent 共用；确定性索引只读源码，建索引和更新均消耗 0 Token。
 
 ## 装完后，Agent 能看到什么
 
@@ -68,9 +68,22 @@ pi install git:github.com/woyin/orange-peel
 
 已有 Pi 会话可运行 `/reload` 加载扩展。
 
-### Claude Code、Codex CLI 与 OpenCode（MCP）
+### 任意支持 MCP 的 Coding Agent（Cursor、TRAE、Qoder、WorkBuddy、Claude Code、Codex CLI、OpenCode 等）
 
-这三个客户端通过 stdio 启动同一个 `orange-peel-mcp`。它与 Pi 扩展共用索引引擎和项目缓存。请从目标仓库打开客户端，再由 Agent 调用索引工具。
+`orange-peel-mcp` 是标准零依赖 stdio MCP 服务（需要 Node.js 22.18+），与 Pi 扩展共用同一套索引引擎和 `.pi/cache/project-index.json` 缓存。所有工具均支持可选 `cwd` 参数，即使客户端未在目标仓库目录下启动也能直接指定项目根目录。
+
+**通用标准 MCP JSON**（适用于 Cursor、TRAE、Qoder、WorkBuddy、Windsurf、Cline 等）
+
+```json
+{
+  "mcpServers": {
+    "orange-peel": {
+      "command": "npx",
+      "args": ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+    }
+  }
+}
+```
 
 **Claude Code** 在目标项目中注册服务。
 

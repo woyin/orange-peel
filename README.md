@@ -3,7 +3,7 @@
 **English** | [简体中文](README.zh-CN.md)
 
 Give your coding agent a project map and tools to find dependencies, routes, and architecture hotspots. Indexing is deterministic, uses 0 model tokens, and leaves source files untouched.
-Use it as a [Pi](https://github.com/badlogic/pi-mono) extension or run the zero-dependency `orange-peel-mcp` server in Claude Code, Codex CLI, or OpenCode.
+Use it as a [Pi](https://github.com/badlogic/pi-mono) extension or run the zero-dependency `orange-peel-mcp` stdio server in any MCP-compatible coding agent (Cursor, TRAE, Qoder, WorkBuddy, Windsurf, Cline, Claude Code, Codex CLI, OpenCode, and more).
 
 ## What Your Agent Actually Sees
 
@@ -63,9 +63,22 @@ pi install git:github.com/woyin/orange-peel
 
 Use `/index-status` to check the index and its cache location.
 
-### Claude Code, Codex CLI, and OpenCode via MCP
+### Any MCP-Compatible Coding Agent (Cursor, TRAE, Qoder, WorkBuddy, Claude Code, Codex CLI, OpenCode, …)
 
-Use Node.js 22.18+ for `orange-peel-mcp` and start the client from the repository you want to index.
+`orange-peel-mcp` is a standard zero-dependency stdio MCP server (requires Node.js 22.18+). It shares the same indexing engine and `.pi/cache/project-index.json` cache as the Pi extension. Every tool also accepts an optional `cwd` parameter if your client launches MCP servers outside the workspace root.
+
+**Standard MCP JSON** (Cursor, TRAE, Qoder, WorkBuddy, Windsurf, Cline, etc.)
+
+```json
+{
+  "mcpServers": {
+    "orange-peel": {
+      "command": "npx",
+      "args": ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+    }
+  }
+}
+```
 
 **Claude Code**
 
