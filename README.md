@@ -173,10 +173,23 @@ Each cell follows **No ext → v0.5.0 → v0.6.0**. Percent changes compare v0.6
 
 Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP with zero-cold-start `orange-peel-mcp` and explicit trust-deterministic guidance (**No MCP → `orange-peel` MCP**):
 
-| Client (Model) | Score | MCP / Shell calls | Wall time | Output tokens | Cost / Total tokens |
+**Codex CLI** (`gpt-6.2-sol`, `reasoning_effort=low`)
+
+| Repository | Score | MCP / Shell calls | Wall time | Output tokens | Total tokens (incl. cache) |
 |---|---:|---|---:|---:|---:|
-| **Codex CLI** (`gpt-6.2-sol`, low) | 9/10 → **10/10** | 0/8 → **3/0** | 69.9s → **42.5s (-39.1%)** | 1,648 → **392 (-76.2%)** | 259,428 → **206,568 tok (-20.4%)** |
-| **Claude Code** (`claude-sonnet-5-5`) | 8/10 → **10/10** | 0/7 → **3/0** | 43.9s → **18.8s (-57.2%)** | 3,842 → **927 (-75.9%)** | $0.2933 → **$0.2484 (-15.3%)** |
+| `fastify` (JS/TS, 300 files) | 2/3 → **3/3** | 0/3 → **1/0** | 23.3s → **16.3s (-29.9%)** | 523 → **124 (-76.3%)** | 94,993 → **68,802 (-27.6%)** |
+| `gin` (Go, 99 files) | 3/3 → **3/3** | 0/3 → **1/0** | 25.4s → **12.0s (-52.7%)** | 535 → **113 (-78.9%)** | 93,642 → **68,837 (-26.5%)** |
+| `flask` (Python, 83 files) | 4/4 → **4/4** | 0/2 → **1/0** | 21.2s → **14.2s (-33.1%)** | 590 → **155 (-73.7%)** | 70,793 → **68,929 (-2.6%)** |
+| **Total (3 repos)** | **9/10 → 10/10** | **0/8 → 3/0** | **69.9s → 42.5s (-39.1%)** | **1,648 → 392 (-76.2%)** | **259,428 → 206,568 (-20.4%)** |
+
+**Claude Code** (`claude-sonnet-5-5`)
+
+| Repository | Score | MCP / Bash calls | Wall time | Output tokens | Cost (USD) |
+|---|---:|---|---:|---:|---:|
+| `fastify` (JS/TS, 300 files) | 1/3 → **3/3** | 0/3 → **1/0** | 16.1s → **6.9s (-57.4%)** | 1,565 → **379 (-75.8%)** | $0.1019 → **$0.0831** |
+| `gin` (Go, 99 files) | 3/3 → **3/3** | 0/3 → **1/0** | 17.3s → **5.8s (-66.4%)** | 1,057 → **265 (-74.9%)** | $0.1007 → **$0.0815** |
+| `flask` (Python, 83 files) | 4/4 → **4/4** | 0/1 → **1/0** | 10.5s → **6.1s (-41.9%)** | 1,220 → **283 (-76.8%)** | $0.0907 → **$0.0838** |
+| **Total (3 repos)** | **8/10 → 10/10** | **0/7 → 3/0** | **43.9s → 18.8s (-57.2%)** | **3,842 → 927 (-75.9%)** | **$0.2933 → $0.2484 (-15.3%)** |
 
 > **MCP Best Practices** (verified on both clients):
 > 1. **Avoid `npx` cold-start timeouts**: Install globally (`npm install -g pi-orange-peel`) and configure `"command": "orange-peel-mcp"`. On first run, `npx` network resolution can exceed MCP client startup timeouts and silently drop the server on turn 1.
