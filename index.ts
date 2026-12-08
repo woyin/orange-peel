@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
+import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -42,18 +42,24 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_folder",
     label: "Indexed folder",
-    description: "List indexed files, exports, and imports in one folder. Use . for the project root.",
-    parameters: Type.Object({ path: Type.String() }),
+    description: "Bounded, paginated summary of a folder's production files, exports, and internal imports (default <=4000 chars, tests collapsed). Prefer grep for specific symbol or text search.",
+    parameters: Type.Object({
+      path: Type.String(),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+      limit: Type.Optional(Type.Integer({ minimum: 1 })),
+      maxChars: Type.Optional(Type.Integer({ minimum: 200 })),
+      includeTests: Type.Optional(Type.Boolean()),
+    }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
-      return toolResult(formatFolder(indexer, params.path), { path: params.path });
+      return toolResult(formatFolder(indexer, params.path, params), { path: params.path });
     },
   });
 
   pi.registerTool({
     name: "index_deps",
     label: "File dependencies",
-    description: "Show a file's import specifiers, resolved imports, or files that import it.",
+    description: "Show a file's or Go package's resolved internal imports and reverse dependents (importedBy). Best for impact analysis, path aliases, workspaces, and Go packages.",
     parameters: Type.Object({
       path: Type.String(),
       direction: Type.Optional(Type.Union([Type.Literal("imports"), Type.Literal("importedBy"), Type.Literal("both")])),
@@ -188,9 +194,6 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
-  const INDEX_GUIDELINE =
-    "Use index_deps (imports/importedBy) for file or Go package dependency/impact queries, index_routes to map web URL paths to source files, index_refs for Go symbol references and interface implementers, and index_folder for directory exports before broad grep/find.";
-
   pi.on("before_agent_start", async (event, ctx) => {
     const sections = event.systemPromptOptions?.sections;
     if (!sections) return;
@@ -199,9 +202,10 @@ export default function (pi: ExtensionAPI) {
       const hasFiles = Object.keys(indexer.getCache().files).length > 0;
       if (hasFiles) {
         sections.project_index = formatOverview(indexer, 1000);
+        const guideline = buildIndexGuideline(indexer);
         const guidelines = event.systemPromptOptions?.promptGuidelines;
-        if (Array.isArray(guidelines) && !guidelines.includes(INDEX_GUIDELINE)) {
-          guidelines.push(INDEX_GUIDELINE);
+        if (guideline && Array.isArray(guidelines) && !guidelines.includes(guideline)) {
+          guidelines.push(guideline);
         }
       } else {
         delete sections.project_index;

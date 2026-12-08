@@ -7,6 +7,7 @@
 - Index Vue and Svelte component scripts, Rust/Cargo local modules and dependencies, and Java package imports.
 - Add `index_routes` for static Next.js, Nuxt, SvelteKit, FastAPI, Django, and Spring MVC route candidates in Pi and MCP.
 - Extend static route lookup to NestJS controllers, Express mounts and handlers, React Router configuration helpers, and Go `net/http` ServeMux.
+- Bound and paginate `index_folder` output (`offset`, `limit`, `maxChars`, `includeTests`, collapsed test summaries, deduplicated/capped Go symbols and exports) and adapt `promptGuidelines` to repository complexity in Pi and MCP.
 
 ## [0.4.0]
 

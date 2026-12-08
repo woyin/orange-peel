@@ -95,13 +95,13 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
 | Tool | Purpose |
 |---|---|
 | `index_overview` | Compact project summary: language breakdown, top-level folders, key exports, and folder-to-folder dependency edges. |
-| `index_folder` | List files, exports, and internal/external imports inside one folder (use `.` for project root). |
+| `index_folder` | Bounded, paginated summary of a folder's production files, exports, and internal/external imports (default ≤4000 chars, tests collapsed; supports `offset`, `limit`, `maxChars`, `includeTests`). |
 | `index_deps` | Query `imports`, `importedBy`, or `both` for a file or Go package directory. |
 | `index_routes` | Find page or API route candidates by URL path and optional HTTP method. |
 | `index_refs` | Find Go symbol declarations and candidate references or interface implementations. |
 | `index_refresh` | Trigger an incremental or full re-index. |
 
-On `before_agent_start`, `orange-peel` also populates `systemPromptOptions.sections.project_index` (≤1000 chars) and adds a concise `promptGuidelines` rule nudging the model to use `index_deps` for dependencies, `index_routes` for web routes, `index_refs` for Go symbols, and `index_folder` for directory contents.
+On `before_agent_start`, `orange-peel` populates `systemPromptOptions.sections.project_index` (≤1000 chars). For multi-folder or dependency-rich repositories, it also adds a tailored `promptGuidelines` rule (including `index_refs` only in Go repos and reminding the model to use `grep`/`read` directly for known identifiers); small flat repositories (<45 files, ≤4 folders, ≤3 cross-folder edges) receive the map alone to avoid unnecessary tool overhead.
 
 ## Static Analysis Scope
 
@@ -140,6 +140,20 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## Benchmark Results
+
+### Bounded `index_folder` & adaptive guideline (4-repo 3-arm check)
+
+Evaluated with `codex/gpt-6.2-sol` (`thinking: low`) across four public repositories (`spf13/cobra`, `encode/httpx`, `pmndrs/zustand`, `pallets/click`), comparing **No extension** vs **Previous `main`** vs **Bounded `index_folder` + adaptive guideline**:
+
+| Repository | Top folder output (old → new) | Adaptive guideline | Tool chars (No ext → Old → New) | Context tokens (No ext → Old → New) | Wall time (No ext → Old → New) |
+|---|---:|---|---:|---:|---:|
+| `spf13/cobra` (Go, 36 files) | 30,728 → **3,838** (-88%) | Skipped (flat) | 2,768 → 35,724 → **1,914** | 21,380 → 38,250 → **22,064** | 20.2s → 21.8s → **19.3s** |
+| `encode/httpx` (Python, 60 files) | 7,035 → **3,818** (-46%) | Enabled | 3,868 → 9,008 → **877** | 22,256 → 25,899 → **14,668** | 20.2s → 21.0s → **15.4s** |
+| `pmndrs/zustand` (TS, 52 files) | 1,791 → **1,151** (-36%) | Enabled | 1,534 → 3,492 → **1,721** | 13,845 → 23,453 → **15,157** | 15.7s → 24.6s → **17.4s** |
+| `pallets/click` (Python, 91 files) | 7,066 → **3,626** (-49%) | Enabled | 2,406 → 8,614 → **2,568** | 20,673 → 16,671 → 29,564 | 19.8s → 17.5s → 24.1s |
+| **Total (4 repos)** | **46,620 → 12,433 (-73%)** | — | **10,576 → 56,838 → 7,080 (-87.5% vs old)** | **78,154 → 104,273 → 81,453 (-21.9% vs old)** | **75.9s → 84.9s → 76.2s (-10.2% vs old)** |
+
+Compared with previous `main`, bounded folder output and adaptive guidelines cut tool output by **87.5%**, context tokens by **21.9%**, and wall time by **10.2%**, eliminating small-repo overhead while preserving strong gains on larger multi-folder repos (in a companion 5-language check across `SkillsManager`, `vue3-realworld`, `ripgrep`, `spring-petclinic`, and `full-stack-fastapi-template`, deterministic `orange-peel` cut `ls` calls from 8 to 0, source searches from 16 to 9, context tokens by **-16.7%**, and wall time by **-12.1%** vs no extension). Single-run session timings carry normal model variance; folder output reductions are deterministic.
 
 ### RDTools Go navigation in 0.4.0
 

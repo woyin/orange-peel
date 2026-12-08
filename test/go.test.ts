@@ -213,7 +213,7 @@ test("index_refs finds same-package, qualified, dot-imported, and method referen
   assert.deepEqual(none.definitions, []);
   assert.deepEqual(none.references, []);
   assert.match(formatRefs(none), /No symbol Missing/);
-  assert.match(formatFolder(indexer, "app/internal/store"), /Symbols: Store, New, Store\.Notify, notifyHelper, Map, Err, limit/);
+  assert.match(formatFolder(indexer, "app/internal/store"), /Symbols: Store\.Notify, notifyHelper, limit/);
 });
 
 test("index_refs lists interface implementations including embedded types", async t => {

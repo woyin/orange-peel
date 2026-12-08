@@ -36,19 +36,23 @@ const TOOLS = [
   },
   {
     name: "index_folder",
-    description: "List indexed files, exports, and internal/external imports in one folder. Use '.' for the project root.",
+    description: "Bounded, paginated summary of a folder's production files, exports, and internal imports (default <=4000 chars, tests collapsed). Prefer grep for specific symbol or text search.",
     inputSchema: {
       type: "object",
       required: ["path"],
       properties: {
         path: { type: "string", description: "Relative folder path (e.g. 'src' or '.')." },
+        offset: { type: "integer", minimum: 0, description: "Optional 0-based file offset for pagination (default 0)." },
+        limit: { type: "integer", minimum: 1, description: "Optional max files to include per page (default 25)." },
+        maxChars: { type: "integer", minimum: 200, description: "Optional max output characters (default 4000)." },
+        includeTests: { type: "boolean", description: "Expand test files instead of collapsing them (default false)." },
         cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
       },
     },
   },
   {
     name: "index_deps",
-    description: "Show a file's or Go package directory's imports, resolved internal imports, or reverse dependents (importedBy).",
+    description: "Show a file's or Go package directory's resolved internal imports and reverse dependents (importedBy). Best for impact analysis, path aliases, workspaces, and Go packages.",
     inputSchema: {
       type: "object",
       required: ["path"],
@@ -168,7 +172,13 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
         }
         if (name === "index_folder") {
           const folderPath = typeof args.path === "string" ? args.path : ".";
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatFolder(indexer, folderPath) }] } };
+          const options = {
+            offset: typeof args.offset === "number" ? args.offset : undefined,
+            limit: typeof args.limit === "number" ? args.limit : undefined,
+            maxChars: typeof args.maxChars === "number" ? args.maxChars : undefined,
+            includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
+          };
+          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatFolder(indexer, folderPath, options) }] } };
         }
         if (name === "index_deps") {
           const targetPath = typeof args.path === "string" ? args.path : "";

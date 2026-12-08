@@ -34,23 +34,103 @@ export function formatOverview(indexer: ProjectIndexer, maxChars = 2500): string
   return text.slice(0, limit - 1).trimEnd() + "…";
 }
 
-export function formatFolder(indexer: ProjectIndexer, folderPath: string): string {
+export interface FolderFormatOptions {
+  offset?: number;
+  limit?: number;
+  maxChars?: number;
+  includeTests?: boolean;
+}
+
+function isTestFile(relPath: string): boolean {
+  const base = path.posix.basename(relPath);
+  const parts = relPath.split("/");
+  return /(?:_test\.go|\.(?:test|spec)\.[^.]+|^test_.*\.py|_test\.py)$/i.test(base) ||
+    parts.some(part => part === "__tests__" || part === "tests" || part === "test");
+}
+
+function capList(items: string[], max: number, hint?: string): string {
+  if (items.length <= max) return items.join(", ");
+  const extra = `+${items.length - max} more${hint ? `; ${hint}` : ""}`;
+  return `${items.slice(0, max).join(", ")} (${extra})`;
+}
+
+export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined {
+  const files = Object.values(indexer.getCache().files);
+  const folders = indexer.getFolders();
+  const edgeCount = folders.reduce((sum, folder) => sum + folder.internalDeps.length, 0);
+  if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
+  const hasGo = files.some(file => file.language === "Go");
+  const parts: string[] = [];
+  if (edgeCount > 0) parts.push("index_deps for reverse impact (importedBy) and resolved internal dependencies");
+  parts.push("index_routes for web URL paths");
+  if (hasGo) parts.push("index_refs for Go symbol references and interface implementers");
+  parts.push("index_folder for unfamiliar directory exports");
+  return `Use ${parts.join(", ")}. Use grep/read directly for known identifiers or small local lookups.`;
+}
+
+export function formatFolder(indexer: ProjectIndexer, folderPath: string, options: FolderFormatOptions = {}): string {
   const cache = indexer.getCache();
   const folder = path.relative(cache.root, path.resolve(cache.root, folderPath)).split(path.sep).join("/") || ".";
-  const files = Object.values(cache.files).filter(file => file.folder === folder).sort((a, b) => a.path.localeCompare(b.path));
-  if (files.length === 0) return `No indexed files in ${folder}.`;
-  return [`${folder} · ${files.length} files`, ...files.flatMap(file => {
+  const allFiles = Object.values(cache.files).filter(file => file.folder === folder).sort((a, b) => a.path.localeCompare(b.path));
+  if (allFiles.length === 0) return `No indexed files in ${folder}.`;
+
+  const prodFiles = allFiles.filter(file => !isTestFile(file.path));
+  const testFiles = allFiles.filter(file => isTestFile(file.path));
+  const expandTests = Boolean(options.includeTests) || prodFiles.length === 0;
+  const targetFiles = expandTests ? allFiles : prodFiles;
+
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.max(1, Math.floor(options.limit ?? 25));
+  const maxChars = Math.max(200, Math.floor(options.maxChars ?? 4000));
+
+  const header = expandTests || testFiles.length === 0
+    ? `${folder} · ${targetFiles.length} files`
+    : `${folder} · ${prodFiles.length} production files (${testFiles.length} test files collapsed)`;
+
+  if (offset >= targetFiles.length) {
+    return `${header}\nNo files at offset ${offset} (total ${targetFiles.length}).`;
+  }
+
+  const testFooter = !expandTests && testFiles.length > 0
+    ? `Tests (${testFiles.length} files): ${capList(testFiles.map(file => path.posix.basename(file.path)), 6)} (pass includeTests=true to expand)`
+    : "";
+
+  const blocks: string[] = [];
+  const endBound = Math.min(targetFiles.length, offset + limit);
+  const reserveFooter = (testFooter ? testFooter.length + 1 : 0) + 72;
+  let used = header.length;
+
+  for (let i = offset; i < endBound; i++) {
+    const file = targetFiles[i];
     const relative = (specifier: string) => file.language === "Python"
       ? specifier.startsWith(".") : specifier.startsWith("./") || specifier.startsWith("../");
-    return [
-      `- ${file.path} (${file.language})`,
-      `  Exports: ${summarize(file.exports)}`,
-      ...(file.symbols?.length ? [`  Symbols: ${summarize(file.symbols.map(symbol => symbol.receiver ? `${symbol.receiver}.${symbol.name}` : symbol.name))}`] : []),
-      `  Internal imports: ${summarize(file.resolvedImports)}`,
-      `  External imports: ${summarize(file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier)))}`,
-      `  Relative specifiers: ${summarize(file.imports.filter(relative))}`,
-    ];
-  })].join("\n");
+    const external = file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier));
+    const exportSet = new Set(file.exports);
+    const extraSymbols = (file.symbols ?? [])
+      .map(symbol => symbol.receiver ? `${symbol.receiver}.${symbol.name}` : symbol.name)
+      .filter(name => !exportSet.has(name));
+
+    const lines = [`- ${file.path} (${file.language})`];
+    if (file.exports.length) lines.push(`  Exports: ${capList(file.exports, 12)}`);
+    if (extraSymbols.length) lines.push(`  Symbols: ${capList(extraSymbols, 8, "use index_refs for symbol lookup")}`);
+    if (file.resolvedImports.length) lines.push(`  Internal imports: ${capList(file.resolvedImports, 10)}`);
+    if (external.length) lines.push(`  External imports: ${capList(external, 10)}`);
+
+    const block = lines.join("\n");
+    if (blocks.length > 0 && used + 1 + block.length + reserveFooter > maxChars) break;
+    blocks.push(block);
+    used += 1 + block.length;
+  }
+
+  const shownEnd = offset + blocks.length;
+  const out = [header, ...blocks];
+  if (testFooter) out.push(testFooter);
+  if (shownEnd < targetFiles.length) {
+    out.push(`Showing ${offset + 1}–${shownEnd} of ${targetFiles.length} files. Use offset=${shownEnd} to continue.`);
+  } else if (offset > 0) {
+    out.push(`Showing ${offset + 1}–${shownEnd} of ${targetFiles.length} files.`);
+  }
+  return out.join("\n");
 }
 
 export function formatDeps(indexer: ProjectIndexer, filePath: string, direction: "imports" | "importedBy" | "both"): string {

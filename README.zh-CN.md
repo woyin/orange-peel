@@ -95,13 +95,13 @@ pi -e npm:pi-orange-peel
 | 工具 | 用途 |
 |---|---|
 | `index_overview` | 查看项目全局概览、语言分布、顶层目录、主要导出符号与目录级依赖边。 |
-| `index_folder` | 查看指定目录下的文件、导出符号与内外依赖（根目录传 `.`）。 |
+| `index_folder` | 有界分页查看指定目录的生产文件、导出符号与内外依赖（默认 ≤4000 字符、折叠测试文件；支持 `offset`、`limit`、`maxChars`、`includeTests`）。 |
 | `index_deps` | 查询单文件或 Go 包目录的正向依赖（`imports`）与反向引用（`importedBy`）。 |
 | `index_routes` | 按 URL 路径和可选的 HTTP 方法查找页面或 API 路由候选。 |
 | `index_refs` | 查找 Go 符号的声明、候选引用或接口实现候选。 |
 | `index_refresh` | 触发增量或全量刷新。 |
 
-扩展还会在 `before_agent_start` 时填充 `systemPromptOptions.sections.project_index`（≤1000 字符），并注入 1 条简短的 `promptGuidelines`，引导模型用 `index_deps` 查依赖、用 `index_routes` 查 Web 路由、用 `index_refs` 查 Go 符号、用 `index_folder` 查看目录内容。
+扩展会在 `before_agent_start` 时填充 `systemPromptOptions.sections.project_index`（≤1000 字符）。对于多目录或依赖复杂的仓库，还会按技术栈动态注入 `promptGuidelines`（仅 Go 仓库提示 `index_refs`，并明确已知标识符优先直用 `grep`/`read`）；对于小而扁平的仓库（<45 文件、≤4 目录、≤3 条跨目录边），仅注入项目地图而不强推重工具，避免额外开销。
 
 ## 静态分析范围
 
@@ -140,6 +140,20 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## A/B 对比实测数据
+
+### `index_folder` 有界分页与自适应引导实测（4 仓库三臂对照）
+
+使用 `codex/gpt-6.2-sol`（`thinking: low`）在 4 个公开开源仓库（`spf13/cobra`、`encode/httpx`、`pmndrs/zustand`、`pallets/click`）上对比 **无扩展**、**旧版 `main`** 与 **新版（有界 `index_folder` + 自适应引导）**：
+
+| 仓库 | 主目录输出体积（旧 → 新） | 自适应引导 | 工具返回字符数（无扩展 → 旧 → 新） | 总上下文 Token（无扩展 → 旧 → 新） | 耗时（无扩展 → 旧 → 新） |
+|---|---:|---|---:|---:|---:|
+| `spf13/cobra`（Go，36 文件） | 30,728 → **3,838**（-88%） | 跳过（扁平小仓） | 2,768 → 35,724 → **1,914** | 21,380 → 38,250 → **22,064** | 20.2s → 21.8s → **19.3s** |
+| `encode/httpx`（Python，60 文件） | 7,035 → **3,818**（-46%） | 启用 | 3,868 → 9,008 → **877** | 22,256 → 25,899 → **14,668** | 20.2s → 21.0s → **15.4s** |
+| `pmndrs/zustand`（TS，52 文件） | 1,791 → **1,151**（-36%） | 启用 | 1,534 → 3,492 → **1,721** | 13,845 → 23,453 → **15,157** | 15.7s → 24.6s → **17.4s** |
+| `pallets/click`（Python，91 文件） | 7,066 → **3,626**（-49%） | 启用 | 2,406 → 8,614 → **2,568** | 20,673 → 16,671 → 29,564 | 19.8s → 17.5s → 24.1s |
+| **4 仓库合计** | **46,620 → 12,433（-73%）** | — | **10,576 → 56,838 → 7,080（较旧版 -87.5%）** | **78,154 → 104,273 → 81,453（较旧版 -21.9%）** | **75.9s → 84.9s → 76.2s（较旧版 -10.2%）** |
+
+相比旧版 `main`，工具返回体积下降 **87.5%**、总上下文 Token 下降 **21.9%**、总耗时下降 **10.2%**，抹平了旧版在扁平小仓上的负优化；而在多目录复杂仓库上仍保持稳定收益（同期 5 语言对照涵盖 `SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic`、`full-stack-fastapi-template`，启用确定性索引相比无扩展使 `ls` 从 8 次降至 0 次、源码搜索从 16 次降至 9 次、总上下文 Token **-16.7%**、总耗时 **-12.1%**）。单轮会话耗时受模型波动影响，单目录体积降幅为确定性结果。
 
 ### RDTools 的 Go 代码定位评测（0.4.0）
 

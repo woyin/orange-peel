@@ -259,10 +259,10 @@ test("extension tools, commands, and lifecycle events work together", async t =>
   await emit("before_agent_start", { systemPromptOptions: { sections, promptGuidelines } });
   assert.match(sections.project_index, /4 files/);
   assert.equal(sections.existing, "keep");
-  assert.equal(promptGuidelines.length, 1);
-  assert.match(promptGuidelines[0], /index_deps/);
+  // Small flat fixtures (<45 files, <=4 folders, <=3 edges) inject project_index without pushing heavy tool guidelines.
+  assert.equal(promptGuidelines.length, 0);
   await emit("before_agent_start", { systemPromptOptions: { sections, promptGuidelines } });
-  assert.equal(promptGuidelines.length, 1);
+  assert.equal(promptGuidelines.length, 0);
   await emit("before_agent_start");
   await put("new.ts", "export const written = true;");
   assert.equal(await emit("tool_result", { toolName: "write", isError: true, input: { path: "new.ts" } }), undefined);
@@ -366,7 +366,7 @@ test("Python relative imports resolve unique modules and report reverse dependen
   assert.deepEqual(indexer.getDependencies("pkg/sub/app.py", "imports").resolvedImports,
     ["pkg/models/__init__.py", "pkg/sub/sibling.py"]);
   assert.deepEqual(indexer.getDependencies("pkg/sub/sibling.py", "importedBy").importedBy, ["pkg/sub/app.py"]);
-  assert.match(formatFolder(indexer, "pkg/sub"), /Relative specifiers: \.\.\.outside, \.\.models, \.ambiguous, \.sibling/);
+  assert.match(formatFolder(indexer, "pkg/sub"), /Internal imports: pkg\/models\/__init__\.py, pkg\/sub\/sibling\.py/);
 });
 
 test("Node imports use the closest package scope and refresh after manifest changes", async t => {
