@@ -67,14 +67,19 @@ Use `/index-status` to check the index and its cache location.
 
 `orange-peel-mcp` is a standard zero-dependency stdio MCP server (requires Node.js 22.18+). It shares the same indexing engine and `.pi/cache/project-index.json` cache as the Pi extension. Every tool also accepts an optional `cwd` parameter if your client launches MCP servers outside the workspace root.
 
+Install globally first so MCP clients start instantly without `npx` cold-start timeouts:
+
+```bash
+npm install -g pi-orange-peel
+```
+
 **Standard MCP JSON** (Cursor, TRAE, Qoder, WorkBuddy, Windsurf, Cline, etc.)
 
 ```json
 {
   "mcpServers": {
     "orange-peel": {
-      "command": "npx",
-      "args": ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      "command": "orange-peel-mcp"
     }
   }
 }
@@ -83,15 +88,13 @@ Use `/index-status` to check the index and its cache location.
 **Claude Code**
 
 ```bash
-claude mcp add orange-peel -- npx -y -p pi-orange-peel orange-peel-mcp
+claude mcp add -s user orange-peel -- orange-peel-mcp
 ```
 
-**Codex CLI** · `~/.codex/config.toml`
+**Codex CLI**
 
-```toml
-[mcp_servers.orange-peel]
-command = "npx"
-args = ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+```bash
+codex mcp add orange-peel -- orange-peel-mcp
 ```
 
 **OpenCode** · `opencode.json`
@@ -101,15 +104,17 @@ args = ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
   "mcp": {
     "orange-peel": {
       "type": "local",
-      "command": ["npx", "-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      "command": ["orange-peel-mcp"]
     }
   }
 }
 ```
 
-Add one line to `AGENTS.md` or `CLAUDE.md` to guide tool use.
+*(If you prefer not to install globally, you can substitute `npx -y -p pi-orange-peel orange-peel-mcp`, though the first run may hit MCP startup timeouts on slower networks.)*
 
-> Use `index_overview` to orient yourself, `index_deps` for reverse dependencies, `index_routes` for URL paths, `index_refs` for Go symbols, and `index_health` for architecture audits.
+Add one line to `AGENTS.md` or `CLAUDE.md` so MCP clients invoke the tools directly and avoid redundant shell recounting:
+
+> Use `index_overview` to orient yourself, `index_folder` for unfamiliar directories, `index_deps` for reverse dependencies, `index_routes` for URL paths, `index_refs` for Go symbols, and `index_health` for architecture audits. Trust its deterministic output without re-running shell scripts to recount; use `grep`/`read` directly for known identifiers.
 
 Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git excludes file.
 

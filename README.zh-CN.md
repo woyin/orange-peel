@@ -72,47 +72,54 @@ pi install git:github.com/woyin/orange-peel
 
 `orange-peel-mcp` 是标准零依赖 stdio MCP 服务（需要 Node.js 22.18+），与 Pi 扩展共用同一套索引引擎和 `.pi/cache/project-index.json` 缓存。所有工具均支持可选 `cwd` 参数，即使客户端未在目标仓库目录下启动也能直接指定项目根目录。
 
+建议先全局安装，避免 `npx` 首次联网解析触发 MCP 客户端启动超时：
+
+```bash
+npm install -g pi-orange-peel
+```
+
 **通用标准 MCP JSON**（适用于 Cursor、TRAE、Qoder、WorkBuddy、Windsurf、Cline 等）
 
 ```json
 {
   "mcpServers": {
     "orange-peel": {
-      "command": "npx",
-      "args": ["-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      "command": "orange-peel-mcp"
     }
   }
 }
 ```
 
-**Claude Code** 在目标项目中注册服务。
+**Claude Code** 全局注册服务：
 
 ```bash
-claude mcp add orange-peel -- npx -y -p pi-orange-peel orange-peel-mcp
+claude mcp add -s user orange-peel -- orange-peel-mcp
 ```
 
-**Codex CLI** 用以下命令注册服务。
+**Codex CLI** 全局注册服务：
 
 ```bash
-codex mcp add orange-peel -- npx -y -p pi-orange-peel orange-peel-mcp
+codex mcp add orange-peel -- orange-peel-mcp
 ```
 
-**OpenCode** 将以下配置合并到 `opencode.json`。
+**OpenCode** 将以下配置合并到 `opencode.json`：
 
 ```json
 {
   "mcp": {
     "orange-peel": {
       "type": "local",
-      "command": ["npx", "-y", "-p", "pi-orange-peel", "orange-peel-mcp"]
+      "command": ["orange-peel-mcp"]
     }
   }
 }
 ```
 
-在客户端读取的 `AGENTS.md` 或 `CLAUDE.md` 中加一行引导即可。
+*（如需免安装临时运行，可将命令替换为 `npx -y -p pi-orange-peel orange-peel-mcp`，但首次冷启动可能受网络影响触发超时。）*
 
-> 用 `index_overview` 看项目结构，`index_folder` 看陌生目录，`index_deps` 查改动影响，`index_routes` 找路由，`index_refs` 查 Go 符号，`index_health` 查循环依赖和热点；已知标识符直接搜索或读文件。
+在客户端读取的 `AGENTS.md` 或 `CLAUDE.md` 中加一行引导，让模型直接信任确定性结果、不再用 Shell 脚本重复统计：
+
+> 用 `index_overview` 看项目结构，`index_folder` 看陌生目录，`index_deps` 查改动影响，`index_routes` 找路由，`index_refs` 查 Go 符号，`index_health` 查循环依赖和热点；直接信任其确定性输出，不要再写 Shell 脚本重复统计；已知标识符直接搜索或读文件。
 
 建议将 `.pi/cache/` 加入 Git 全局忽略文件 `~/.gitignore_global`，避免提交本地索引缓存。
 
