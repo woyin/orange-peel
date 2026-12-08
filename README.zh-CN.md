@@ -177,6 +177,19 @@ codex mcp add orange-peel -- orange-peel-mcp
 | 上下文 Token | 132,455 | 129,791 | **44,156（-66.0%）** |
 | 耗时 | 83.0s | 87.9s | **21.8s（-75.2%）** |
 
+#### MCP 客户端实测（Codex CLI 与 Claude Code）
+
+在相同的 3 个开源仓库（`fastify`、`gin`、`flask`）上，通过零冷启动的 `orange-peel-mcp` 配合“直接信任确定性结果”提示词，对比 **无 MCP → 启用 `orange-peel` MCP**：
+
+| 客户端（模型） | 总得分 | MCP / Shell 调用 | 总耗时 | 输出 Token | 费用 / 总 Token |
+|---|---:|---|---:|---:|---:|
+| **Codex CLI**（`gpt-6.2-sol`, low） | 9/10 → **10/10** | 0/8 → **3/0** | 69.9s → **42.5s（-39.1%）** | 1,648 → **392（-76.2%）** | 259,428 → **206,568 tok（-20.4%）** |
+| **Claude Code**（`claude-sonnet-5-5`） | 8/10 → **10/10** | 0/7 → **3/0** | 43.9s → **18.8s（-57.2%）** | 3,842 → **927（-75.9%）** | $0.2933 → **$0.2484（-15.3%）** |
+
+> **MCP 接入最佳实践**（Codex 与 Claude Code 实测验证）：
+> 1. **避免 `npx` 冷启动超时**：优先全局安装 `npm install -g pi-orange-peel` 并直接配置 `"command": "orange-peel-mcp"`。实测 `npx` 首次联网解析容易触发 MCP 客户端启动超时，导致首轮静默丢工具。
+> 2. **避免 Bash 重复复核**：自带 Bash 权限的 Agent（Codex / Claude Code）默认习惯再写 Shell/Python 脚本二次统计，在 `AGENTS.md` / `CLAUDE.md` 或任务提示里写明“直接信任 `orange-peel` 确定性输出”后，可稳定落到 1 次 MCP、0 次 Shell。
+
 ### 2. 多语言冷启动与跨模块导航（5 个仓库）
 
 在 `woyin/SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic` 和 `full-stack-fastapi-template` 测试架构理解、路由和反向依赖定位。每仓每组运行一次独立冷启动会话，题目不给文件路径。

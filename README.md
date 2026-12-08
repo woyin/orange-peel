@@ -169,6 +169,19 @@ Each cell follows **No ext → v0.5.0 → v0.6.0**. Percent changes compare v0.6
 | `flask` (Python, 83 files) | 4/4 → 4/4 → 4/4 | 12 → 15 → 1 | 8 → 1 → 0 | 24,322 → 11,005 → 516 | 59,203 → 37,450 → 14,692 | 30.0s → 26.6s → 7.8s |
 | **Total (3 repos)** | **9/10 → 9/10 → 10/10** | **37 → 47 → 3 (-93.6%)** | **18 → 10 → 0 (-100%)** | **62,032 → 47,551 → 1,938 (-95.9%)** | **132,455 → 129,791 → 44,156 (-66.0%)** | **83.0s → 87.9s → 21.8s (-75.2%)** |
 
+#### MCP Client Verification (Codex CLI & Claude Code)
+
+Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP with zero-cold-start `orange-peel-mcp` and explicit trust-deterministic guidance (**No MCP → `orange-peel` MCP**):
+
+| Client (Model) | Score | MCP / Shell calls | Wall time | Output tokens | Cost / Total tokens |
+|---|---:|---|---:|---:|---:|
+| **Codex CLI** (`gpt-6.2-sol`, low) | 9/10 → **10/10** | 0/8 → **3/0** | 69.9s → **42.5s (-39.1%)** | 1,648 → **392 (-76.2%)** | 259,428 → **206,568 tok (-20.4%)** |
+| **Claude Code** (`claude-sonnet-5-5`) | 8/10 → **10/10** | 0/7 → **3/0** | 43.9s → **18.8s (-57.2%)** | 3,842 → **927 (-75.9%)** | $0.2933 → **$0.2484 (-15.3%)** |
+
+> **MCP Best Practices** (verified on both clients):
+> 1. **Avoid `npx` cold-start timeouts**: Install globally (`npm install -g pi-orange-peel`) and configure `"command": "orange-peel-mcp"`. On first run, `npx` network resolution can exceed MCP client startup timeouts and silently drop the server on turn 1.
+> 2. **Prevent redundant Bash recounting**: Bash-capable MCP agents often re-run shell/Python scripts to verify MCP output unless told to trust `orange-peel`'s deterministic results in `AGENTS.md` / `CLAUDE.md` or the task prompt.
+
 ### 2. Multi-Language Cold-Start Navigation
 
 Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes, or reverse dependencies without file-path hints.
