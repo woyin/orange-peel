@@ -121,12 +121,23 @@ export function formatAblationMarkdown(results) {
 const coreTools = "read,grep,find,ls";
 const indexTools = `${coreTools},index_overview,index_folder,index_deps,index_routes,index_refs,index_health`;
 
+export function resolveBaseExtensions(config) {
+  const list = [];
+  if (typeof config?.gatewaysExt === "string" && config.gatewaysExt.trim()) list.push(config.gatewaysExt);
+  if (Array.isArray(config?.baseExtensions)) {
+    for (const ext of config.baseExtensions) {
+      if (typeof ext === "string" && ext.trim()) list.push(ext);
+    }
+  }
+  return [...new Set(list.map(ext => path.resolve(ext)))];
+}
+
 async function runArm(config, benchmarkCase, arm) {
   const { cwd, prompt, expected } = benchmarkCase;
   const tools = arm === "noExt" ? coreTools : config[`${arm}Tools`] ?? indexTools;
   const args = ["-p", "--mode", "json", "--no-session", "--no-extensions", "--no-skills", "--no-mcp",
-    "--no-context-files", "--model", config.model, "--tools", Array.isArray(tools) ? tools.join(",") : tools,
-    "--extension", path.resolve(config.gatewaysExt)];
+    "--no-context-files", "--model", config.model, "--tools", Array.isArray(tools) ? tools.join(",") : tools];
+  for (const ext of resolveBaseExtensions(config)) args.push("--extension", ext);
   if (config.thinking !== undefined) args.push("--thinking", config.thinking);
   if (arm !== "noExt") args.push("--extension", path.resolve(config[`${arm}Ext`]));
   args.push(prompt);
