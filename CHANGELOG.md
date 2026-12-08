@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-08
+
+- Add `index_health` in Pi and MCP and `/index-health` in Pi for deterministic, 0-token architecture health checks. Detect file and folder dependency cycles with Tarjan strongly connected components, filter self-loops, and display up to five shortest cycles per category. Report high fan-in hotspots for files and Go packages with separate production and test importer accounting, and flag files with at least 800 lines by default.
+- Add the reusable 3-arm ablation benchmark runner `docs/benchmarks/run-ablation.mjs` and unit tests in `test/ablation-runner.test.ts` and `test/health.test.ts`.
+
 ## [0.5.0] - 2026-12-08
 
 - Resolve JS/TS imports through nested configs, workspace config inheritance, and npm/pnpm package entry points.

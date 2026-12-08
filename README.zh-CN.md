@@ -14,7 +14,7 @@
 - **0-token 确定性维护**：在 Pi 进程内直接解析，在 `session_start` 以及每次成功的 `write` / `edit` 工具调用后自动增量更新。
 - **缓存外置与原子写入**：索引持久化至 `<cwd>/.pi/cache/project-index.json`（临时文件原子替换），可随时删除重建。
 - **零外部运行时依赖**：仅使用 Node.js 内置模块与 Pi 自带的 TypeBox 运行时。
-- **轻量上下文 + 按需查询**：在 `before_agent_start` 注入不超过 1000 字符的顶层项目地图，并开放 6 个按需查询工具，避免把全量索引塞进上下文。
+- **轻量上下文 + 按需查询**：在 `before_agent_start` 注入不超过 1000 字符的顶层项目地图，并开放 7 个按需工具，避免把全量索引塞进上下文。
 
 ## 安装与加载
 
@@ -77,7 +77,7 @@ pi -e npm:pi-orange-peel
   ```
 
 > 提示：在 Claude Code / Codex / OpenCode 中，可在全局 `AGENTS.md` / `CLAUDE.md` 增加一行引导，让模型在合适场景调用 MCP 索引工具：  
-> `When index_deps, index_routes, index_refs, or index_folder tools are available, prefer them for reverse impact (importedBy), web URL routing, Go symbol references, and unfamiliar directory exports; use grep/read directly for known identifiers.`
+> `Prefer index_deps for reverse impact (importedBy), index_routes for web routing, index_refs for Go symbol references, and index_folder for unfamiliar directory exports. Use index_health to audit architecture for circular dependencies, fan-in hotspots, and large files. Use grep/read directly for known identifiers.`
 
 ## 命令与工具
 
@@ -89,8 +89,9 @@ pi -e npm:pi-orange-peel
 | `/index-status` | 显示已索引文件数、目录数与缓存路径。 |
 | `/index-export [path]` | 导出含 Mermaid 目录依赖图的 `PROJECT_INDEX.md`（目标文件必须尚不存在，避免误覆盖）。 |
 | `/index-clean-legacy [--apply] [--include-configs]` | 扫描并清理旧版侵入式 `PROJECT_INDEX.md`、`FOLDER_INDEX.md` 与源码顶部自指文件头（默认只读预览）。 |
+| `/index-health` | 在 Pi 中显示循环依赖、高扇入热点和大文件。 |
 
-### 模型工具
+### 模型工具（Pi 和 MCP）
 
 | 工具 | 用途 |
 |---|---|
@@ -99,6 +100,7 @@ pi -e npm:pi-orange-peel
 | `index_deps` | 查询单文件或 Go 包目录的正向依赖（`imports`）与反向引用（`importedBy`）。 |
 | `index_routes` | 按 URL 路径和可选的 HTTP 方法查找页面或 API 路由候选。 |
 | `index_refs` | 查找 Go 符号的声明、候选引用或接口实现候选。 |
+| `index_health` | 无需调用模型即可检查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认至少 800 行）。 |
 | `index_refresh` | 触发增量或全量刷新。 |
 
 扩展会在 `before_agent_start` 时填充 `systemPromptOptions.sections.project_index`（≤1000 字符）。对于多目录或依赖复杂的仓库，还会按技术栈动态注入 `promptGuidelines`（仅 Go 仓库提示 `index_refs`，并明确已知标识符优先直用 `grep`/`read`）；对于小而扁平的仓库（<45 文件、≤4 目录、≤3 条跨目录边），仅注入项目地图而不强推重工具，避免额外开销。
@@ -140,6 +142,19 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## A/B 对比实测数据
+
+### v0.6.0 架构健康检查基准测试（`fastify`、`gin`、`flask`）
+
+各列按 **无扩展 → v0.5.0 → v0.6.0** 排列。降幅以 v0.5.0 为基准。
+
+| 仓库 | 得分 | 工具调用 | 搜索 | 工具返回字符数 | 上下文 Token | 耗时 |
+|---|---:|---:|---:|---:|---:|---:|
+| `fastify`（JS/TS，300 个文件） | 2/3 → 2/3 → 3/3 | 13 → 20 → 1 | 5 → 5 → 0 | 26,384 → 23,788 → 793 | 39,902 → 55,095 → 14,785 | 27.9s → 34.1s → 7.6s |
+| `gin`（Go，99 个文件） | 3/3 → 3/3 → 3/3 | 12 → 12 → 1 | 5 → 4 → 0 | 11,326 → 12,758 → 629 | 33,350 → 37,246 → 14,679 | 25.1s → 27.3s → 6.4s |
+| `flask`（Python，83 个文件） | 4/4 → 4/4 → 4/4 | 12 → 15 → 1 | 8 → 1 → 0 | 24,322 → 11,005 → 516 | 59,203 → 37,450 → 14,692 | 30.0s → 26.6s → 7.8s |
+| **3 个仓库合计** | **9/10 → 9/10 → 10/10** | **37 → 47 → 3 (-93.6%)** | **18 → 10 → 0 (-100%)** | **62,032 → 47,551 → 1,938 (-95.9%)** | **132,455 → 129,791 → 44,156 (-66.0%)** | **83.0s → 87.9s → 21.8s (-75.2%)** |
+
+可使用 [三组消融评测脚本](docs/benchmarks/run-ablation.mjs) 运行同类对照。
 
 ### v0.5.0：`index_folder` 有界分页与自适应引导实测（4 仓库三臂对照）
 

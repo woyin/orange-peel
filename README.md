@@ -14,7 +14,7 @@ Traditional AI index systems inject self-referential comment headers into every 
 - **0-token incremental maintenance**: Runs deterministically inside the Pi process on `session_start` and after successful `write`/`edit` tool calls.
 - **Externalized atomic cache**: Persists index data to `<cwd>/.pi/cache/project-index.json` using atomic temp-file writes; delete anytime to rebuild.
 - **Zero runtime dependencies**: Uses only Node.js built-ins and Pi's bundled TypeBox runtime.
-- **Compact context + on-demand tools**: Injects a bounded (≤1000 chars) top-level repository map into `before_agent_start` and exposes targeted query tools so the agent fetches details only when needed.
+- **Compact context + on-demand tools**: Injects a bounded (≤1000 chars) top-level repository map into `before_agent_start` and exposes seven on-demand tools so the agent fetches details only when needed.
 
 ## Installation
 
@@ -77,7 +77,7 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
   ```
 
 > Tip for Claude Code / Codex / OpenCode: Add one line to your global `AGENTS.md` / `CLAUDE.md` so the agent actively uses the MCP tools:  
-> `When index_deps, index_routes, index_refs, or index_folder tools are available, prefer them for reverse impact (importedBy), web URL routing, Go symbol references, and unfamiliar directory exports; use grep/read directly for known identifiers.`
+> `Prefer index_deps for reverse impact (importedBy), index_routes for web routing, index_refs for Go symbol references, and index_folder for unfamiliar directory exports. Use index_health to audit architecture for circular dependencies, fan-in hotspots, and large files. Use grep/read directly for known identifiers.`
 
 ## Commands & Tools
 
@@ -89,8 +89,9 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
 | `/index-status` | Show indexed file count, folder count, and cache file location. |
 | `/index-export [path]` | Export a human-readable `PROJECT_INDEX.md` with a Mermaid folder dependency graph (refuses to overwrite existing files). |
 | `/index-clean-legacy [--apply] [--include-configs]` | Scan and remove legacy intrusive `PROJECT_INDEX.md`, `FOLDER_INDEX.md`, and top-of-file self-referential headers (dry-run by default). |
+| `/index-health` | Show circular dependencies, high fan-in hotspots, and large files in Pi. |
 
-### LLM Tools
+### LLM Tools (Pi and MCP)
 
 | Tool | Purpose |
 |---|---|
@@ -99,6 +100,7 @@ Run `/reload` inside an existing Pi session to load updates, or `pi update --ext
 | `index_deps` | Query `imports`, `importedBy`, or `both` for a file or Go package directory. |
 | `index_routes` | Find page or API route candidates by URL path and optional HTTP method. |
 | `index_refs` | Find Go symbol declarations and candidate references or interface implementations. |
+| `index_health` | Audit file and folder dependency cycles, file and Go package fan-in hotspots, and large files (800+ lines by default) without a model call. |
 | `index_refresh` | Trigger an incremental or full re-index. |
 
 On `before_agent_start`, `orange-peel` populates `systemPromptOptions.sections.project_index` (≤1000 chars). For multi-folder or dependency-rich repositories, it also adds a tailored `promptGuidelines` rule (including `index_refs` only in Go repos and reminding the model to use `grep`/`read` directly for known identifiers); small flat repositories (<45 files, ≤4 folders, ≤3 cross-folder edges) receive the map alone to avoid unnecessary tool overhead.
@@ -140,6 +142,19 @@ node scripts/clean-legacy-index.mjs /path/to/your-project --apply --include-conf
 ```
 
 ## Benchmark Results
+
+### v0.6.0 Architecture Health Audit Benchmark (`fastify`, `gin`, `flask`)
+
+Each column follows **No ext → v0.5.0 → v0.6.0**. Reductions are relative to v0.5.0.
+
+| Repository | Score | Tool calls | Searches | Tool chars | Context tokens | Time |
+|---|---:|---:|---:|---:|---:|---:|
+| `fastify` (JS/TS, 300 files) | 2/3 → 2/3 → 3/3 | 13 → 20 → 1 | 5 → 5 → 0 | 26,384 → 23,788 → 793 | 39,902 → 55,095 → 14,785 | 27.9s → 34.1s → 7.6s |
+| `gin` (Go, 99 files) | 3/3 → 3/3 → 3/3 | 12 → 12 → 1 | 5 → 4 → 0 | 11,326 → 12,758 → 629 | 33,350 → 37,246 → 14,679 | 25.1s → 27.3s → 6.4s |
+| `flask` (Python, 83 files) | 4/4 → 4/4 → 4/4 | 12 → 15 → 1 | 8 → 1 → 0 | 24,322 → 11,005 → 516 | 59,203 → 37,450 → 14,692 | 30.0s → 26.6s → 7.8s |
+| **Total (3 repos)** | **9/10 → 9/10 → 10/10** | **37 → 47 → 3 (-93.6%)** | **18 → 10 → 0 (-100%)** | **62,032 → 47,551 → 1,938 (-95.9%)** | **132,455 → 129,791 → 44,156 (-66.0%)** | **83.0s → 87.9s → 21.8s (-75.2%)** |
+
+Run similar comparisons with the reusable 3-arm ablation harness. [`docs/benchmarks/run-ablation.mjs`](docs/benchmarks/run-ablation.mjs)
 
 ### v0.5.0: Bounded `index_folder` & adaptive guideline (4-repo 3-arm check)
 
