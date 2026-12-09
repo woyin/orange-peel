@@ -64,6 +64,34 @@ test("MCP handler supports initialize, tools/list, and all 7 index tools", async
   assert.equal((unknown?.error as { code: number }).code, -32601);
 });
 
+test("MCP preserves notification, default argument, and tool error responses", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-contract-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const handle = createMcpHandler(root);
+  const textResponse = (id: number | null, text: string, isError = false) => ({
+    jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) },
+  });
+
+  assert.deepEqual(await handle({ id: 0, method: "ping" }), { jsonrpc: "2.0", id: 0, result: {} });
+  assert.equal(await handle({ method: "notifications/cancelled" }), null);
+  assert.equal(await handle({ method: "unknown" }), null);
+  assert.deepEqual(await handle({ method: "tools/call" }), textResponse(null, "Unknown tool: ", true));
+  assert.deepEqual(await handle({ id: 1, method: "tools/call", params: { name: "other" } }),
+    textResponse(1, "Unknown tool: other", true));
+  assert.match(JSON.stringify(await handle({ id: 2, method: "tools/call", params: { name: "index_refs" } })),
+    /symbol/i);
+
+  const invalidRoot = path.join(root, "file.ts");
+  await writeFile(invalidRoot, "");
+  const result = await handle({ id: 3, method: "tools/call", params: {
+    name: "index_overview", arguments: { cwd: invalidRoot },
+  } });
+  const errorText = (result?.result as { content: Array<{ text: string }> }).content[0].text;
+  assert.match(errorText, /^Error: ENOTDIR:/);
+  assert.ok(errorText.includes(invalidRoot));
+  assert.deepEqual(result, textResponse(3, errorText, true));
+});
+
 test("MCP route queries find handlers and reflect route edits", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-routes-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -104,15 +132,19 @@ test("MCP stdio process responds cleanly to newline-delimited JSON-RPC", async t
     });
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n");
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    child.stdin.write("  \n{\n");
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "index_overview", arguments: {} } }) + "\n");
     child.stdin.end();
   });
 
   const responses = output.trim().split("\n").map(line => JSON.parse(line));
-  assert.equal(responses.length, 2);
+  assert.equal(responses.length, 3);
   assert.equal(responses[0].id, 1);
-  assert.equal(responses[1].id, 2);
-  assert.match(responses[1].result.content[0].text, /1 files/);
+  assert.deepEqual(responses[1], {
+    jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" },
+  });
+  assert.equal(responses[2].id, 2);
+  assert.match(responses[2].result.content[0].text, /1 files/);
 });
 
 test("MCP queries reuse unchanged caches and reflect external edits", async t => {

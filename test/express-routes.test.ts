@@ -72,6 +72,36 @@ test("discovers literal Express app routes and ignores comments and strings", as
   assert.equal(routes.some(route => route.route === "/commented" || route.route === "/in-string"), false);
 });
 
+test("Express preserves route locations after regexes, division and multiline templates", async t => {
+  const root = await project(t, {
+    "index.js": lines(
+      "const express = require('express');",
+      "const app = express();",
+      "const router = express.Router();",
+      String.raw`const pattern = /app.get('\/hidden', handler)[/]\//;`,
+      "const ratio = (12 / 3) / 2;",
+      "const template = `first line",
+      "app.get('/hidden-template', handler)",
+      "last line`;",
+      "/* app.get('/hidden-comment', handler); */",
+      "app.get(['/items', '/items/:id'], [auth, handler]);",
+      "app.route('/entry').get(handler).post();",
+      "app.use(['/v1', '/v2'], router);",
+      "router.get('/nested', handler);",
+      "function handler(req, res) {}",
+    ),
+  });
+  const routes = await expressRoutes(root, [entry("index.js")]);
+  assert.deepEqual(routes.map(({ route, file, line, methods }) => [route, file, line, methods]), [
+    ["/entry", "index.js", 11, ["POST"]],
+    ["/entry", "index.js", 14, ["GET"]],
+    ["/items", "index.js", 14, ["GET"]],
+    ["/items/:id", "index.js", 14, ["GET"]],
+    ["/v1/nested", "index.js", 14, ["GET"]],
+    ["/v2/nested", "index.js", 14, ["GET"]],
+  ]);
+});
+
 test("mounts CommonJS routers and resolves handler object properties to their functions", async t => {
   const root = await project(t, {
     "index.js": lines(
@@ -157,6 +187,71 @@ test("mounts CommonJS routers and resolves handler object properties to their fu
     [byRoute(routes, "/inline")?.file, byRoute(routes, "/inline")?.line],
     ["handlers.js", 1],
   );
+});
+
+test("recognizes Express router constructors from mixed imports and require forms", async t => {
+  const source = lines(
+    "import factory, { Router as createRouter } from 'express';",
+    "import * as Express from 'express';",
+    "const { Router: createCommonJsRouter } = require('express');",
+    "const memberRouter = require('express').Router;",
+    "const app = factory();",
+    "const esm = createRouter();",
+    "const namespace = Express.Router();",
+    "const commonJs = createCommonJsRouter();",
+    "const member = memberRouter();",
+    "app.use('/esm', esm);",
+    "app.use('/namespace', namespace);",
+    "app.use('/common-js', commonJs);",
+    "app.use('/member', member);",
+    "esm.get('/', (req, res) => {});",
+    "namespace.get('/', (req, res) => {});",
+    "commonJs.get('/', (req, res) => {});",
+    "member.get('/', (req, res) => {});",
+  );
+  const root = await project(t, { "app.js": source });
+  const routes = await expressRoutes(root, [entry("app.js")]);
+  assert.deepEqual(routes.map(route => [route.route, route.file, route.line]).sort(), [
+    ["/common-js/", "app.js", 16],
+    ["/esm/", "app.js", 14],
+    ["/member/", "app.js", 17],
+    ["/namespace/", "app.js", 15],
+  ]);
+});
+
+test("reports CommonJS object export locations when a line is available", async t => {
+  const sources = {
+    "app.js": lines(
+      "const express = require('express');",
+      "const handlers = require('./handlers');",
+      "const app = express();",
+      "app.get('/short', handlers.short);",
+      "app.get('/alias', handlers.alias);",
+      "app.get('/method', handlers.method);",
+      "app.get('/inline', handlers.inline);",
+    ),
+    "handlers.js": lines(
+      "function short(req, res) {}",
+      "function actual(req, res) {}",
+      "module.exports = {",
+      "short,",
+      "alias: actual,",
+      "method(req, res) {},",
+      "inline: (req, res) => {},",
+      "};",
+    ),
+  };
+  const root = await project(t, sources);
+  const routes = await expressRoutes(root, Object.keys(sources).map(file => entry(file)));
+  assert.deepEqual(["short", "alias", "method", "inline"].map(name => {
+    const route = byRoute(routes, `/${name}`);
+    return [route?.route, route?.file, route?.line, route?.methods];
+  }), [
+    ["/short", "handlers.js", 1, ["GET"]],
+    ["/alias", "handlers.js", undefined, ["GET"]],
+    ["/method", "handlers.js", 6, ["GET"]],
+    ["/inline", "handlers.js", undefined, ["GET"]],
+  ]);
 });
 
 test("mounts ESM named and default routers, including nested routers", async t => {
@@ -248,6 +343,17 @@ test("does not follow symlinks or entry paths outside the indexed root", async t
     entry("real/main.js"),
   ]);
   assert.deepEqual(routes.map(route => route.route), ["/real"]);
+});
+
+test("skips stale entries alongside readable Express sources in the same scan", async t => {
+  const root = await project(t, {
+    "src/index.js": lines("const express = require('express');", "const app = express();", "app.get('/live', handler);"),
+    "src/empty.js": "",
+    "file.js": "",
+  });
+  const files = ["src/index.js", "src/removed.js", "src/empty.js", "missing/a.js", "missing/b.js", "file.js/nested.js"];
+  const routes = await expressRoutes(root, files.map(file => entry(file)));
+  assert.deepEqual(routes.map(({ route, file }) => [route, file]), [["/live", "src/index.js"]]);
 });
 
 test("reports non-ENOENT read failures instead of hiding them", async t => {

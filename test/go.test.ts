@@ -177,6 +177,72 @@ test("Go symbols record functions, methods, types, variables, and constants", ()
   });
 });
 
+test("Go grouped declarations preserve line numbers and ignore literals and nested declarations", () => {
+  const lines = [
+    "package example",
+    'import explicit "example.com/first"',
+    "import (",
+    "  . `example.com/dot`",
+    '  _ "example.com/side-effect"',
+    '  "example.com/implicit"',
+    ")",
+    "const (",
+    "  Note = `raw text",
+    "var Fake = 1",
+    "func Fake() {([",
+    "`",
+    "  AfterNote = 2",
+    ")",
+    "var (",
+    "  Factory = func() int {",
+    "    var nested = 1",
+    "    return nested",
+    "  }",
+    "  Next = 0",
+    ")",
+    "type (",
+    "  Reader interface {",
+    "    Parent",
+    "    qualified.External",
+    "    Read() error",
+    "  }",
+    "  Store struct {",
+    "    *Local",
+    "    qualified.External",
+    '    Name string `json:"}"`',
+    "  }",
+    ")",
+    "func (s *Store) Read() error { return nil }",
+  ];
+  const expected = {
+    package: "example",
+    importAliases: { explicit: "example.com/first", ".": "example.com/dot", _: "example.com/side-effect" },
+    symbols: [
+      { name: "Note", kind: "const", line: 9 },
+      { name: "AfterNote", kind: "const", line: 13 },
+      { name: "Factory", kind: "var", line: 16 },
+      { name: "Next", kind: "var", line: 20 },
+      { name: "Reader", kind: "type", line: 23, methods: ["Read"], embeds: ["Parent"] },
+      { name: "Store", kind: "type", line: 28, embeds: ["Local"] },
+      { name: "Read", kind: "method", line: 34, receiver: "Store" },
+    ],
+  };
+  assert.deepEqual(analyzeGo(lines.join("\n")), expected);
+  // The existing bare-member matcher leaves the carriage return in CRLF lines.
+  const crlfSymbols = expected.symbols.map(({ embeds, ...symbol }) => symbol);
+  assert.deepEqual(analyzeGo(lines.join("\r\n")), { ...expected, symbols: crlfSymbols });
+});
+
+test("Go indexes the name of an unfinished type without guessing its members", () => {
+  const source = "\npackage draft\ntype Reader interface {\n  Read() error\n";
+  assert.deepEqual(analyzeGo(source), {
+    package: "draft",
+    importAliases: {},
+    symbols: [{ name: "Reader", kind: "type", line: 3 }],
+  });
+  assert.deepEqual(analyzeGo(""), { importAliases: {}, symbols: [] });
+});
+
 test("index_refs finds same-package, qualified, dot-imported, and method references", async t => {
   const { indexer } = await fixture(t);
   await indexer.refresh();

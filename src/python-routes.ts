@@ -1,5 +1,6 @@
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
+import { readRouteSource } from "./route-source.ts";
 import type { FileEntry, FrameworkRoute } from "./types.ts";
 
 /**
@@ -98,11 +99,6 @@ function fastapiKey(file: string, name: string): string {
 
 function djangoKey(file: string): string {
   return DJANGO + "\u0000" + file;
-}
-
-function missing(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR";
 }
 
 /** Replace comments and string bodies with spaces, keeping offsets and newlines. */
@@ -464,37 +460,9 @@ function effectivePrefixes(nodes: Map<string, string | null>, edges: Edge[]): Ma
 async function readSource(base: string, entry: FileEntry, directories: Map<string, Promise<boolean>>): Promise<SourceScan | undefined> {
   if (path.isAbsolute(entry.path)) return undefined;
   const absolute = path.join(base, entry.path);
-  if (absolute !== base && !absolute.startsWith(base + path.sep)) return undefined;
-  if (!(await directoryInside(base, path.dirname(absolute), directories))) return undefined;
-  try {
-    // lstat, not stat: a replacement symlink is not an indexed regular file.
-    const info = await lstat(absolute);
-    if (!info.isFile()) return undefined;
-    const text = await readFile(absolute, "utf8");
-    return { entry, text, code: maskPython(text), lineStarts: measureLines(text) };
-  } catch (error) {
-    if (missing(error)) return undefined;
-    throw error;
-  }
-}
-
-/** True when every component from the canonical root down to `folder` is a real directory. */
-async function directoryInside(base: string, folder: string, cache: Map<string, Promise<boolean>>): Promise<boolean> {
-  if (folder === base) return true;
-  if (!folder.startsWith(base + path.sep)) return false;
-  const cached = cache.get(folder);
-  if (cached) return cached;
-  const pending = (async () => {
-    if (!(await directoryInside(base, path.dirname(folder), cache))) return false;
-    try {
-      return (await lstat(folder)).isDirectory();
-    } catch (error) {
-      if (missing(error)) return false;
-      throw error;
-    }
-  })();
-  cache.set(folder, pending);
-  return pending;
+  const text = await readRouteSource(base, absolute, directories);
+  if (text === undefined) return undefined;
+  return { entry, text, code: maskPython(text), lineStarts: measureLines(text) };
 }
 
 async function readSources(root: string, files: FileEntry[]): Promise<SourceScan[]> {

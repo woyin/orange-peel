@@ -67,6 +67,18 @@ test("Python, Go, and Rust extract imports and public symbols", () => {
   ].join("\n"), "Rust"), { imports: ["local", "public", "std::fs"], exports: ["COUNT", "Data", "public", "run"] });
 });
 
+test("preserves literal boundaries and nested comments during source analysis", () => {
+  const cases = [
+    ["Python", '"""\nimport ignored\n\"\"\"\nimport os\ndef run(): pass', ["os"], ["run"]],
+    ["JavaScript", 'const text = "escaped \\\" export const Ghost = 1";\r\n/* hidden */ export const visible = 1; // comment', [], ["visible"]],
+    ["Rust", "/* outer /* nested */ use hidden; */ pub fn read<'a>() {}", [], ["read"]],
+    ["PHP", "#[Attribute]\n# use Hidden;\nuse App\\Visible;\npublic function run() {}", ["App\\Visible"], ["run"]],
+  ] as const;
+  for (const [language, source, imports, exports] of cases) {
+    assert.deepEqual(analyzeSource(source, language), { imports, exports }, language);
+  }
+});
+
 test("basic extraction for each remaining language", () => {
   const cases = [
     [".java", "import java.io.File;\npublic class Reader {}", "java.io.File", "Reader"],

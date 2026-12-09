@@ -161,3 +161,212 @@ test("React Router ignores symlinked configs, data-mode route modules, and weak 
   await symlink(path.join(outside, "routes.ts"), path.join(root, "app/routes.ts"));
   assert.deepEqual(await reactRouterRoutes(root, files), []);
 });
+
+test("React Router evaluates static config exports and preserves route order and locations", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import unused, { type RouteConfig, route as namedRoute } from "@react-router/dev/routes";',
+      'const { index: home, relative } = require("@react-router/dev/routes");',
+      'const rr = require("@react-router/dev/routes");',
+      'const cycle = cycle;',
+      'const base = { path: "original", file: "./pages/explicit?raw#fragment" };',
+      'const nested = () => rr.route("child", "pages/child.tsx");',
+      'export default function config() {',
+      '  return [',
+      '    relative("//docs//", [home("pages/home"), nested(), cycle]),',
+      '    { ...base, path: "edited", lazy: () => import("./pages/ignored") },',
+      '    { path: "ignored", index: 1, file: "pages/index.tsx", children: [namedRoute("sibling", "pages/sibling.tsx")] },',
+      '    { path: "group", index: false, children: [{ path: "lazy", lazy: () => wrap(import("./pages/lazy")) }] },',
+      '    { meta: "ignored" }, unused(),',
+      '  ];',
+      '}',
+    ].join("\n"),
+    "app/pages/home/index.tsx": page,
+    "app/pages/explicit.tsx": page,
+    "app/pages/explicit.ts": page,
+  });
+  assert.deepEqual(await reactRouterRoutes(root, files), [
+    { framework: "React Router", kind: "page", route: "/", file: "app/pages/index.tsx", line: 11 },
+    { framework: "React Router", kind: "page", route: "/docs", file: "app/pages/home/index.tsx", line: 9 },
+    { framework: "React Router", kind: "page", route: "/docs/child", file: "app/pages/child.tsx", line: 6 },
+    { framework: "React Router", kind: "page", route: "/edited", file: "app/pages/explicit.tsx", line: 10 },
+    { framework: "React Router", kind: "page", route: "/group/lazy", file: "app/pages/lazy", line: 12 },
+    { framework: "React Router", kind: "page", route: "/sibling", file: "app/pages/sibling.tsx", line: 11 },
+  ]);
+});
+
+test("React Router retains truthiness and lazy file discovery for static route objects", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import "@react-router/dev/routes";',
+      'const wrapped = ({ path: "parent", children: [',
+      '  { path: "ignored", index: "yes", file: "string.tsx" },',
+      '  { path: "zero", index: 0, file: "zero.tsx" },',
+      '  { path: "null", index: null, file: "null.tsx" },',
+      '  { path: "unknown", index: runtime, file: "unknown.tsx" },',
+      '  { path: "ignored", index: {}, file: "object.tsx" },',
+      '  { path: "empty", index: "", file: "empty.tsx" },',
+      '  { path: "array", lazy: () => [placeholder, import("array.tsx")] },',
+      '  { path: "member", lazy: () => import("member.tsx").default },',
+      '  { path: "object", lazy: () => ({ loader: import("payload.tsx") }) },',
+      '  { path: "spread", lazy: () => [...import("spread.tsx")] },',
+      '  { path: "dynamic", lazy: () => import(runtime) },',
+      '  { path: "plain" },',
+      '] });',
+      'export default wrapped;',
+    ].join("\n"),
+  });
+  assert.deepEqual(summary(await reactRouterRoutes(root, files)), [
+    "React Router page /parent app/object.tsx",
+    "React Router page /parent app/string.tsx",
+    "React Router page /parent/array app/array.tsx",
+    "React Router page /parent/empty app/empty.tsx",
+    "React Router page /parent/member app/member.tsx",
+    "React Router page /parent/null app/null.tsx",
+    "React Router page /parent/object app/payload.tsx",
+    "React Router page /parent/spread app/spread.tsx",
+    "React Router page /parent/unknown app/unknown.tsx",
+    "React Router page /parent/zero app/zero.tsx",
+  ]);
+});
+
+test("React Router handles escaped and template strings in typed config declarations", async t => {
+  const { root, files } = await fixture(t, {
+    "app/typed.ts": [
+      '#!/usr/bin/env node',
+      'import * as rr from "@react-router/dev/routes";',
+      '/* rr.route("commented", "page.tsx") */',
+      'export const pages = [',
+      '  rr?.route(`template`, "./pages/\\u0061\\x62"),',
+      '  (rr.route("escape\\/child", "pages/other")) as Route,',
+      '  rr.route("dynamic", `pages/${name}`),',
+      '];',
+      'export default pages;',
+    ].join("\n"),
+    "app/pages/ab.tsx": page,
+    "app/pages/other/index.js": page,
+  });
+  files[0].imports.push("@react-router/dev/routes");
+  assert.deepEqual(await reactRouterRoutes(root, files), [
+    { framework: "React Router", kind: "page", route: "/escape/child", file: "app/pages/other/index.js", line: 6 },
+    { framework: "React Router", kind: "page", route: "/template", file: "app/pages/ab.tsx", line: 5 },
+  ]);
+});
+
+test("React Router resolves lazy imports wrapped in callbacks and skips unresolved object values", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import "@react-router/dev/routes";',
+      'export default [',
+      '  { path: "callback", lazy: () => wrap(() => import("pages/callback")) },',
+      '  { path: "object", lazy: () => wrap({ fallback: runtime, loader: () => import("pages/object") }) },',
+      '  { lazy: () => import("pages/home") },',
+      '];',
+    ].join("\n"),
+    "app/pages/callback.tsx": page,
+    "app/pages/object.tsx": page,
+    "app/pages/home.tsx": page,
+  });
+  assert.deepEqual(summary(await reactRouterRoutes(root, files)), [
+    "React Router page / app/pages/home.tsx",
+    "React Router page /callback app/pages/callback.tsx",
+    "React Router page /object app/pages/object.tsx",
+  ]);
+});
+
+test("React Router keeps file-only routes and children-only groups under their parent", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import { route } from "@react-router/dev/routes";',
+      'export default [route("docs", "pages/docs.tsx", [',
+      '  { ...runtimeOptions, file: "pages/home.tsx" },',
+      '  { children: [{ path: "guide", file: "pages/guide.tsx" }] },',
+      '  { path: "ignored", index: true, file: "pages/index.tsx" },',
+      '])];',
+    ].join("\n"),
+  });
+  assert.deepEqual(await reactRouterRoutes(root, files), [
+    { framework: "React Router", kind: "page", route: "/docs", file: "app/pages/docs.tsx", line: 2 },
+    { framework: "React Router", kind: "page", route: "/docs", file: "app/pages/home.tsx", line: 3 },
+    { framework: "React Router", kind: "page", route: "/docs", file: "app/pages/index.tsx", line: 5 },
+    { framework: "React Router", kind: "page", route: "/docs/guide", file: "app/pages/guide.tsx", line: 4 },
+  ]);
+});
+
+test("React Router leaves runtime flags unresolved and ignores non-framework helper calls", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import * as rr from "@react-router/dev/routes";',
+      'const local = { route: customRoute };',
+      'export default [rr.route("docs", "pages/docs.tsx", [',
+      '  local.route("extra", "pages/extra.tsx"),',
+      '  { path: "call", index: isEnabled(), file: "pages/call.tsx" },',
+      '  { path: "member", index: options.isIndex, file: "pages/member.tsx" },',
+      '  { path: "dynamic", index: `${flag}`, file: "pages/dynamic.tsx" },',
+      '  { path: "unsupported", index: rr.configure(), file: "pages/unsupported.tsx" },',
+      '])];',
+    ].join("\n"),
+  });
+  assert.deepEqual(summary(await reactRouterRoutes(root, files)), [
+    "React Router page /docs app/pages/docs.tsx",
+    "React Router page /docs/call app/pages/call.tsx",
+    "React Router page /docs/dynamic app/pages/dynamic.tsx",
+    "React Router page /docs/member app/pages/member.tsx",
+    "React Router page /docs/unsupported app/pages/unsupported.tsx",
+  ]);
+});
+
+test("React Router resolves supported extensions in a stable fallback order", async t => {
+  const extensions = [".tsx", ".ts", ".jsx", ".js", ".mdx", ".mjs", ".cjs", ".mts", ".cts"];
+  const expected = new Map<string, string>([
+    ["exact", "pages/exact"],
+    ["preferred", "pages/preferred.tsx"],
+    ["dotted", "pages/dotted.md"],
+  ]);
+  const entries: [string, string][] = [
+    ["app/pages/exact.tsx", page], ["app/pages/preferred.ts", page], ["app/pages/dotted.md.tsx", page],
+  ];
+  for (const [i, extension] of extensions.entries()) {
+    expected.set(`file${i}`, `pages/file${i}${extension}`);
+    if (i < 5) expected.set(`dir${i}`, `pages/dir${i}/index${extension}`);
+  }
+  const declarations = [...expected].map(([name, target]) => {
+    if (name === "dotted") return 'route("dotted", "pages/dotted.md#anchor")';
+    entries.push([`app/${target}`, page]);
+    return `route("${name}", "pages/${name}")`;
+  });
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": 'import { route } from "@react-router/dev/routes";\nexport default [' +
+      [...declarations, 'route("empty", "#anchor")', 'route("versioned", "pages/v1.2/about")'].join(", ") + "];",
+    ...Object.fromEntries(entries),
+    "app/pages/v1.2/about.tsx": page,
+  });
+  expected.set("versioned", "pages/v1.2/about.tsx");
+  const routes = await reactRouterRoutes(root, files);
+  assert.equal(routes.length, expected.size);
+  assert.deepEqual(new Map(routes.map(({ route, file }) => [route.slice(1), file])),
+    new Map([...expected].map(([route, file]) => [route, `app/${file}`])));
+});
+
+test("React Router skips absent configs and modules without a default route export", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": 'import { route } from "@react-router/dev/routes";\nexport const examples = [route("unused", "unused.tsx")];',
+  });
+  files.push(entry("removed/routes.ts"));
+  assert.deepEqual(await reactRouterRoutes(root, files), []);
+});
+
+test("React Router ignores type-only helpers and resolves static import expressions", async t => {
+  const { root, files } = await fixture(t, {
+    "app/routes.ts": [
+      'import type { index as typeIndex } from "@react-router/dev/routes";',
+      'import { index, route } from "@react-router/dev/routes";',
+      'const file = "pages/about";',
+      'export default [typeIndex("ignored.tsx"), index(), route("about", import(file)), route("ignored", import(runtime))];',
+    ].join("\n"),
+    "app/pages/about.ts": page,
+  });
+  assert.deepEqual(await reactRouterRoutes(root, files), [
+    { framework: "React Router", kind: "page", route: "/about", file: "app/pages/about.ts", line: 4 },
+  ]);
+});

@@ -13,6 +13,37 @@ export function languageForPath(filePath: string): string | undefined {
   return languages.get(extname(filePath).toLowerCase());
 }
 
+function blockCommentEnd(source: string, start: number, nested: boolean): number {
+  let end = start + 2;
+  let depth = 1;
+  while (end < source.length && depth > 0) {
+    if (source.startsWith("*/", end)) {
+      depth--;
+      end += 2;
+    } else if (nested && source.startsWith("/*", end)) {
+      depth++;
+      end += 2;
+    } else {
+      end++;
+    }
+  }
+  return end;
+}
+
+function quotedLiteralEnd(source: string, start: number, language: string): number {
+  const char = source[start];
+  const triple = ["Python", "Java", "Kotlin", "Swift"].includes(language) && source.startsWith(char.repeat(3), start);
+  const quote = triple ? char.repeat(3) : char;
+  const singleLine = !triple && char !== "`";
+  const escapes = !(language === "Go" && char === "`");
+  let end = start + quote.length;
+  while (end < source.length && !source.startsWith(quote, end)) {
+    if (singleLine && (source[end] === "\n" || source[end] === "\r")) break;
+    end += source[end] === "\\" && escapes ? 2 : 1;
+  }
+  return source.startsWith(quote, end) ? end + quote.length : end;
+}
+
 function stripComments(source: string, language: string) {
   const hash = ["Python", "Ruby", "PHP"].includes(language);
   const slash = language !== "Python" && language !== "Ruby";
@@ -27,23 +58,8 @@ function stripComments(source: string, language: string) {
       hash && char === "#" && !(language === "PHP" && next === "[");
     const block = slash && char === "/" && next === "*";
     if (line || block) {
-      let stop = source.indexOf("\n", i);
-      if (block) {
-        stop = i + 2;
-        let depth = 1;
-        while (stop < source.length && depth > 0) {
-          if (source.startsWith("*/", stop)) {
-            depth--;
-            stop += 2;
-          } else if (nestedBlocks && source.startsWith("/*", stop)) {
-            depth++;
-            stop += 2;
-          } else {
-            stop++;
-          }
-        }
-      }
-      if (stop < 0) stop = source.length;
+      const end = block ? blockCommentEnd(source, i, nestedBlocks) : source.indexOf("\n", i);
+      const stop = end < 0 ? source.length : end;
       for (; i < stop; i++) {
         if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
       }
@@ -53,15 +69,8 @@ function stripComments(source: string, language: string) {
     const rustLifetime = language === "Rust" && char === "'" && /^'[A-Za-z_]\w*(?![\w'])/.test(source.slice(i));
     const separator = char === "'" && /\d/.test(source[i - 1] ?? "") && /\d/.test(next ?? "");
     if ((char === '"' || char === "'" || char === "`") && !rustLifetime && !separator) {
-      const triple = ["Python", "Java", "Kotlin", "Swift"].includes(language) && source.startsWith(char.repeat(3), i);
-      const quote = triple ? char.repeat(3) : char;
       const start = i;
-      i += quote.length;
-      while (i < source.length && !source.startsWith(quote, i)) {
-        if (!triple && char !== "`" && (source[i] === "\n" || source[i] === "\r")) break;
-        i += source[i] === "\\" && !(language === "Go" && char === "`") ? 2 : 1;
-      }
-      if (source.startsWith(quote, i)) i += quote.length;
+      i = quotedLiteralEnd(source, start, language);
       literals.fill(1, start, i);
       continue;
     }
@@ -87,6 +96,29 @@ function collectObjectKeys(text: string, literals: Uint8Array, start: number, ex
       property = i + 1;
     } else if ("{[(".includes(char)) depth++;
     else if ("}])".includes(char)) depth--;
+  }
+}
+
+function collectPythonFromImports(matches: (pattern: RegExp) => RegExpMatchArray[], imports: Set<string>,
+  pythonFrom?: Map<string, Set<string>>): void {
+  for (const [, module, names] of matches(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]*(\([^)]*\)|[^\r\n;]*)/gm)) {
+    const relativePackage = /^\.+$/.test(module);
+    if (!relativePackage) imports.add(module);
+    const trackMembers = pythonFrom && !module.startsWith(".");
+    if (!relativePackage && !trackMembers) continue;
+
+    const members = trackMembers ? pythonFrom.get(module) ?? new Set<string>() : undefined;
+    for (const part of names.replace(/^\(|\)$/g, "").split(",")) {
+      const item = part.trim();
+      const name = item.match(/^\w+/)?.[0];
+      if (relativePackage) {
+        if (name) imports.add(module + name);
+        else if (item === "*") imports.add(module);
+      } else if (name) {
+        members?.add(name);
+      }
+    }
+    if (members?.size) pythonFrom?.set(module, members);
   }
 }
 
@@ -125,25 +157,7 @@ export function analyzeSource(source: string, language: string, pythonFrom?: Map
       break;
     }
     case "Python":
-      for (const [, module, names] of matches(/^[ \t]*from[ \t]+([.\w]+)[ \t]+import[ \t]*(\([^)]*\)|[^\r\n;]*)/gm)) {
-        if (!/^\.+$/.test(module)) {
-          imports.add(module);
-          if (pythonFrom && !module.startsWith(".")) {
-            const members = pythonFrom.get(module) ?? new Set<string>();
-            for (const part of names.replace(/^\(|\)$/g, "").split(",")) {
-              const member = part.trim().match(/^\w+/)?.[0];
-              if (member) members.add(member);
-            }
-            if (members.size) pythonFrom.set(module, members);
-          }
-          continue;
-        }
-        for (const part of names.replace(/^\(|\)$/g, "").split(",")) {
-          const name = part.trim().match(/^\w+/)?.[0];
-          if (name) imports.add(module + name);
-          else if (part.trim() === "*") imports.add(module);
-        }
-      }
+      collectPythonFromImports(matches, imports, pythonFrom);
       for (const [, list] of matches(/^[ \t]*import[ \t]+([^\r\n;]+)/gm)) {
         for (const item of list.split(",")) {
           const name = item.trim().match(/^[\w.]+/);
@@ -247,10 +261,27 @@ export function maskGo(source: string): { text: string; literals: Uint8Array } {
 
 const typeKinds = new Set(["func", "method", "type", "var", "const"]);
 
-export function analyzeGo(source: string): GoInfo {
+function goNestingAfter(text: string, literals: Uint8Array, start: number, end: number, depth: number): number {
+  for (let i = start; i < end; i++) {
+    if (literals[i]) continue;
+    if ("{([".includes(text[i])) depth++;
+    else if ("})]".includes(text[i])) depth--;
+  }
+  return depth;
+}
+
+function goDeclarationSource(source: string) {
   const { text, literals } = maskGo(source);
   const starts = [0];
   for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
+
+  const outerLines = new Set<number>();
+  let depth = 0;
+  for (const [line, start] of starts.entries()) {
+    if (!depth && !literals[start]) outerLines.add(start);
+    depth = goNestingAfter(text, literals, start, starts[line + 1] ?? text.length, depth);
+  }
+
   const lineAt = (index: number) => {
     let low = 0;
     let high = starts.length - 1;
@@ -261,115 +292,116 @@ export function analyzeGo(source: string): GoInfo {
     }
     return low + 1;
   };
-  const outerLines = new Set<number>();
-  let nesting = 0;
-  for (let line = 0; line < starts.length; line++) {
-    const start = starts[line];
-    if (!nesting && !literals[start]) outerLines.add(start);
-    for (let i = start; i < (starts[line + 1] ?? text.length); i++) {
-      if (literals[i]) continue;
-      if ("{([".includes(text[i])) nesting++;
-      else if ("})]".includes(text[i])) nesting--;
+  function* topLevelMatches(pattern: RegExp) {
+    for (const match of text.matchAll(pattern)) {
+      if (outerLines.has(starts[lineAt(match.index) - 1])) yield match;
     }
   }
-  const topLevel = (offset: number) => outerLines.has(starts[lineAt(offset) - 1]);
-  const info: GoInfo = { importAliases: {}, symbols: [] };
-  for (const match of text.matchAll(/^[ \t]*package[ \t]+(\w+)/gm)) {
-    if (topLevel(match.index)) { info.package = match[1]; break; }
-  }
+  return { text, literals, starts, lineAt, topLevelMatches };
+}
 
-  for (const match of text.matchAll(/^[ \t]*import[ \t]+([\w.]+)[ \t]+(["`])([^"`\n]+)\2/gm)) {
-    if (topLevel(match.index)) info.importAliases[match[1]] = match[3];
+type GoDeclarationSource = ReturnType<typeof goDeclarationSource>;
+
+function goImportAliases({ topLevelMatches }: GoDeclarationSource): GoInfo["importAliases"] {
+  const aliases: GoInfo["importAliases"] = {};
+  for (const match of topLevelMatches(/^[ \t]*import[ \t]+([\w.]+)[ \t]+(["`])([^"`\n]+)\2/gm)) {
+    aliases[match[1]] = match[3];
   }
-  for (const match of text.matchAll(/^[ \t]*import[ \t]*\(([^)]*)\)/gm)) {
-    if (!topLevel(match.index)) continue;
+  for (const match of topLevelMatches(/^[ \t]*import[ \t]*\(([^)]*)\)/gm)) {
     for (const line of match[1].split("\n")) {
       const spec = line.match(/^[ \t]*([\w.]+)[ \t]*["`]([^"`\n]+)["`]/);
-      if (spec) info.importAliases[spec[1]] = spec[2];
+      if (spec) aliases[spec[1]] = spec[2];
     }
   }
+  return aliases;
+}
 
-  const bodyEnd = (open: number): number => {
-    let depth = 0;
-    for (let i = open; i < text.length; i++) {
-      if (literals[i]) continue;
-      if (text[i] === "{") depth++;
-      else if (text[i] === "}" && --depth === 0) return i;
-    }
-    return -1;
-  };
-  const bareName = (line: string) => line.match(/^[ \t]*\*?([\w.]+)[ \t]*$/)?.[1];
-  const interfaceMembers = (start: number) => {
-    const open = text.indexOf("{", start);
-    const close = open < 0 ? -1 : bodyEnd(open);
-    if (close < 0) return {};
-    const methods: string[] = [];
-    const embeds: string[] = [];
-    for (const member of text.slice(open + 1, close).split("\n")) {
-      const method = member.match(/^[ \t]*(\w+)[ \t]*\(/);
-      const embedded = method ? undefined : bareName(member);
-      if (method) methods.push(method[1]);
-      else if (embedded && !embedded.includes(".")) embeds.push(embedded);
-    }
-    return { methods, ...(embeds.length ? { embeds } : {}) };
-  };
-  const structEmbeds = (start: number) => {
-    const open = text.indexOf("{", start);
-    const close = open < 0 ? -1 : bodyEnd(open);
-    if (close < 0) return [];
-    return text.slice(open + 1, close).split("\n").map(bareName)
-      .filter((name): name is string => !!name && !name.includes("."));
-  };
+function goTypeBody({ text, literals }: GoDeclarationSource, start: number): string | undefined {
+  const open = text.indexOf("{", start);
+  if (open < 0) return;
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (literals[i]) continue;
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return text.slice(open + 1, i);
+  }
+}
 
-  const typeExtra = (rest: string, start: number): Record<string, unknown> => {
-    if (/\binterface\b/.test(rest)) return interfaceMembers(start);
-    if (!/\bstruct\b/.test(rest)) return {};
-    const embeds = structEmbeds(start);
-    return embeds.length ? { embeds } : {};
-  };
+function goTypeDetails(source: GoDeclarationSource, declaration: string, start: number): Pick<GoSymbol, "methods" | "embeds"> {
+  const isInterface = /\binterface\b/.test(declaration);
+  if (!isInterface && !/\bstruct\b/.test(declaration)) return {};
+  const body = goTypeBody(source, start);
+  if (body === undefined) return {};
+
+  const details: Pick<GoSymbol, "methods" | "embeds"> = {};
+  const methods: string[] = [];
+  const embeds: string[] = [];
+  for (const member of body.split("\n")) {
+    const method = isInterface ? member.match(/^[ \t]*(\w+)[ \t]*\(/) : undefined;
+    if (method) {
+      methods.push(method[1]);
+      continue;
+    }
+    const embedded = member.match(/^[ \t]*\*?([\w.]+)[ \t]*$/)?.[1];
+    if (embedded && !embedded.includes(".")) embeds.push(embedded);
+  }
+  if (isInterface) details.methods = methods;
+  if (embeds.length) details.embeds = embeds;
+  return details;
+}
+
+type GoGroupedKind = "type" | "var" | "const";
+
+function* goGroupMembers({ text, literals, starts, lineAt }: GoDeclarationSource, groupStart: number) {
+  let depth = 0;
+  for (let index = lineAt(groupStart); index < starts.length; index++) {
+    const start = starts[index];
+    const line = text.slice(start, starts[index + 1] ?? text.length).replace(/[\r\n]+$/, "");
+    // The group's closing parenthesis must be on its own line.
+    if (!depth && /^[ \t]*\)[ \t]*$/.test(line)) return;
+    const spec = depth || literals[start] ? undefined : line.match(/^[ \t]*([A-Za-z_]\w*)(?:[ \t*,=]|$)/);
+    depth = goNestingAfter(text, literals, start, start + line.length, depth);
+    if (spec) yield { start, name: spec[1], line };
+  }
+}
+
+function goSymbols(source: GoDeclarationSource): GoSymbol[] {
+  const { lineAt, topLevelMatches } = source;
   const found: { index: number; symbol: GoSymbol }[] = [];
-  const add = (index: number, name: string, kind: GoSymbol["kind"], extra: Record<string, unknown> = {}) => {
-    found.push({ index, symbol: { name, kind, line: lineAt(index), ...extra } });
+  const add = (index: number, name: string, kind: GoSymbol["kind"], details: Pick<GoSymbol, "receiver" | "methods" | "embeds"> = {}) => {
+    found.push({ index, symbol: { name, kind, line: lineAt(index), ...details } });
   };
-  for (const match of text.matchAll(/^[ \t]*func[ \t]+(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*\(/gm)) {
-    if (topLevel(match.index)) add(match.index, match[1], "func");
+
+  for (const match of topLevelMatches(/^[ \t]*func[ \t]+(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*\(/gm)) {
+    add(match.index, match[1], "func");
   }
-  for (const match of text.matchAll(/^[ \t]*func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?([\w.]+)(?:\[[^\]\n]*\])?[ \t]*\)[ \t]*(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*\(/gm)) {
-    if (topLevel(match.index)) add(match.index, match[2], "method", { receiver: match[1].split(".").pop() });
+  for (const match of topLevelMatches(/^[ \t]*func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?([\w.]+)(?:\[[^\]\n]*\])?[ \t]*\)[ \t]*(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*\(/gm)) {
+    add(match.index, match[2], "method", { receiver: match[1].split(".").pop() });
   }
-  for (const match of text.matchAll(/^[ \t]*type[ \t]+(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*([^\n]*)/gm)) {
-    if (!topLevel(match.index)) continue;
+  for (const match of topLevelMatches(/^[ \t]*type[ \t]+(\w+)[ \t]*(?:\[[^\]\n]*\])?[ \t]*([^\n]*)/gm)) {
     const rest = match[2];
-    add(match.index, match[1], "type", typeExtra(rest, match.index + match[0].length - rest.length));
+    add(match.index, match[1], "type", goTypeDetails(source, rest, match.index + match[0].length - rest.length));
   }
-  for (const [keyword, kind] of [["var", "var"], ["const", "const"]] as const) {
-    for (const match of text.matchAll(new RegExp(`^[ \\t]*${keyword}[ \\t]+([A-Za-z_]\\w*)`, "gm"))) {
-      if (topLevel(match.index)) add(match.index, match[1], kind);
+  for (const match of topLevelMatches(/^[ \t]*(var|const)[ \t]+([A-Za-z_]\w*)/gm)) {
+    add(match.index, match[2], match[1] as "var" | "const");
+  }
+  for (const match of topLevelMatches(/^[ \t]*(type|var|const)[ \t]*\([ \t]*$/gm)) {
+    const kind = match[1] as GoGroupedKind;
+    for (const { start, name, line } of goGroupMembers(source, match.index)) {
+      add(start, name, kind, kind === "type" ? goTypeDetails(source, line, start) : undefined);
     }
   }
-  // Grouped declarations end at a line that holds only the closing parenthesis.
-  for (const match of text.matchAll(/^[ \t]*(type|var|const)[ \t]*\([ \t]*$/gm)) {
-    if (!topLevel(match.index)) continue;
-    const kind = match[1] as GoSymbol["kind"];
-    let depth = 0;
-    for (let index = lineAt(match.index); index < starts.length; index++) {
-      const start = starts[index];
-      const line = text.slice(start, index + 1 < starts.length ? starts[index + 1] : text.length).replace(/[\r\n]+$/, "");
-      if (!depth && /^[ \t]*\)[ \t]*$/.test(line)) break;
-      const spec = depth || literals[start] ? undefined : line.match(/^[ \t]*([A-Za-z_]\w*)(?:[ \t*,=]|$)/);
-      // Skip the body of an interface or struct opened by an earlier line of the group.
-      for (let i = start; i < start + line.length; i++) {
-        if (literals[i]) continue;
-        if ("{([".includes(text[i])) depth++;
-        else if ("})]".includes(text[i])) depth--;
-      }
-      if (!spec) continue;
-      if (kind === "type") add(starts[index], spec[1], kind, typeExtra(line, starts[index]));
-      else add(starts[index], spec[1], kind);
-    }
-  }
-  info.symbols = found.sort((a, b) => a.index - b.index).map(item => item.symbol);
-  return info;
+  return found.sort((a, b) => a.index - b.index).map(item => item.symbol);
+}
+
+export function analyzeGo(source: string): GoInfo {
+  const declarations = goDeclarationSource(source);
+  const packageName = declarations.topLevelMatches(/^[ \t]*package[ \t]+(\w+)/gm).next().value?.[1];
+  return {
+    importAliases: goImportAliases(declarations),
+    symbols: goSymbols(declarations),
+    ...(packageName ? { package: packageName } : {}),
+  };
 }
 
 export function isGoSymbol(value: unknown): value is GoSymbol {

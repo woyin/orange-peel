@@ -1,5 +1,6 @@
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
+import { readRouteSource } from "./route-source.ts";
 import type { FileEntry, FrameworkRoute } from "./types.ts";
 
 /**
@@ -465,47 +466,14 @@ function routesInSource(scan: SourceScan): FrameworkRoute[] {
 /* Bounded file reads                                                 */
 /* ------------------------------------------------------------------ */
 
-function missing(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR";
-}
-
-/** True when every component from the canonical root down to "folder" is a real directory. */
-async function directoryInside(base: string, folder: string, cache: Map<string, Promise<boolean>>): Promise<boolean> {
-  if (folder === base) return true;
-  if (!folder.startsWith(base + path.sep)) return false;
-  const cached = cache.get(folder);
-  if (cached) return cached;
-  const pending = (async () => {
-    if (!(await directoryInside(base, path.dirname(folder), cache))) return false;
-    try {
-      return (await lstat(folder)).isDirectory();
-    } catch (error) {
-      if (missing(error)) return false;
-      throw error;
-    }
-  })();
-  cache.set(folder, pending);
-  return pending;
-}
-
-/** Reads one entry only when its file and every ancestor are real inside the canonical root. */
 async function readSource(base: string, entry: FileEntry, directories: Map<string, Promise<boolean>>):
   Promise<SourceScan | undefined> {
   if (posix.isAbsolute(entry.path)) return undefined;
   const absolute = path.join(base, entry.path);
-  if (absolute !== base && !absolute.startsWith(base + path.sep)) return undefined;
-  if (!(await directoryInside(base, path.dirname(absolute), directories))) return undefined;
-  try {
-    // lstat, not stat: a replacement symlink is not an indexed regular file.
-    if (!(await lstat(absolute)).isFile()) return undefined;
-    const source = await readFile(absolute, "utf8");
-    const code = maskTypeScript(source);
-    return { file: entry.path, source, code, lineStarts: lineStarts(source) };
-  } catch (error) {
-    if (missing(error)) return undefined;
-    throw error;
-  }
+  const source = await readRouteSource(base, absolute, directories);
+  if (source === undefined) return undefined;
+  const code = maskTypeScript(source);
+  return { file: entry.path, source, code, lineStarts: lineStarts(source) };
 }
 
 /**

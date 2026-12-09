@@ -6,7 +6,8 @@ await mkdir(new URL("dist/src/", root), { recursive: true });
 for (const file of [
   "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/health", "src/project-layout",
   "src/framework-routes", "src/frontend-frameworks", "src/python-routes", "src/rust-layout", "src/java-layout",
-  "src/express-routes", "src/go-routes", "src/nest-routes", "src/react-router-routes",
+  "src/express-routes", "src/go-routes", "src/nest-routes", "src/route-source",
+  "src/react-router-routes", "src/react-router-config",
 ]) {
   const source = await readFile(new URL(`${file}.ts`, root), "utf8");
   const output = stripTypeScriptTypes(source).replace(/^(import .* from "\.\.?\/[^"\n]+)\.ts";/gm, '$1.js";');

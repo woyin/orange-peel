@@ -166,6 +166,25 @@ test("preserves the root {$} anchor, supports new(http.ServeMux), and skips unre
   ]);
 });
 
+test("resolves grouped Go declarations through the final entry and nested expressions", async t => {
+  const root = await project(t, {
+    "app/routes.go": lines(
+      "package app",
+      'import "net/http"',
+      'const ( prefix = `/api`; separator = "/"; leaf = ("items") )',
+      'var ( pattern = http.MethodGet + " " + (prefix + separator + leaf) )',
+      'func routes(mux *http.ServeMux) {',
+      '    mux.HandleFunc(pattern, handler)',
+      '    mux.HandleFunc("GET " + prefix + /* exact pattern */ "/other", handler)',
+      '}',
+    ),
+  });
+  assert.deepEqual(summary(await goRoutes(root, [entry("app/routes.go")])), [
+    ["Go", "/api/items", "app/routes.go", 6, "GET", "api"],
+    ["Go", "/api/other", "app/routes.go", 7, "GET", "api"],
+  ]);
+});
+
 test("ignores untyped routers, comments, string contents, and test files", async t => {
   const root = await project(t, {
     "app/routes.go": lines(

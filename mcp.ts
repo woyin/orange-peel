@@ -119,6 +119,65 @@ const TOOLS = [
   },
 ];
 
+function toolResult(text: string, isError = false) {
+  const content = [{ type: "text", text }];
+  return isError ? { content, isError: true } : { content };
+}
+
+async function runTool(indexer: ProjectIndexer, name: string, args: Record<string, unknown>): Promise<ReturnType<typeof toolResult>> {
+  if (name === "index_refresh") {
+    const stats = await indexer.refresh(Boolean(args.force));
+    return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
+  }
+
+  // getRoutes performs its own refresh so both entry points see filesystem edits.
+  if (name !== "index_routes") await indexer.refresh(false);
+  switch (name) {
+    case "index_health": {
+      const report = await analyzeHealth(indexer, {
+        maxLines: typeof args.maxLines === "number" ? args.maxLines : undefined,
+        topFanIn: typeof args.topFanIn === "number" ? args.topFanIn : undefined,
+        includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
+        maxCycles: typeof args.maxCycles === "number" ? args.maxCycles : undefined,
+      });
+      return toolResult(formatHealth(report));
+    }
+    case "index_overview": {
+      const maxChars = typeof args.maxChars === "number" ? args.maxChars : undefined;
+      return toolResult(formatOverview(indexer, maxChars));
+    }
+    case "index_folder": {
+      const folderPath = typeof args.path === "string" ? args.path : ".";
+      const options = {
+        offset: typeof args.offset === "number" ? args.offset : undefined,
+        limit: typeof args.limit === "number" ? args.limit : undefined,
+        maxChars: typeof args.maxChars === "number" ? args.maxChars : undefined,
+        includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
+      };
+      return toolResult(formatFolder(indexer, folderPath, options));
+    }
+    case "index_deps": {
+      const targetPath = typeof args.path === "string" ? args.path : "";
+      const dir = args.direction === "imports" || args.direction === "importedBy" ? args.direction : "both";
+      return toolResult(formatDeps(indexer, targetPath, dir));
+    }
+    case "index_routes": {
+      const target = typeof args.path === "string" ? args.path : "";
+      const routes = await indexer.getRoutes(target, typeof args.method === "string" ? args.method : undefined);
+      return toolResult(formatRoutes(target, routes));
+    }
+    case "index_refs": {
+      const result = await indexer.getReferences(typeof args.path === "string" ? args.path : "", typeof args.symbol === "string" ? args.symbol : "", {
+        kind: args.kind === "implementations" ? "implementations" : "references",
+        receiver: typeof args.receiver === "string" ? args.receiver : undefined,
+      });
+      return toolResult(formatRefs(result));
+    }
+    default:
+      return toolResult(`Unknown tool: ${name}`, true);
+  }
+}
+
 export function createMcpHandler(defaultCwd = process.cwd()) {
   const indexers = new Map<string, Promise<ProjectIndexer>>();
 
@@ -172,68 +231,11 @@ export function createMcpHandler(defaultCwd = process.cwd()) {
       const cwd = typeof args.cwd === "string" && args.cwd ? args.cwd : undefined;
       try {
         const indexer = await forCwd(cwd);
-        if (name === "index_refresh") {
-          const stats = await indexer.refresh(Boolean(args.force));
-          const text = `Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`;
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } };
-        }
-
-        // Route queries refresh through getRoutes so both entry points see filesystem edits.
-        if (name !== "index_routes") await indexer.refresh(false);
-
-        if (name === "index_health") {
-          const options = {
-            maxLines: typeof args.maxLines === "number" ? args.maxLines : undefined,
-            topFanIn: typeof args.topFanIn === "number" ? args.topFanIn : undefined,
-            includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
-            maxCycles: typeof args.maxCycles === "number" ? args.maxCycles : undefined,
-          };
-          const report = await analyzeHealth(indexer, options);
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatHealth(report) }] } };
-        }
-        if (name === "index_overview") {
-          const maxChars = typeof args.maxChars === "number" ? args.maxChars : undefined;
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatOverview(indexer, maxChars) }] } };
-        }
-        if (name === "index_folder") {
-          const folderPath = typeof args.path === "string" ? args.path : ".";
-          const options = {
-            offset: typeof args.offset === "number" ? args.offset : undefined,
-            limit: typeof args.limit === "number" ? args.limit : undefined,
-            maxChars: typeof args.maxChars === "number" ? args.maxChars : undefined,
-            includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
-          };
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatFolder(indexer, folderPath, options) }] } };
-        }
-        if (name === "index_deps") {
-          const targetPath = typeof args.path === "string" ? args.path : "";
-          const dir = args.direction === "imports" || args.direction === "importedBy" ? args.direction : "both";
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatDeps(indexer, targetPath, dir) }] } };
-        }
-        if (name === "index_routes") {
-          const target = typeof args.path === "string" ? args.path : "";
-          const routes = await indexer.getRoutes(target, typeof args.method === "string" ? args.method : undefined);
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatRoutes(target, routes) }] } };
-        }
-        if (name === "index_refs") {
-          const result = await indexer.getReferences(typeof args.path === "string" ? args.path : "", typeof args.symbol === "string" ? args.symbol : "", {
-            kind: args.kind === "implementations" ? "implementations" : "references",
-            receiver: typeof args.receiver === "string" ? args.receiver : undefined,
-          });
-          return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: formatRefs(result) }] } };
-        }
-
-        return {
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true },
-        };
+        const result = await runTool(indexer, name, args);
+        return { jsonrpc: "2.0", id, result };
       } catch (error) {
-        return {
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: `Error: ${error instanceof Error ? error.message : String(error)}` }], isError: true },
-        };
+        const message = error instanceof Error ? error.message : String(error);
+        return { jsonrpc: "2.0", id, result: toolResult(`Error: ${message}`, true) };
       }
     }
 

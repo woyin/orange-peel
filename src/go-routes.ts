@@ -1,5 +1,6 @@
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
+import { readRouteSource } from "./route-source.ts";
 import type { FileEntry, FrameworkRoute } from "./types.ts";
 
 /**
@@ -50,11 +51,6 @@ interface Args {
   raw: string;
   start: number;
   end: number;
-}
-
-function missing(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR";
 }
 
 /** Replace Go comments and string/rune bodies with spaces, keeping offsets. */
@@ -199,27 +195,19 @@ function collectConstants(code: string, text: string): Map<string, Constant[]> {
     let itemStart = open + 1;
     let depth = 0;
     for (let i = open + 1; i <= close; i++) {
-      if (i === close) {
-        const segment = code.slice(itemStart, i);
-        const entry = segment.match(/^[ \t]*([A-Za-z_]\w*)\s*([^=\n;]*?)=/);
-        if (entry) {
-          const start = itemStart + entry[0].length;
-          addConstant(constants, entry[1], text.slice(start, expressionEnd(code, start)), itemStart + entry.index!);
-        }
-        break;
+      if (i !== close) {
+        const char = code[i];
+        if (char === "(" || char === "[" || char === "{") depth++;
+        else if (char === ")" || char === "]" || char === "}") depth--;
+        if (depth !== 0 || (char !== "\n" && char !== ";")) continue;
       }
-      const char = code[i];
-      if (char === "(" || char === "[" || char === "{") depth++;
-      else if (char === ")" || char === "]" || char === "}") depth--;
-      if ((char === "\n" || char === ";") && depth === 0) {
-        const segment = code.slice(itemStart, i);
-        const entry = segment.match(/^[ \t]*([A-Za-z_]\w*)\s*([^=\n;]*?)=/);
-        if (entry) {
-          const start = itemStart + entry[0].length;
-          addConstant(constants, entry[1], text.slice(start, expressionEnd(code, start)), itemStart + entry.index!);
-        }
-        itemStart = i + 1;
+      const segment = code.slice(itemStart, i);
+      const entry = segment.match(/^[ \t]*([A-Za-z_]\w*)\s*([^=\n;]*?)=/);
+      if (entry) {
+        const start = itemStart + entry[0].length;
+        addConstant(constants, entry[1], text.slice(start, expressionEnd(code, start)), itemStart + entry.index!);
       }
+      itemStart = i + 1;
     }
   }
   return constants;
@@ -433,48 +421,21 @@ function parsePattern(value: string): ParsedPattern | undefined {
   return { route: pattern, ...(methods ? { methods } : {}) };
 }
 
-async function directoryInside(base: string, folder: string, cache: Map<string, Promise<boolean>>): Promise<boolean> {
-  if (folder === base) return true;
-  if (!folder.startsWith(base + path.sep)) return false;
-  const cached = cache.get(folder);
-  if (cached) return cached;
-  const pending = (async () => {
-    if (!(await directoryInside(base, path.dirname(folder), cache))) return false;
-    try {
-      return (await lstat(folder)).isDirectory();
-    } catch (error) {
-      if (missing(error)) return false;
-      throw error;
-    }
-  })();
-  cache.set(folder, pending);
-  return pending;
-}
-
 async function readSource(base: string, entry: FileEntry, directories: Map<string, Promise<boolean>>): Promise<SourceScan | undefined> {
   if (path.isAbsolute(entry.path) || entry.path.includes("\u0000")) return undefined;
   const absolute = path.resolve(base, entry.path);
-  if (absolute !== base && !absolute.startsWith(base + path.sep)) return undefined;
-  if (!(await directoryInside(base, path.dirname(absolute), directories))) return undefined;
-  try {
-    // lstat, not stat: a replacement symlink is not an indexed regular file.
-    const info = await lstat(absolute);
-    if (!info.isFile()) return undefined;
-    const text = await readFile(absolute, "utf8");
-    const code = maskGo(text);
-    return {
-      entry,
-      file: path.relative(base, absolute).split(path.sep).join("/"),
-      text,
-      code,
-      lineStarts: measureLines(text),
-      constants: collectConstants(code, text),
-      muxes: collectMuxes(code),
-    };
-  } catch (error) {
-    if (missing(error)) return undefined;
-    throw error;
-  }
+  const text = await readRouteSource(base, absolute, directories);
+  if (text === undefined) return undefined;
+  const code = maskGo(text);
+  return {
+    entry,
+    file: path.relative(base, absolute).split(path.sep).join("/"),
+    text,
+    code,
+    lineStarts: measureLines(text),
+    constants: collectConstants(code, text),
+    muxes: collectMuxes(code),
+  };
 }
 
 async function readSources(root: string, files: FileEntry[]): Promise<SourceScan[]> {
