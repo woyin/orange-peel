@@ -3,6 +3,7 @@
 ## [0.7.0] - 2026-12-09
 
 ### Added
+- **`orange-peel install / status / uninstall` CLI** for Claude Code, Codex, Cursor, and Pi, with dry-run previews and optional Claude Code and Codex guidance.
 - **Enhanced `index_change_scope`**: symbol-level declaration and caller source snippets across JS/TS, Python, Go, Rust, and Java (resolving aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), `moduleOnly` separation, multi-hop transitive production blast radius, affected folders, directly & transitively impacted tests with hop counts, and Tarjan SCC file/folder cycle risk (`src/scope-symbols.ts`, `src/change-impact.ts`).
 - **`orange-peel-scope affected` CLI**: maps changed files (positional args or `--stdin`) to the minimal impacted test set with `--quiet`, `--json`, and `--depth` options (`src/affected-tests.ts`, `scripts/check-change-scope.mjs`).
 - **MCP `initialize.instructions` & `readOnlyHint`**: standard read-only annotations on all read-only MCP tools (fixes Codex CLI non-interactive approval blocks) and concise server-level `instructions` returned on MCP handshake (`mcp.ts`).

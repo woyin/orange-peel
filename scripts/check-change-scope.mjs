@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { lstat, mkdtemp, readFile, readlink, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -89,8 +89,10 @@ async function affected(args) {
     }
   }
 
-  const { findAffectedTests } = await import("../src/affected-tests.ts");
-  const { ProjectIndexer } = await import("../src/indexer.ts");
+  const distAffected = new URL("../dist/src/affected-tests.js", import.meta.url);
+  const distIndexer = new URL("../dist/src/indexer.js", import.meta.url);
+  const { findAffectedTests } = await import(existsSync(distAffected) ? distAffected.href : "../src/affected-tests.ts");
+  const { ProjectIndexer } = await import(existsSync(distIndexer) ? distIndexer.href : "../src/indexer.ts");
   const cacheDir = await mkdtemp(path.join(tmpdir(), "orange-peel-affected-"));
   try {
     const indexer = new ProjectIndexer(process.cwd(), { cachePath: path.join(cacheDir, "index.json") });

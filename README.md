@@ -67,10 +67,14 @@ Use `/index-status` to check the index and its cache location.
 
 `orange-peel-mcp` is a standard zero-dependency stdio MCP server (requires Node.js 22.18+). It shares the same indexing engine and `.pi/cache/project-index.json` cache as the Pi extension. Every tool also accepts an optional `cwd` parameter if your client launches MCP servers outside the workspace root.
 
-Install globally first so MCP clients start instantly without `npx` cold-start timeouts:
+Install globally and configure detected agents (Claude Code, Codex, Cursor, and Pi):
 
 ```bash
 npm install -g pi-orange-peel
+orange-peel install --with-guidance
+# Check status or uninstall:
+orange-peel status
+orange-peel uninstall
 ```
 
 **Standard MCP JSON** (Cursor, TRAE, Qoder, WorkBuddy, Windsurf, Cline, etc.)

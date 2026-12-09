@@ -72,10 +72,14 @@ pi install git:github.com/woyin/orange-peel
 
 `orange-peel-mcp` 是标准零依赖 stdio MCP 服务（需要 Node.js 22.18+），与 Pi 扩展共用同一套索引引擎和 `.pi/cache/project-index.json` 缓存。所有工具均支持可选 `cwd` 参数，即使客户端未在目标仓库目录下启动也能直接指定项目根目录。
 
-建议先全局安装，避免 `npx` 首次联网解析触发 MCP 客户端启动超时：
+全局安装后，为检测到的 Claude Code、Codex、Cursor 和 Pi 配置 MCP。
 
 ```bash
 npm install -g pi-orange-peel
+orange-peel install --with-guidance
+# 查看状态或卸载配置
+orange-peel status
+orange-peel uninstall
 ```
 
 **通用标准 MCP JSON**（适用于 Cursor、TRAE、Qoder、WorkBuddy、Windsurf、Cline 等）

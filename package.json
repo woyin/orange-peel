@@ -26,6 +26,7 @@
     "typebox": "*"
   },
   "bin": {
+    "orange-peel": "./scripts/orange-peel-cli.mjs",
     "orange-peel-mcp": "./dist/mcp.js",
     "orange-peel-scope": "./scripts/check-change-scope.mjs"
   },
