@@ -140,7 +140,7 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 ### 修改范围
 
-由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 或 `{"path":"src/vanilla/shallow.ts"}` 调用 `index_change_scope`。命中唯一目标时，工具会返回声明与直接调用/引用的源码片段（支持 JS/TS/Python/Rust 别名、默认导出重命名、`tsconfig` 路径别名以及 Go/Java 同包引用），将仅导入模块但未引用目标符号的文件分流到 `moduleOnly`，并附带 `impact` 多跳影响面简报：传递受影响生产文件及跳数、受影响目录、直接与传递关联的测试集，以及基于 Tarjan 强连通分量的文件/目录循环依赖风险。若命中多个文件，可补充 `path` 等条件缩小范围，并用 `offset`（`nextOffset`）和 `impactLimit`（默认 20，上限 200）控制输出长度。所有只读 MCP 工具均已补齐标准 `readOnlyHint` 标注，兼容 Codex CLI 非交互模式。工具复用现有索引，模型调用为零。
+由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 或 `{"path":"src/vanilla/shallow.ts"}` 调用 `index_change_scope`。命中唯一目标时，工具会返回声明与直接调用/引用的源码片段（支持 JS/TS/Python/Rust 别名、默认导出重命名、`tsconfig` 路径别名以及 Go/Java 同包引用），将仅导入模块但未引用目标符号的文件分流到 `moduleOnly`，并附带 `impact` 多跳影响面简报：传递受影响生产文件及跳数、受影响目录、直接与传递关联的测试集，以及基于 Tarjan 强连通分量的文件/目录循环依赖风险。若命中多个文件，可补充 `path` 等条件缩小范围，并用 `offset`（`nextOffset`）和 `impactLimit`（默认 20，上限 200）控制输出长度。返回源码片段前，`index_change_scope` 会校验命中文件的磁盘新鲜度（`mtime`/`size`），发现漂移自动增量重扫一次并在异常时返回 `staleFiles`。所有只读 MCP 工具均已补齐 `readOnlyHint` 标注，并在 MCP `initialize` 握手时自动下发精简 `instructions`。工具复用现有索引，模型调用为零。
 
 安装 orange-peel 后，在目标 Git worktree 中执行以下命令。也可以在源码目录运行 `node scripts/check-change-scope.mjs`，参数相同。
 
@@ -149,6 +149,9 @@ scope_snapshot=$(mktemp)
 orange-peel-scope snapshot > "$scope_snapshot"
 # 编辑并测试获准修改的文件。
 orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+
+# 或按改动文件筛出最小受影响测试集（支持 --stdin、--quiet、--json、--depth <n>）
+git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
 ```
 
 检查在同一 worktree 和同一 `HEAD` 上比较已暂存、未暂存及未跟踪的改动。任务开始前已有且保持原样的改动会被排除。重命名按新旧两个路径检查。退出码 `1` 表示存在越界路径，`2` 表示无法执行检查。检查覆盖 Git 可见的文件变化，要求路径使用 UTF-8，且 worktree 中没有未合并冲突、变动的子模块或未跟踪的嵌套 Git 仓库。
@@ -178,113 +181,16 @@ orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-rou
 
 ## 公开开源仓库实测结果
 
-下列对照使用公开仓库。复跑三组对照需要提供源码快照、题目、评分条件和模型配置。仓库公开了通用脚本，原始运行配置未随这三组汇总数据一并发布。 [三臂消融评测脚本](docs/benchmarks/run-ablation.mjs)
+为保持 README 精简，各阶段完整分仓、分模型数据均归档在 `docs/` 下，可按需查阅。所有评测均基于公开开源仓库与通用 [三臂消融评测脚本](docs/benchmarks/run-ablation.mjs)。
 
-### 1. 架构健康体检（`fastify`、`gin`、`flask`）
+| 评测专题 | 覆盖范围 | 核心结果 | 完整报告与用例 |
+|---|---|---|---|
+| **多跳改动影响面与循环风险**（v0.7.0） | 6 语言 × 3 Agent（Pi、Claude Code、Codex CLI），共 54 次 | 准确率 **72/72（100%）**（无扩展 64/72、v0.6.0 53/72）；工具调用 **-81.3% / -85.7%**，Token **-47.8% / -44.1%**，耗时 **-49.0% / -39.9%** | [完整报告](docs/benchmark-change-scope.zh-CN.md) · [用例集](docs/benchmarks/change-scope-impact-cases.json) |
+| **符号级范围、零提示 MCP 与 `affected` CLI**（v0.7.0） | 40 次无强迫符号 A/B + 12 次零提示 MCP + 5 仓 CLI 实测 | 符号范围调用 **-50.0%**；零提示 MCP 调用 **-23.1%**；`affected` 耗时 **138–292 ms**，跳过 **57.9%–89.7%** 无关测试 | [完整报告](docs/benchmark-change-scope.zh-CN.md) |
+| **架构健康体检与 Spring Boot 多模块**（v0.6.0） | `fastify`、`gin`、`flask`、`macrozheng/mall`（Pi、Codex、Claude） | 架构体检调用 **-93.6%**、Token **-66.0%**、耗时 **-75.2%**；Spring Boot 524 文件建索引 **138 ms** | [完整报告](docs/benchmark-health-and-navigation.zh-CN.md) · [用例集](docs/benchmarks/health-and-springboot-cases.json) |
+| **多语言冷启动与小仓开销控制** | 5 个多语言仓库 + 4 个小型扁平库 + `SkillsManager` 30 轮对照 | 冷启动 `ls` **-100%**、搜索 **-43.8%**、Token **-16.7%**（`SkillsManager` 最高省 **55%**）；小仓保持中性 | [冷启动与小仓](docs/benchmark-health-and-navigation.zh-CN.md) · [SkillsManager](docs/benchmark-skills-manager.zh-CN.md) |
 
-三组依次为 **无扩展 → v0.5.0 → v0.6.0**。百分比为 v0.6.0 相对 v0.5.0 的变化。
-
-| 指标 | 无扩展 | v0.5.0 | v0.6.0 |
-|---|---:|---:|---:|
-| 总得分 | 9/10 | 9/10 | **10/10** |
-| 工具调用 | 37 | 47 | **3（-93.6%）** |
-| 搜索 | 18 | 10 | **0（-100%）** |
-| 工具返回字符数 | 62,032 | 47,551 | **1,938（-95.9%）** |
-| 上下文 Token | 132,455 | 129,791 | **44,156（-66.0%）** |
-| 耗时 | 83.0s | 87.9s | **21.8s（-75.2%）** |
-
-#### MCP 客户端实测（Codex CLI 与 Claude Code）
-
-在相同的 3 个开源仓库（`fastify`、`gin`、`flask`）上，使用零冷启动的 `orange-peel-mcp` 配合“直接信任确定性结果”提示词，逐仓对比 **无 MCP → 启用 `orange-peel` MCP**：
-
-**Codex CLI**（`gpt-6.2-sol`，`reasoning_effort=low`）
-
-| 仓库 | 得分 | MCP / Shell 调用 | 耗时 | 输出 Token | 总 Token（含缓存） |
-|---|---:|---|---:|---:|---:|
-| `fastify`（JS/TS，300 文件） | 2/3 → **3/3** | 0/3 → **1/0** | 23.3s → **16.3s（-29.9%）** | 523 → **124（-76.3%）** | 94,993 → **68,802（-27.6%）** |
-| `gin`（Go，99 文件） | 3/3 → **3/3** | 0/3 → **1/0** | 25.4s → **12.0s（-52.7%）** | 535 → **113（-78.9%）** | 93,642 → **68,837（-26.5%）** |
-| `flask`（Python，83 文件） | 4/4 → **4/4** | 0/2 → **1/0** | 21.2s → **14.2s（-33.1%）** | 590 → **155（-73.7%）** | 70,793 → **68,929（-2.6%）** |
-| **3 仓库合计** | **9/10 → 10/10** | **0/8 → 3/0** | **69.9s → 42.5s（-39.1%）** | **1,648 → 392（-76.2%）** | **259,428 → 206,568（-20.4%）** |
-
-**Claude Code**（`claude-sonnet-5-5`）
-
-| 仓库 | 得分 | MCP / Bash 调用 | 耗时 | 输出 Token | 费用（USD） |
-|---|---:|---|---:|---:|---:|
-| `fastify`（JS/TS，300 文件） | 1/3 → **3/3** | 0/3 → **1/0** | 16.1s → **6.9s（-57.4%）** | 1,565 → **379（-75.8%）** | $0.1019 → **$0.0831** |
-| `gin`（Go，99 文件） | 3/3 → **3/3** | 0/3 → **1/0** | 17.3s → **5.8s（-66.4%）** | 1,057 → **265（-74.9%）** | $0.1007 → **$0.0815** |
-| `flask`（Python，83 文件） | 4/4 → **4/4** | 0/1 → **1/0** | 10.5s → **6.1s（-41.9%）** | 1,220 → **283（-76.8%）** | $0.0907 → **$0.0838** |
-| **3 仓库合计** | **8/10 → 10/10** | **0/7 → 3/0** | **43.9s → 18.8s（-57.2%）** | **3,842 → 927（-75.9%）** | **$0.2933 → $0.2484（-15.3%）** |
-
-> **MCP 接入最佳实践**（Codex 与 Claude Code 实测验证）：
-> 1. **避免 `npx` 冷启动超时**：优先全局安装 `npm install -g pi-orange-peel` 并直接配置 `"command": "orange-peel-mcp"`。实测 `npx` 首次联网解析容易触发 MCP 客户端启动超时，导致首轮静默丢工具。
-> 2. **避免 Bash 重复复核**：自带 Bash 权限的 Agent（Codex / Claude Code）默认习惯再写 Shell/Python 脚本二次统计，在 `AGENTS.md` / `CLAUDE.md` 或任务提示里写明“直接信任 `orange-peel` 确定性输出”后，可稳定落到 1 次 MCP、0 次 Shell。
-
-#### 企业级多模块 Spring Boot 实测（`macrozheng/mall`，524 个 Java 文件，6 个 Maven 模块）
-
-本地 0-token 建索引耗时 **138 ms**。在同一题中同时要求定位 `POST /product/create` 的 Spring Controller、排查目录级循环依赖、找出全仓生产扇入最高文件与最大文件，在 Pi、Codex CLI 与 Claude Code 上对比 **无 `orange-peel` → 启用 `orange-peel`**：
-
-| 客户端 · 模型 | 得分 | 工具调用（总 / 索引 / 搜索或 Shell） | 上下文 Token（含缓存） | 输出 Token | 耗时 |
-|---|---:|---|---:|---:|---:|
-| **Pi · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 15 (0/12) → **2 (2/0)** | 78,638 → **15,440（-80.4%）** | 730 → **172（-76.4%）** | 42.5s → **11.6s（-72.8%）** |
-| **Pi · `DeepSeek-V4.1` (low)** | 4/4 → **4/4** | 9 (0/8) → **2 (2/0)** | 25,141 → **15,336（-39.0%）** | 336 → **171（-49.1%）** | 20.8s → **12.6s（-39.2%）** |
-| **Pi · `gemini-4-neon` (low)** | 4/4 → **4/4** | 18 (0/11) → **2 (2/0)** | 54,515 → **8,854（-83.8%）** | 2,471 → **392（-84.1%）** | 52.7s → **17.4s（-67.0%）** |
-| **Pi · `GLM-5.4` (low)** | 4/4 → **4/4** | 36 (0/34) → **3 (2/0)** | 234,328 → **10,105（-95.7%）** | 7,643 → **400（-94.8%）** | 113.3s → **16.8s（-85.2%）** |
-| **Codex CLI · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 2 (0/2) → **2 (2/0)** | 71,239 → **70,029（-1.7%）** | 513 → **227（-55.8%）** | 24.7s → **19.5s（-20.7%）** |
-| **Claude Code · `claude-sonnet-5-5`** | 4/4 → **4/4** | 3 (0/3) → **3 (2/0)** | 114,444 → **84,359（-26.3%）** | 1,135 → **491（-56.7%）** | 14.8s → **9.3s（-36.8%）** |
-
-*（Claude Code 费用由 $0.1000 降至 $0.0905；全部 6 组有效运行均精准调用 `index_routes` + `index_health`，盲搜与 Shell 脚本调用归零。）*
-
-**跨模块改动影响面评估**（重构 `JwtTokenUtil.java` 前，评估受影响的 Maven 模块、全部直接引用它的 Java 文件以及是否触及目录级循环依赖）：
-
-| 客户端 · 模型 | 得分 | 工具调用（总 / 索引 / 搜索或 Shell） | 上下文 Token（含缓存） | 输出 Token | 耗时 |
-|---|---:|---|---:|---:|---:|
-| **Pi · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 6 (0/4) → **3 (1/2)** | 26,891 → **15,240（-43.3%）** | 335 → **271（-19.1%）** | 20.5s → **17.3s（-15.4%）** |
-| **Codex CLI · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 3 (0/3) → **2 (2/0)** | 98,371 → **69,712（-29.1%）** | 685 → **305（-55.5%）** | 29.7s → **19.2s（-35.5%）** |
-| **Claude Code · `claude-sonnet-5-5`** | 3/3 → **3/3** | 3 (0/3) → **3 (2/0)** | 110,696 → **85,033（-23.2%）** | 736 → **542（-26.4%）** | 15.3s → **10.1s（-34.0%）** |
-
-上述 5 道架构体检、路由定位与跨模块改动影响面任务的完整原题与评分标准见：[docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json)。
-
-### 2. 多跳改动影响面与循环风险（6 语言 × 3 Agent，54 次运行）
-
-在 `zustand`（TS）、`flask`（Python）、`fastify`（JS）、`macrozheng/mall`（Java Spring Boot 多模块）、`gin`（Go）和 `ripgrep`（Rust 多 crate）上，使用 **Pi**、**Claude Code**、**Codex CLI**（均为 `low` 思考强度）进行三臂消融（每臂 18 次运行、72 个检查点）：
-
-| 指标 | 无扩展 | `v0.6.0` | 增强版 `index_change_scope` | 相比无扩展 | 相比 `v0.6.0` |
-|---|---:|---:|---:|---:|---:|
-| 检查点通过（满分题） | 64/72（13/18） | 53/72（11/18） | **72/72（18/18）** | +8（+5 题） | +19（+7 题） |
-| 工具调用总数 | 112 | 147 | **21** | **-81.3%** | **-85.7%** |
-| 搜索 / Shell / 读文件 | 100 | 27 | **2** | **-98.0%** | **-92.6%** |
-| 上下文 Token（含缓存） | 1,326,085 | 1,237,548 | **691,583** | **-47.8%** | **-44.1%** |
-| 累计耗时 | 483.3s | 409.6s | **246.3s** | **-49.0%** | **-39.9%** |
-
-Claude Code 与 Codex CLI 在 6 种语言上全部实现 **12/12 次一击命中**（1 次工具调用、0 次搜索/Shell、100% 满分）。完整分 Agent 数据、40 次符号级无强迫 A/B 与复现用例见：[变更范围与多跳影响面完整评测报告](docs/benchmark-change-scope.zh-CN.md) · [评测用例集](docs/benchmarks/change-scope-impact-cases.json)。
-
-### 3. 多语言冷启动与跨模块导航（5 个仓库）
-
-在 `woyin/SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic` 和 `full-stack-fastapi-template` 测试架构理解、路由和反向依赖定位。每仓每组运行一次独立冷启动会话，题目不给文件路径。
-
-| 指标 | 无扩展 → 启用 `orange-peel` |
-|---|---:|
-| 总得分 | 15/15 → 15/15 |
-| `ls` 调用 | 8 → 0（-100%） |
-| 源码搜索 | 16 → 9（-43.8%） |
-| 上下文 Token | 138,803 → 115,595（-16.7%） |
-| 耗时 | 109.0s → 95.8s（-12.1%） |
-
-单独在 SkillsManager 的 3 模型对照中，冷启动任务节省 51% Token，跨模块影响面任务在补充工具引导后节省约 55% Token。 [SkillsManager 30 轮 3 模型完整对照报告](docs/benchmark-skills-manager.zh-CN.md)
-
-### 4. 小型扁平库开销控制（4 个仓库）
-
-有界分页把四仓合计工具输出从较旧版的 56,838 字符降到 7,080 字符（-87.5%）。配合自适应引导，这批小库的总上下文用量和耗时与无扩展组接近。
-
-| 仓库 | 上下文 Token（无扩展 → 启用） | 耗时（无扩展 → 启用） |
-|---|---:|---:|
-| `spf13/cobra` | 21,380 → 22,064 | 20.2s → 19.3s |
-| `encode/httpx` | 22,256 → 14,668 | 20.2s → 15.4s |
-| `pmndrs/zustand` | 13,845 → 15,157 | 15.7s → 17.4s |
-| `pallets/click` | 20,673 → 29,564 | 19.8s → 24.1s |
-| **合计** | **78,154 → 81,453** | **75.9s → 76.2s** |
-
-多目录仓库的首次结构探索、跨模块影响分析和架构体检最容易受益。单文件深读仍以源码阅读为主，小库的 Token 用量和耗时随任务与模型而变。
+> **MCP 接入建议**：优先全局安装 `npm install -g pi-orange-peel` 并配置 `"command": "orange-peel-mcp"` 以避免 `npx` 启动超时。已内置标准 `readOnlyHint` 标注与 `initialize.instructions`；对带 Bash 权限的客户端（如 Codex CLI），在 `AGENTS.md` 中补充“信任 `orange-peel` 确定性结果”可进一步减少 Shell 复核。
 
 ## 迁移：清理旧版侵入式索引
 

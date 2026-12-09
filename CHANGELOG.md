@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0] - 2026-12-09
+
+### Added
+- **Enhanced `index_change_scope`**: symbol-level declaration and caller source snippets across JS/TS, Python, Go, Rust, and Java (resolving aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), `moduleOnly` separation, multi-hop transitive production blast radius, affected folders, directly & transitively impacted tests with hop counts, and Tarjan SCC file/folder cycle risk (`src/scope-symbols.ts`, `src/change-impact.ts`).
+- **`orange-peel-scope affected` CLI**: maps changed files (positional args or `--stdin`) to the minimal impacted test set with `--quiet`, `--json`, and `--depth` options (`src/affected-tests.ts`, `scripts/check-change-scope.mjs`).
+- **MCP `initialize.instructions` & `readOnlyHint`**: standard read-only annotations on all read-only MCP tools (fixes Codex CLI non-interactive approval blocks) and concise server-level `instructions` returned on MCP handshake (`mcp.ts`).
+- **Per-file staleness detection**: lightweight `lstat` drift check in `index_change_scope` with automatic single-retry incremental refresh and explicit `staleFiles` / `staleWarning` reporting (`src/change-scope.ts`).
+
 ## [0.6.0] - 2026-12-08
 
 - Add `index_health` in Pi and MCP and `/index-health` in Pi for deterministic, 0-token architecture health checks. Detect file and folder dependency cycles with Tarjan strongly connected components, filter self-loops, and display up to five shortest cycles per category. Report high fan-in hotspots for files and Go packages with separate production and test importer accounting, and flag files with at least 800 lines by default.

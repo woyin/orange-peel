@@ -52,3 +52,9 @@ On 10 symbol-scope tasks across `fastify`, `flask`, and `gin` (8 aliasing / defa
 | Wall time (s) | 307.32 | **240.42** | **-21.8%** |
 
 In 20/20 runs the agent voluntarily selected `index_change_scope`, and 15/20 finished accurately in a single tool call.
+
+## 3. Zero-Hint MCP Instructions & `affected` CLI (v0.7.0)
+
+- **Zero-hint MCP `initialize.instructions`** (12 runs across `zustand`, `flask`, `ripgrep` on Claude Code & Codex CLI with no mention of `orange-peel` in the prompt): tool calls **13 → 10 (-23.1%)**, context tokens **403,473 → 382,624 (-5.2%)**, wall time **93.2s → 88.8s (-4.7%)**; Claude Code achieved 3/3 one-shot runs.
+- **`orange-peel-scope affected` CLI** (5 real repos): `orange-peel` 22 → 7 tests (**-68.2%**, 292ms), `zustand` 14 → 2 (**-85.7%**, 138ms), `fastify` 183 → 77 (**-57.9%**, 200ms), `gin` 39 → 4 (**-89.7%**, 221ms), `ripgrep` 5 → 2 (**-60.0%**, 232ms).
+- **Per-file staleness check**: 3.51ms hot-path on `zustand`; detects disk drift and auto-refreshes once before surfacing `staleFiles` / `staleWarning`.

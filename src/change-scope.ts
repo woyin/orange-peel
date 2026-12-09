@@ -1,3 +1,6 @@
+import { lstat } from "node:fs/promises";
+import nodePath from "node:path";
+import type { FileEntry } from "./types.ts";
 import { analyzeChangeImpact } from "./change-impact.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import { createScopeSourceReader, scopeDeclaration, scopeReferences, scopeSymbolSelector } from "./scope-symbols.ts";
@@ -23,9 +26,58 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
   }
   const impactLimit = Math.min(rawImpactLimit, 200);
 
-  const routes = typeof route === "string"
-    ? await indexer.getRoutes(route, typeof method === "string" ? method : undefined)
-    : undefined;
+  const query = {
+    target: typeof path === "string" ? path.replace(/^\.\//, "") : undefined,
+    symbol: typeof symbol === "string" ? symbol : undefined,
+    route: typeof route === "string" ? route : undefined,
+    method: typeof method === "string" ? method : undefined,
+    offset, impactLimit,
+  };
+  const initial = await extractScope(indexer, query, []);
+  const { result, drifted } = initial.drifted.length
+    ? await extractScope(indexer, query, initial.drifted)
+    : initial;
+  return {
+    ...result,
+    ...(drifted.length ? {
+      staleFiles: drifted,
+      staleWarning: `These files changed or could not be read during scope analysis: ${drifted.join(", ")}. Read them directly to verify line numbers and snippets.`,
+    } : {}),
+  };
+}
+
+async function detectDriftedFiles(root: string, files: Record<string, FileEntry>, paths: string[]) {
+  const checks = await Promise.all(paths.map(async file => {
+    const stat = await lstat(nodePath.join(root, file)).catch(() => undefined);
+    return !stat?.isFile() || stat.mtimeMs !== files[file]?.mtimeMs || stat.size !== files[file]?.size;
+  }));
+  return paths.filter((_, index) => checks[index]);
+}
+
+function isUnreadable(error: unknown) {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return ["ENOENT", "ENOTDIR", "EISDIR", "ELOOP", "EACCES", "EPERM"].includes(code ?? "");
+}
+
+function unreadableFile(error: unknown, root: string, files: Record<string, FileEntry>) {
+  if (!isUnreadable(error)) return;
+  const { path } = error as NodeJS.ErrnoException;
+  if (!path) return;
+  const relative = nodePath.relative(root, path).split(nodePath.sep).join("/");
+  if (Object.hasOwn(files, relative)) return relative;
+}
+
+async function extractScope(indexer: ProjectIndexer, query: {
+  target?: string; symbol?: string; route?: string; method?: string; offset: number; impactLimit: number;
+}, previouslyDrifted: string[]) {
+  const { target, symbol, route, method, offset, impactLimit } = query;
+  const unreadable = new Set<string>();
+  const routes = route === undefined ? undefined : await indexer.getRoutes(route, method).catch(error => {
+    const failed = unreadableFile(error, indexer.root, indexer.getCache().files);
+    if (!failed) throw error;
+    unreadable.add(failed);
+    return [];
+  });
   if (!routes) await indexer.refresh(false);
 
   const files = indexer.getCache().files;
@@ -38,10 +90,18 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
     routeFiles.set(match.file, reasons);
   }
 
-  const target = typeof path === "string" ? path.replace(/^\.\//, "") : undefined;
   const eligible = Object.keys(files).sort().filter(file => (target === undefined || target === file) && (!routes || routeFiles.has(file)));
   const selector = typeof symbol === "string" ? scopeSymbolSelector(symbol) : undefined;
-  const read = createScopeSourceReader(indexer.root);
+  const readSource = createScopeSourceReader(indexer.root);
+  const failedReads = new Set<string>();
+  const read = async (source: FileEntry) => {
+    const raw = await readSource(source).catch(error => {
+      if (!isUnreadable(error)) throw error;
+      return undefined;
+    });
+    if (raw === undefined) failedReads.add(source.path);
+    return raw;
+  };
   const decls = new Map<string, { line: number; snippet?: string }>();
   let matches = eligible;
   if (selector) {
@@ -81,14 +141,22 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
     const importers = indexer.getDependencies(file, "importedBy").importedBy;
     importerCount = importers.length;
     if (selector && entry.language === "Go") {
-      const references = await indexer.getReferences(file, selector.name, { receiver: selector.receiver });
-      for (const reference of references.references) {
+      const references = await indexer.getReferences(file, selector.name, { receiver: selector.receiver }).catch(error => {
+        const failed = unreadableFile(error, indexer.root, files);
+        if (!failed) throw error;
+        unreadable.add(failed);
+      });
+      for (const reference of references?.references ?? []) {
         if (reference.path !== file && !verify.has(reference.path)) {
           verify.set(reference.path, `Go reference candidate for ${selector.name} at line ${reference.line}: ${reference.text}`);
         }
       }
     } else if (selector && ["JavaScript", "TypeScript", "Python", "Java", "Rust"].includes(entry.language)) {
-      verify = await scopeReferences(indexer, entry, selector.name, importers, read);
+      verify = await scopeReferences(indexer, entry, selector.name, importers, async source => {
+        const raw = await read(source);
+        if (raw === undefined) unreadable.add(source.path);
+        return raw;
+      });
     } else {
       for (const importer of importers) {
         verify.set(importer, entry.language === "Go" && !files[importer].resolvedImports.includes(file)
@@ -100,8 +168,9 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
   const verification = [...verify.keys()].sort();
   const total = matches.length === 1 ? verification.length : matches.length;
   const nextOffset = offset + limit;
-  return {
-    status: matches.length === 1 ? "matched" : matches.length > 1 ? "ambiguous" : target && eligible.length ? "path-only" : "unresolved",
+  const status = matches.length === 1 ? "matched" : matches.length > 1 ? "ambiguous" : target && eligible.length ? "path-only" : "unresolved";
+  const result = {
+    status,
     candidateCount: matches.length,
     candidates,
     importerCount,
@@ -111,4 +180,10 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
     ...(matches.length === 1 ? { impact: analyzeChangeImpact(indexer, matches[0], impactLimit) } : {}),
     ...(nextOffset < total ? { nextOffset } : {}),
   };
+  const checked = [...new Set([...candidates.map(candidate => candidate.path), ...verification, ...previouslyDrifted])];
+  const drifted = await detectDriftedFiles(indexer.root, files, checked);
+  for (const file of checked) {
+    if (failedReads.has(file)) unreadable.add(file);
+  }
+  return { result, drifted: [...new Set([...drifted, ...unreadable])].sort() };
 }

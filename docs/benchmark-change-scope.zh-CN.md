@@ -52,3 +52,9 @@
 | 累计耗时（秒） | 307.32 | **240.42** | **-21.8%** |
 
 增强组 20/20 次全部自主选用了 `index_change_scope`，其中 15/20 次仅靠 1 次调用即准确完成。
+
+## 3. 零提示词 MCP 指令与 `affected` CLI 实测（v0.7.0）
+
+- **MCP `initialize.instructions` 零提示词 A/B**（`zustand`、`flask`、`ripgrep` × Claude Code & Codex CLI 共 12 次，提示词不提 `orange-peel`）：工具调用 **13 → 10（-23.1%）**，上下文 Token **403,473 → 382,624（-5.2%）**，耗时 **93.2s → 88.8s（-4.7%）**；Claude Code 3/3 全部 1 次调用命中。
+- **`orange-peel-scope affected` CLI**（5 个真实仓库）：`orange-peel` 22 → 7（**跳过 68.2%**，292ms）、`zustand` 14 → 2（**跳过 85.7%**，138ms）、`fastify` 183 → 77（**跳过 57.9%**，200ms）、`gin` 39 → 4（**跳过 89.7%**，221ms）、`ripgrep` 5 → 2（**跳过 60.0%**，232ms）。
+- **轻量防过期校验**：`zustand` 热路径 3.51ms；检测到磁盘 `mtime`/`size` 漂移后自动增量重扫一次，仍异常时显式返回 `staleFiles` 与 `staleWarning`。

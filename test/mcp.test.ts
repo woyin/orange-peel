@@ -22,6 +22,13 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.equal(init?.id, 1);
   assert.equal((init?.result as { serverInfo: { name: string } }).serverInfo.name, "pi-orange-peel");
 
+  const { instructions } = init?.result as { instructions: unknown };
+  assert.ok(typeof instructions === "string" && instructions.trim().length > 0);
+  assert.match(instructions, /\bindex_change_scope\b/);
+  assert.match(instructions, /\bindex_health\b/);
+  assert.match(instructions, /Trust orange-peel's deterministic graph and source snippets/);
+  assert.match(instructions, /Do not rerun grep or shell scripts to recount or re-verify static imports or cycles/);
+
   const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal((init?.result as { serverInfo: { version: string } }).serverInfo.version, version);
 

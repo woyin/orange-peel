@@ -2,8 +2,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile, readlink, realpath } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, readlink, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -63,13 +65,57 @@ function allowedPath(value) {
   return value;
 }
 
-async function main([action, baselineFile, ...allowed]) {
+async function affected(args) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      stdin: { type: "boolean" },
+      quiet: { type: "boolean", short: "q" },
+      json: { type: "boolean", short: "j" },
+      depth: { type: "string", short: "d" },
+    },
+  });
+  const depth = values.depth === undefined ? undefined : Number(values.depth);
+  if (depth !== undefined && (!/^\d+$/.test(values.depth) || !Number.isSafeInteger(depth) || depth < 1)) {
+    throw new Error("--depth requires a positive integer");
+  }
+  if (values.stdin) {
+    process.stdin.setEncoding("utf8");
+    let input = "";
+    for await (const chunk of process.stdin) input += chunk;
+    for (const file of input.split(/\r?\n/)) {
+      if (file.trim()) positionals.push(file);
+    }
+  }
+
+  const { findAffectedTests } = await import("../src/affected-tests.ts");
+  const { ProjectIndexer } = await import("../src/indexer.ts");
+  const cacheDir = await mkdtemp(path.join(tmpdir(), "orange-peel-affected-"));
+  try {
+    const indexer = new ProjectIndexer(process.cwd(), { cachePath: path.join(cacheDir, "index.json") });
+    const result = await findAffectedTests(indexer, positionals, { depth });
+    if (values.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      for (const { path, hop } of result.affectedTests) {
+        console.log(values.quiet ? path : `${path} (hop ${hop})`);
+      }
+    }
+  } finally {
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+}
+
+async function main([action, ...args]) {
+  if (action === "affected") return affected(args);
+  const [baselineFile, ...allowed] = args;
   if (action === "snapshot" && baselineFile === undefined) {
     console.log(JSON.stringify(await snapshot(process.cwd())));
     return;
   }
   if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [allowed-file ...]");
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [allowed-file ...] | affected [--stdin] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...]");
   }
   const approved = new Set(allowed.map(allowedPath));
   const before = JSON.parse(await readFile(baselineFile, "utf8"));

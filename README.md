@@ -135,7 +135,7 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 
 ### Change scope
 
-Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}` or `{"path":"src/vanilla/shallow.ts"}`. For a unique match, the tool returns declaration and direct reference source snippets (resolving JS/TS/Python/Rust aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), separates import-only files into `moduleOnly`, and attaches an `impact` brief with multi-hop transitive production blast radius, affected folders, directly and transitively impacted tests (with hop counts), and Tarjan SCC file/folder cycle risk. With multiple matches, pass another selector such as `path` to narrow the result; use `offset` (`nextOffset`) and `impactLimit` (default 20, max 200) to bound output. All read-only MCP tools include standard `readOnlyHint` annotations so non-interactive clients such as Codex CLI execute them without approval blocks. The tool uses the existing index and makes zero model calls.
+Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}` or `{"path":"src/vanilla/shallow.ts"}`. For a unique match, the tool returns declaration and direct reference source snippets (resolving JS/TS/Python/Rust aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), separates import-only files into `moduleOnly`, and attaches an `impact` brief with multi-hop transitive production blast radius, affected folders, directly and transitively impacted tests (with hop counts), and Tarjan SCC file/folder cycle risk. With multiple matches, pass another selector such as `path` to narrow the result; use `offset` (`nextOffset`) and `impactLimit` (default 20, max 200) to bound output. Before returning snippets, `index_change_scope` verifies file freshness (`mtime`/`size`) and auto-refreshes once if disk drift occurs, surfacing `staleFiles` if a file remains unreadable. All read-only MCP tools declare `readOnlyHint` annotations, and MCP `initialize` returns concise `instructions` automatically. The tool uses the existing index and makes zero model calls.
 
 After installing orange-peel, run these commands in the target Git worktree. From a source checkout, you can also run `node scripts/check-change-scope.mjs` with the same arguments.
 
@@ -144,6 +144,9 @@ scope_snapshot=$(mktemp)
 orange-peel-scope snapshot > "$scope_snapshot"
 # Edit and test the approved files.
 orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+
+# Or list only the tests affected by changed files (supports --stdin, --quiet, --json, --depth <n>)
+git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
 ```
 
 The check compares staged, unstaged, and untracked changes against the snapshot in the same worktree at the same `HEAD`. Unchanged pre-existing edits are excluded. Renames count as two paths. Exit status `1` means the check found paths outside the approved list, and `2` means the check could not run. It covers Git-visible file changes and currently requires a checkout with UTF-8 paths, no unresolved conflicts or changed submodules, and no untracked nested Git repositories. Run it after editing to review the file scope.
@@ -172,112 +175,16 @@ Small, flat repositories (<45 files, ≤4 folders, and ≤3 cross-folder edges) 
 
 ## Public Open-Source Benchmarks
 
-The reusable runner compares isolated Pi sessions. Run `node docs/benchmarks/run-ablation.mjs <config.json>` with local checkouts of the public repositories, your model settings, and task prompts with expected answers. The runner ships without the exact configurations for the three tables below, and model runs can vary. [Benchmark runner](docs/benchmarks/run-ablation.mjs)
+Detailed per-repo and per-agent tables live in `docs/` to keep this README concise. All benchmarks use public repositories and the reusable [ablation runner](docs/benchmarks/run-ablation.mjs).
 
-### 1. Architecture Health Audit
+| Benchmark | Scope | Headline Result | Full Report & Cases |
+|---|---|---|---|
+| **Multi-hop change impact & cycle risk** (v0.7.0) | 6 languages × 3 agents (Pi, Claude Code, Codex CLI), 54 runs | **72/72 (100%)** vs 64/72 no-ext / 53/72 v0.6.0; tool calls **-81.3% / -85.7%**, context tokens **-47.8% / -44.1%**, wall time **-49.0% / -39.9%** | [Report](docs/benchmark-change-scope.md) · [Cases](docs/benchmarks/change-scope-impact-cases.json) |
+| **Symbol scope, zero-hint MCP & `affected` CLI** (v0.7.0) | 40 unforced symbol runs + 12 zero-hint MCP runs + 5-repo CLI test selection | Symbol tool calls **-50.0%**; zero-hint MCP calls **-23.1%**; `affected` skips **57.9%–89.7%** of unrelated tests in **138–292 ms** | [Report](docs/benchmark-change-scope.md) |
+| **Architecture health & Spring Boot** (v0.6.0) | `fastify`, `gin`, `flask`, `macrozheng/mall` (Pi, Codex CLI, Claude Code) | Health audit calls **-93.6%**, tokens **-66.0%**, wall time **-75.2%**; Spring Boot indexing in **138 ms** | [Report](docs/benchmark-health-and-navigation.md) · [Cases](docs/benchmarks/health-and-springboot-cases.json) |
+| **Cold-start navigation & small-repo check** | 5 multi-language repos + 4 small flat repos + 30-run `SkillsManager` study | Cold-start `ls` **-100%**, searches **-43.8%**, tokens **-16.7%** (up to **-55%** on `SkillsManager`); small flat repos stay neutral | [Health & Nav](docs/benchmark-health-and-navigation.md) · [SkillsManager](docs/benchmark-skills-manager.md) |
 
-Each cell follows **No ext → v0.5.0 → v0.6.0**. Percent changes compare v0.6.0 with v0.5.0.
-
-| Repository | Score | Tool calls | Searches | Tool chars | Context tokens | Time |
-|---|---:|---:|---:|---:|---:|---:|
-| `fastify` (JS/TS, 300 files) | 2/3 → 2/3 → 3/3 | 13 → 20 → 1 | 5 → 5 → 0 | 26,384 → 23,788 → 793 | 39,902 → 55,095 → 14,785 | 27.9s → 34.1s → 7.6s |
-| `gin` (Go, 99 files) | 3/3 → 3/3 → 3/3 | 12 → 12 → 1 | 5 → 4 → 0 | 11,326 → 12,758 → 629 | 33,350 → 37,246 → 14,679 | 25.1s → 27.3s → 6.4s |
-| `flask` (Python, 83 files) | 4/4 → 4/4 → 4/4 | 12 → 15 → 1 | 8 → 1 → 0 | 24,322 → 11,005 → 516 | 59,203 → 37,450 → 14,692 | 30.0s → 26.6s → 7.8s |
-| **Total (3 repos)** | **9/10 → 9/10 → 10/10** | **37 → 47 → 3 (-93.6%)** | **18 → 10 → 0 (-100%)** | **62,032 → 47,551 → 1,938 (-95.9%)** | **132,455 → 129,791 → 44,156 (-66.0%)** | **83.0s → 87.9s → 21.8s (-75.2%)** |
-
-#### MCP Client Verification (Codex CLI & Claude Code)
-
-Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP with zero-cold-start `orange-peel-mcp` and explicit trust-deterministic guidance (**No MCP → `orange-peel` MCP**):
-
-**Codex CLI** (`gpt-6.2-sol`, `reasoning_effort=low`)
-
-| Repository | Score | MCP / Shell calls | Wall time | Output tokens | Total tokens (incl. cache) |
-|---|---:|---|---:|---:|---:|
-| `fastify` (JS/TS, 300 files) | 2/3 → **3/3** | 0/3 → **1/0** | 23.3s → **16.3s (-29.9%)** | 523 → **124 (-76.3%)** | 94,993 → **68,802 (-27.6%)** |
-| `gin` (Go, 99 files) | 3/3 → **3/3** | 0/3 → **1/0** | 25.4s → **12.0s (-52.7%)** | 535 → **113 (-78.9%)** | 93,642 → **68,837 (-26.5%)** |
-| `flask` (Python, 83 files) | 4/4 → **4/4** | 0/2 → **1/0** | 21.2s → **14.2s (-33.1%)** | 590 → **155 (-73.7%)** | 70,793 → **68,929 (-2.6%)** |
-| **Total (3 repos)** | **9/10 → 10/10** | **0/8 → 3/0** | **69.9s → 42.5s (-39.1%)** | **1,648 → 392 (-76.2%)** | **259,428 → 206,568 (-20.4%)** |
-
-**Claude Code** (`claude-sonnet-5-5`)
-
-| Repository | Score | MCP / Bash calls | Wall time | Output tokens | Cost (USD) |
-|---|---:|---|---:|---:|---:|
-| `fastify` (JS/TS, 300 files) | 1/3 → **3/3** | 0/3 → **1/0** | 16.1s → **6.9s (-57.4%)** | 1,565 → **379 (-75.8%)** | $0.1019 → **$0.0831** |
-| `gin` (Go, 99 files) | 3/3 → **3/3** | 0/3 → **1/0** | 17.3s → **5.8s (-66.4%)** | 1,057 → **265 (-74.9%)** | $0.1007 → **$0.0815** |
-| `flask` (Python, 83 files) | 4/4 → **4/4** | 0/1 → **1/0** | 10.5s → **6.1s (-41.9%)** | 1,220 → **283 (-76.8%)** | $0.0907 → **$0.0838** |
-| **Total (3 repos)** | **8/10 → 10/10** | **0/7 → 3/0** | **43.9s → 18.8s (-57.2%)** | **3,842 → 927 (-75.9%)** | **$0.2933 → $0.2484 (-15.3%)** |
-
-> **MCP Best Practices** (verified on both clients):
-> 1. **Avoid `npx` cold-start timeouts**: Install globally (`npm install -g pi-orange-peel`) and configure `"command": "orange-peel-mcp"`. On first run, `npx` network resolution can exceed MCP client startup timeouts and silently drop the server on turn 1.
-> 2. **Prevent redundant Bash recounting**: Bash-capable MCP agents often re-run shell/Python scripts to verify MCP output unless told to trust `orange-peel`'s deterministic results in `AGENTS.md` / `CLAUDE.md` or the task prompt.
-
-#### Enterprise Multi-Module Spring Boot (`macrozheng/mall`, 524 Java files, 6 Maven modules)
-
-0-token local indexing completed in **138 ms**. Combined Spring MVC route (`POST /product/create`) + architecture health audit (folder cycles, top fan-in Java file, largest file), comparing **Without `orange-peel` → With `orange-peel`** across Pi, Codex CLI, and Claude Code:
-
-| Client · Model | Score | Tool calls (Total / Index / Search or Shell) | Context tokens (incl. cache) | Output tokens | Wall time |
-|---|---:|---|---:|---:|---:|
-| **Pi · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 15 (0/12) → **2 (2/0)** | 78,638 → **15,440 (-80.4%)** | 730 → **172 (-76.4%)** | 42.5s → **11.6s (-72.8%)** |
-| **Pi · `DeepSeek-V4.1` (low)** | 4/4 → **4/4** | 9 (0/8) → **2 (2/0)** | 25,141 → **15,336 (-39.0%)** | 336 → **171 (-49.1%)** | 20.8s → **12.6s (-39.2%)** |
-| **Pi · `gemini-4-neon` (low)** | 4/4 → **4/4** | 18 (0/11) → **2 (2/0)** | 54,515 → **8,854 (-83.8%)** | 2,471 → **392 (-84.1%)** | 52.7s → **17.4s (-67.0%)** |
-| **Pi · `GLM-5.4` (low)** | 4/4 → **4/4** | 36 (0/34) → **3 (2/0)** | 234,328 → **10,105 (-95.7%)** | 7,643 → **400 (-94.8%)** | 113.3s → **16.8s (-85.2%)** |
-| **Codex CLI · `gpt-6.2-sol` (low)** | 4/4 → **4/4** | 2 (0/2) → **2 (2/0)** | 71,239 → **70,029 (-1.7%)** | 513 → **227 (-55.8%)** | 24.7s → **19.5s (-20.7%)** |
-| **Claude Code · `claude-sonnet-5-5`** | 4/4 → **4/4** | 3 (0/3) → **3 (2/0)** | 114,444 → **84,359 (-26.3%)** | 1,135 → **491 (-56.7%)** | 14.8s → **9.3s (-36.8%)** |
-
-*(Claude Code cost dropped from $0.1000 to $0.0905; all 6 runs called `index_routes` + `index_health` with 0 blind searches and 0 shell scripts.)*
-
-**Cross-module refactoring impact** (`JwtTokenUtil.java` — find all affected Maven modules, all direct Java importers, and whether any importer sits inside a folder dependency cycle):
-
-| Client · Model | Score | Tool calls (Total / Index / Search or Shell) | Context tokens (incl. cache) | Output tokens | Wall time |
-|---|---:|---|---:|---:|---:|
-| **Pi · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 6 (0/4) → **3 (1/2)** | 26,891 → **15,240 (-43.3%)** | 335 → **271 (-19.1%)** | 20.5s → **17.3s (-15.4%)** |
-| **Codex CLI · `gpt-6.2-sol` (low)** | 3/3 → **3/3** | 3 (0/3) → **2 (2/0)** | 98,371 → **69,712 (-29.1%)** | 685 → **305 (-55.5%)** | 29.7s → **19.2s (-35.5%)** |
-| **Claude Code · `claude-sonnet-5-5`** | 3/3 → **3/3** | 3 (0/3) → **3 (2/0)** | 110,696 → **85,033 (-23.2%)** | 736 → **542 (-26.4%)** | 15.3s → **10.1s (-34.0%)** |
-
-Exact prompts and grading specs for all five health, route, and change-impact tasks above: [docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json).
-
-### 2. Multi-Hop Change Impact & Cycle Risk (6 Languages × 3 Agents, 54 Runs)
-
-Evaluated across `zustand` (TS), `flask` (Python), `fastify` (JS), `macrozheng/mall` (Java Spring Boot multi-module), `gin` (Go), and `ripgrep` (Rust multi-crate) on **Pi**, **Claude Code**, and **Codex CLI** (`low` reasoning effort). Each arm runs 18 tasks (72 graded checks):
-
-| Metric | No ext | `v0.6.0` | Enhanced `index_change_scope` | vs No ext | vs `v0.6.0` |
-|---|---:|---:|---:|---:|---:|
-| Checks passed (perfect runs) | 64/72 (13/18) | 53/72 (11/18) | **72/72 (18/18)** | +8 (+5 runs) | +19 (+7 runs) |
-| Total tool calls | 112 | 147 | **21** | **-81.3%** | **-85.7%** |
-| Search / Shell / Read calls | 100 | 27 | **2** | **-98.0%** | **-92.6%** |
-| Context tokens (incl. cache) | 1,326,085 | 1,237,548 | **691,583** | **-47.8%** | **-44.1%** |
-| Wall time | 483.3s | 409.6s | **246.3s** | **-49.0%** | **-39.9%** |
-
-Claude Code and Codex CLI achieved **12/12 one-shot perfect runs** (1 tool call, 0 shell/search calls). Full per-agent breakdown, 40-run unforced symbol-scope A/B, and exact grading cases: [Change-Scope & Multi-Hop Impact Report](docs/benchmark-change-scope.md) · [Benchmark cases](docs/benchmarks/change-scope-impact-cases.json).
-
-### 3. Multi-Language Cold-Start Navigation
-
-Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes, or reverse dependencies without file-path hints.
-
-| Repository (Language, Files) | Accuracy | `ls` calls | Source searches (`grep`/`find`) | Context tokens (No ext → `orange-peel`) | Wall time (No ext → `orange-peel`) |
-|---|---:|---:|---:|---:|---:|
-| `woyin/SkillsManager` (Go, 185) | 3/3 → 3/3 | 1 → **0** | 3 → 3 | 29,482 → **24,433** (-17.1%) | 20.4s → **19.5s** |
-| `vue3-realworld` (Vue/TS, 92) | 3/3 → 3/3 | 5 → **0** | 4 → **1** | 31,032 → **24,471** (-21.1%) | 27.3s → **19.3s** |
-| `ripgrep` (Rust, 99) | 3/3 → 3/3 | 1 → **0** | 6 → **3** | 26,081 → 26,525 (+1.7%) | 19.3s → **19.2s** |
-| `spring-petclinic` (Java, 50) | 3/3 → 3/3 | 0 → 0 | 1 → 1 | 21,025 → 25,260 (+20.1%) | 19.5s → 22.0s |
-| `full-stack-fastapi-template` (Python/TS, 152) | 3/3 → 3/3 | 1 → **0** | 2 → **1** | 31,183 → **14,906** (-52.2%) | 22.5s → **15.8s** |
-| **Total (5 repos)** | **15/15 → 15/15** | **8 → 0 (-100%)** | **16 → 9 (-43.8%)** | **138,803 → 115,595 (-16.7%)** | **109.0s → 95.8s (-12.1%)** |
-
-A separate 30-run, three-model study on `woyin/SkillsManager` measured 51% fewer tokens for cold-start overviews and 55% fewer for cross-module impact analysis with the tool-use guidance enabled. [Methodology and run data](docs/benchmark-skills-manager.md)
-
-### 4. Small / Flat Repository Overhead Check
-
-The bounded folder responses and adaptive guidance reduced aggregate tool text by 87.5% versus pre-0.5. Context tokens and wall time stayed close to the no-extension baseline.
-
-| Repository | Folder output (pre-0.5 → bounded) | Context tokens (no ext → bounded) | Wall time (no ext → bounded) |
-| --- | ---: | ---: | ---: |
-| `spf13/cobra` | 30,728 → 3,838 | 21,380 → 22,064 | 20.2s → 19.3s |
-| `encode/httpx` | 7,035 → 3,818 | 22,256 → 14,668 | 20.2s → 15.4s |
-| `pmndrs/zustand` | 1,791 → 1,151 | 13,845 → 15,157 | 15.7s → 17.4s |
-| `pallets/click` | 7,066 → 3,626 | 20,673 → 29,564 | 19.8s → 24.1s |
-| **Total (4 repos)** | **46,620 → 12,433** | **78,154 → 81,453** | **75.9s → 76.2s** |
-
-**Honest takeaway.** The largest gains came from architecture audits and cold-start navigation across modules. Small, flat repositories stayed roughly neutral in total time and context use.
+> **MCP tip**: Install globally (`npm install -g pi-orange-peel`) and configure `"command": "orange-peel-mcp"` to avoid `npx` startup timeouts. Standard `readOnlyHint` annotations and `initialize.instructions` are built in; for Bash-capable clients like Codex CLI, reinforcing "trust `orange-peel` deterministic results" in `AGENTS.md` further prevents redundant shell recounting.
 
 ## Cleaning Legacy Intrusive Indexes
 
