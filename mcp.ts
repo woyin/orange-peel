@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
 import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
+import { findRouteClients } from "./src/api-clients.ts";
+import { flowToolDescription, formatFlow, traceFlow } from "./src/flow.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 
 interface JsonRpcRequest {
@@ -26,7 +28,7 @@ const { version } = JSON.parse(readFileSync(new URL(import.meta.url.endsWith(".t
 
 export const MCP_SERVER_INSTRUCTIONS =
   "Use index_change_scope first to scope changes, find symbol callers and impacted tests, trace multi-hop impact, and assess file or folder cycle risk. One call returns verified source snippets and an impact graph. " +
-  "Use index_health for repo-wide cycles, top fan-in hotspots, and large files. Use index_routes for URL routes, index_deps for direct imports and importedBy, and index_overview or index_folder for orientation. " +
+  "Use index_health for repo-wide cycles, top fan-in hotspots, and large files. Use index_routes for URL routes, index_deps for direct imports and importedBy, index_flow for shortest dependency paths between two files or symbols, and index_overview or index_folder for orientation. " +
   "Trust orange-peel's deterministic graph and source snippets. Do not rerun grep or shell scripts to recount or re-verify static imports or cycles unless a file is flagged stale or dynamic loads or re-exports apply.";
 
 const TOOLS = [
@@ -74,6 +76,22 @@ const TOOLS = [
     },
   },
   {
+    name: "index_flow",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: flowToolDescription,
+    inputSchema: {
+      type: "object",
+      required: ["from", "to"],
+      properties: {
+        from: { type: "string" },
+        to: { type: "string" },
+        maxPaths: { type: "integer", minimum: 1 },
+        maxDepth: { type: "integer", minimum: 1 },
+        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+      },
+    },
+  },
+  {
     name: "index_change_scope",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: changeScopeDescription,
@@ -93,7 +111,7 @@ const TOOLS = [
   {
     name: "index_routes",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Find static web route candidates by URL path and optional HTTP method.",
+    description: "Find static web route declarations AND frontend HTTP/navigation callers (fetch, axios, router.push, Link) by URL path and optional HTTP method.",
     inputSchema: {
       type: "object",
       required: ["path"],
@@ -163,8 +181,8 @@ async function runTool(indexer: ProjectIndexer, name: string, args: Record<strin
     return toolResult(JSON.stringify(await suggestChangeScope(indexer, args), null, 2));
   }
 
-  // getRoutes performs its own refresh so both entry points see filesystem edits.
-  if (name !== "index_routes") await indexer.refresh(false);
+  // Route queries and flow tracing refresh the index themselves.
+  if (name !== "index_routes" && name !== "index_flow") await indexer.refresh(false);
   switch (name) {
     case "index_health": {
       const report = await analyzeHealth(indexer, {
@@ -194,10 +212,20 @@ async function runTool(indexer: ProjectIndexer, name: string, args: Record<strin
       const dir = args.direction === "imports" || args.direction === "importedBy" ? args.direction : "both";
       return toolResult(formatDeps(indexer, targetPath, dir));
     }
+    case "index_flow": {
+      return toolResult(formatFlow(await traceFlow(indexer, {
+        from: typeof args.from === "string" ? args.from : "",
+        to: typeof args.to === "string" ? args.to : "",
+        maxPaths: typeof args.maxPaths === "number" ? args.maxPaths : undefined,
+        maxDepth: typeof args.maxDepth === "number" ? args.maxDepth : undefined,
+      })));
+    }
     case "index_routes": {
       const target = typeof args.path === "string" ? args.path : "";
-      const routes = await indexer.getRoutes(target, typeof args.method === "string" ? args.method : undefined);
-      return toolResult(formatRoutes(target, routes));
+      const method = typeof args.method === "string" ? args.method : undefined;
+      const routes = await indexer.getRoutes(target, method);
+      const clients = await findRouteClients(indexer, target, method);
+      return toolResult(formatRoutes(target, routes, clients));
     }
     case "index_refs": {
       const result = await indexer.getReferences(typeof args.path === "string" ? args.path : "", typeof args.symbol === "string" ? args.symbol : "", {

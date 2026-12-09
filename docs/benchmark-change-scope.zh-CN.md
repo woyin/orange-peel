@@ -58,3 +58,12 @@
 - **MCP `initialize.instructions` 零提示词 A/B**（`zustand`、`flask`、`ripgrep` × Claude Code & Codex CLI 共 12 次，提示词不提 `orange-peel`）：工具调用 **13 → 10（-23.1%）**，上下文 Token **403,473 → 382,624（-5.2%）**，耗时 **93.2s → 88.8s（-4.7%）**；Claude Code 3/3 全部 1 次调用命中。
 - **`orange-peel-scope affected` CLI**（5 个真实仓库）：`orange-peel` 22 → 7（**跳过 68.2%**，292ms）、`zustand` 14 → 2（**跳过 85.7%**，138ms）、`fastify` 183 → 77（**跳过 57.9%**，200ms）、`gin` 39 → 4（**跳过 89.7%**，221ms）、`ripgrep` 5 → 2（**跳过 60.0%**，232ms）。
 - **轻量防过期校验**：`zustand` 热路径 3.51ms；检测到磁盘 `mtime`/`size` 漂移后自动增量重扫一次，仍异常时显式返回 `staleFiles` 与 `staleWarning`。
+
+## 4. 依赖路径 `index_flow` 与前后端跨层追踪实测（v0.8.0，12 次零提示词 A/B）
+
+在 Pi 与 Claude Code 上对比 `v0.7.1` → `v0.8.0`，覆盖 `fastify`（`fastify.js → lib/validation.js`）、`flask`（`src/flask/__init__.py → src/flask/sansio/scaffold.py`，3 条最短链）及全栈 Express + React（`POST /api/orders/:id/cancel`）：
+
+- **合计（每臂 6 题）**：得分 **12/12 → 12/12**，工具调用 **12 → 7（-41.7%）**，搜索 **2 → 1（-50.0%）**，耗时 **68.3s → 57.4s（-16.0%）**。
+- **`index_flow`**：4/4 全部 1 次调用命中（0 搜索，调用 **-50%**）；本地耗时 **1.3–16.8 ms**。
+- **跨层 `index_routes`**：Pi 降至 **1 次调用、0 `grep`**（11.2s → 9.4s）；Claude Code 耗时 **11.1s → 5.3s（-52.3%）**。
+- **`orange-peel-scope impact --markdown`**：在 `orange-peel`（`src/health.ts` + `src/flow.ts`）耗时 **120.9 ms**。

@@ -1,6 +1,7 @@
 import { lstat } from "node:fs/promises";
 import nodePath from "node:path";
 import type { FileEntry } from "./types.ts";
+import { findRouteClients } from "./api-clients.ts";
 import { analyzeChangeImpact } from "./change-impact.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import { createScopeSourceReader, scopeDeclaration, scopeReferences, scopeSymbolSelector } from "./scope-symbols.ts";
@@ -37,8 +38,12 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
   const { result, drifted } = initial.drifted.length
     ? await extractScope(indexer, query, initial.drifted)
     : initial;
+  const routeClients = typeof route === "string"
+    ? await findRouteClients(indexer, route, typeof method === "string" ? method : undefined)
+    : [];
   return {
     ...result,
+    ...(routeClients.length ? { routeClients } : {}),
     ...(drifted.length ? {
       staleFiles: drifted,
       staleWarning: `These files changed or could not be read during scope analysis: ${drifted.join(", ")}. Read them directly to verify line numbers and snippets.`,

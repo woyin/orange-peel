@@ -124,15 +124,16 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 
 ## Tools & Commands
 
-### Eight Tools for Pi and MCP
+### Nine Tools for Pi and MCP
 
 | Tool | Use it to |
 | --- | --- |
 | `index_overview` | See languages, top-level folders and exports, and dependency edges between folders. |
 | `index_folder` | Browse files, exports, and imports in one folder. The default page targets ≤4,000 characters and collapses tests when production files are present. Continue with `offset`. |
 | `index_deps` | Find imports or importers of a file or Go package. Use `importedBy` to check the impact of a change. |
+| `index_flow` | Trace shortest static dependency paths (`from` → `to`, file or symbol) with per-hop import snippets and reverse-direction fallback. |
 | `index_change_scope` | Locate change targets with source snippets, multi-hop transitive blast radius, impacted tests, and file/folder cycle risk in one 0-token call. |
-| `index_routes` | Match a URL path and optional HTTP method to candidate route declarations. |
+| `index_routes` | Match a URL path and optional HTTP method to backend/page route declarations AND frontend HTTP/navigation callers (`fetch`, `axios`, `router.push`, `<Link>`). |
 | `index_refs` | Find Go declarations, reference candidates, and interface implementation candidates. |
 | `index_health` | Find file and folder cycles, files and Go packages with many importers, and large files (800+ lines by default). |
 | `index_refresh` | Refresh the index incrementally or force a full rescan. |
@@ -146,11 +147,12 @@ After installing orange-peel, run these commands in the target Git worktree. Fro
 ```sh
 scope_snapshot=$(mktemp)
 orange-peel-scope snapshot > "$scope_snapshot"
-# Edit and test the approved files.
-orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+# Edit and test the approved files (supports file paths or file#symbol for function-level guard).
+orange-peel-scope check "$scope_snapshot" src/express-routes.ts#expressRoutes test/express-routes.test.ts
 
-# Or list only the tests affected by changed files (supports --stdin, --quiet, --json, --depth <n>)
+# List minimal impacted tests or generate a PR-ready Markdown risk brief:
 git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
+orange-peel-scope impact --base HEAD --markdown
 ```
 
 The check compares staged, unstaged, and untracked changes against the snapshot in the same worktree at the same `HEAD`. Unchanged pre-existing edits are excluded. Renames count as two paths. Exit status `1` means the check found paths outside the approved list, and `2` means the check could not run. It covers Git-visible file changes and currently requires a checkout with UTF-8 paths, no unresolved conflicts or changed submodules, and no untracked nested Git repositories. Run it after editing to review the file scope.
@@ -183,6 +185,7 @@ Detailed per-repo and per-agent tables live in `docs/` to keep this README conci
 
 | Benchmark | Scope | Headline Result | Full Report & Cases |
 |---|---|---|---|
+| **Dependency flow & cross-tier API tracing** (v0.8.0) | `fastify`, `flask`, full-stack Express/React (Pi & Claude Code, 12 runs) | `index_flow` **100% one-shot** (**-50%** calls); cross-tier `index_routes` cuts Pi calls **-50%** (0 `grep`) & Claude time **-52%** | [Report](docs/benchmark-change-scope.md) |
 | **Multi-hop change impact & cycle risk** (v0.7.0) | 6 languages × 3 agents (Pi, Claude Code, Codex CLI), 54 runs | **72/72 (100%)** vs 64/72 no-ext / 53/72 v0.6.0; tool calls **-81.3% / -85.7%**, context tokens **-47.8% / -44.1%**, wall time **-49.0% / -39.9%** | [Report](docs/benchmark-change-scope.md) · [Cases](docs/benchmarks/change-scope-impact-cases.json) |
 | **Symbol scope, zero-hint MCP & `affected` CLI** (v0.7.0) | 40 unforced symbol runs + 12 zero-hint MCP runs + 5-repo CLI test selection | Symbol tool calls **-50.0%**; zero-hint MCP calls **-23.1%**; `affected` skips **57.9%–89.7%** of unrelated tests in **138–292 ms** | [Report](docs/benchmark-change-scope.md) |
 | **Architecture health & Spring Boot** (v0.6.0) | `fastify`, `gin`, `flask`, `macrozheng/mall` (Pi, Codex CLI, Claude Code) | Health audit calls **-93.6%**, tokens **-66.0%**, wall time **-75.2%**; Spring Boot indexing in **138 ms** | [Report](docs/benchmark-health-and-navigation.md) · [Cases](docs/benchmarks/health-and-springboot-cases.json) |

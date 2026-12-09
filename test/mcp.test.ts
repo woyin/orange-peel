@@ -26,6 +26,7 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.ok(typeof instructions === "string" && instructions.trim().length > 0);
   assert.match(instructions, /\bindex_change_scope\b/);
   assert.match(instructions, /\bindex_health\b/);
+  assert.match(instructions, /\bindex_flow\b/);
   assert.match(instructions, /Trust orange-peel's deterministic graph and source snippets/);
   assert.match(instructions, /Do not rerun grep or shell scripts to recount or re-verify static imports or cycles/);
 
@@ -34,7 +35,7 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
-  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_change_scope", "index_routes", "index_refs", "index_health", "index_refresh"]);
+  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_flow", "index_change_scope", "index_routes", "index_refs", "index_health", "index_refresh"]);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",
@@ -96,6 +97,27 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.equal((unknown?.error as { code: number }).code, -32601);
 });
 
+test("MCP flow returns the shortest dependency path with an import snippet", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-flow-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directImport = 'import { answer } from "./util.js";';
+  await writeFile(path.join(root, "app.ts"), directImport + '\nimport "./bridge.js";\n');
+  await writeFile(path.join(root, "bridge.ts"), 'import "./util.js";\n');
+  await writeFile(path.join(root, "util.ts"), "export const answer = 42;\n");
+
+  const handle = createMcpHandler(root);
+  const response = await handle({ id: 1, method: "tools/call", params: {
+    name: "index_flow", arguments: { from: "app.ts", to: "answer" },
+  } });
+  const { content } = response?.result as { content: Array<{ text: string }> };
+  assert.equal(content[0].text, [
+    "app.ts → util.ts",
+    "1 hop · 1 path",
+    "- app.ts",
+    `  → util.ts  (${directImport})`,
+  ].join("\n"));
+});
+
 test("MCP preserves notification, default argument, and tool error responses", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-contract-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -140,7 +162,13 @@ test("MCP route queries find handlers and reflect route edits", async t => {
     return (response?.result as { content: Array<{ text: string }> }).content[0].text;
   };
   assert.match(await query("GET"), /app\/api\/items\/\[id\]\/route.ts/);
-  assert.match(await query("POST"), /No indexed route matches/);
+  assert.equal(await query("POST"), "No indexed route matches /api/items/42.");
+  const snippet = 'export const item = fetch("/api/items/42");';
+  await writeFile(path.join(root, "app/client.ts"), snippet + "\n");
+  assert.ok((await query("GET")).endsWith(
+    `\n\nFrontend callers:\n  app/client.ts:1 [GET] /api/items/42 — ${snippet}`,
+  ));
+  assert.equal(await query("POST"), "No indexed route matches /api/items/42.");
   await writeFile(file, "export function POST() {}\n");
   assert.match(await query("POST"), /app\/api\/items\/\[id\]\/route.ts/);
   assert.match(await query("GET"), /No indexed route matches/);

@@ -5,6 +5,8 @@ import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
 import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
+import { findRouteClients } from "./src/api-clients.ts";
+import { flowToolDescription, formatFlow, traceFlow } from "./src/flow.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -74,6 +76,23 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerTool({
+    name: "index_flow",
+    label: "Dependency flow",
+    description: flowToolDescription,
+    parameters: Type.Object({
+      from: Type.String(),
+      to: Type.String(),
+      maxPaths: Type.Optional(Type.Integer({ minimum: 1 })),
+      maxDepth: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const indexer = await forCwd(ctx.cwd);
+      const result = await traceFlow(indexer, params);
+      return toolResult(formatFlow(result), result);
+    },
+  });
+
+  pi.registerTool({
     name: "index_change_scope",
     label: "Suggest change scope",
     description: changeScopeDescription,
@@ -94,12 +113,13 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_routes",
     label: "Application routes",
-    description: "Find static web route candidates by URL path and optional HTTP method. Returns framework, route pattern and source file.",
+    description: "Find static web route declarations AND frontend HTTP/navigation callers (fetch, axios, router.push, Link) by URL path and optional HTTP method.",
     parameters: Type.Object({ path: Type.String(), method: Type.Optional(Type.String()) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
       const routes = await indexer.getRoutes(params.path, params.method);
-      return toolResult(formatRoutes(params.path, routes), { routes });
+      const clients = await findRouteClients(indexer, params.path, params.method);
+      return toolResult(formatRoutes(params.path, routes, clients), { routes });
     },
   });
 

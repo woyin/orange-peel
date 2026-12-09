@@ -129,15 +129,16 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 ## 工具与命令
 
-### 8 个模型工具（Pi 与 MCP 共用）
+### 9 个模型工具（Pi 与 MCP 共用）
 
 | 工具 | 何时使用 |
 |---|---|
 | `index_overview` | 初到仓库时查看语言分布、主要目录、导出符号和跨目录依赖。 |
 | `index_folder` | 查看目录内的文件、导出和依赖。默认 ≤4,000 字符，有生产文件时折叠测试文件。用 `offset`、`limit` 分页，`maxChars` 控制长度，`includeTests` 展开测试。 |
 | `index_deps` | 查询单个文件或 Go 包目录的正向依赖 `imports` 与反向引用 `importedBy`。 |
+| `index_flow` | 0-token 追踪 `from → to`（文件路径或导出符号）的最短静态依赖链及每跳导入片段，支持反向自动探测。 |
 | `index_change_scope` | 一次 0-token 调用返回修改目标源码片段、直接符号调用方、多跳传递影响面、关联测试集以及文件/目录循环风险。 |
-| `index_routes` | 按 URL 路径和可选的 HTTP 方法查页面或 API 路由候选。 |
+| `index_routes` | 按 URL 路径和可选的 HTTP 方法查后端/页面路由声明，并一并返回前端 HTTP/跳转调用方（`fetch`、`axios`、`router.push`、`<Link>`）。 |
 | `index_refs` | 查 Go 符号声明、引用候选和接口实现候选。 |
 | `index_health` | 查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认 ≥800 行）。 |
 | `index_refresh` | 增量刷新索引，或传入 `force` 全量重建。 |
@@ -151,11 +152,12 @@ codex mcp add orange-peel -- orange-peel-mcp
 ```sh
 scope_snapshot=$(mktemp)
 orange-peel-scope snapshot > "$scope_snapshot"
-# 编辑并测试获准修改的文件。
-orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+# 编辑并测试获准修改的文件（支持文件路径或 file#symbol 函数级白名单）。
+orange-peel-scope check "$scope_snapshot" src/express-routes.ts#expressRoutes test/express-routes.test.ts
 
-# 或按改动文件筛出最小受影响测试集（支持 --stdin、--quiet、--json、--depth <n>）
+# 筛出最小受影响测试集，或一键生成可贴进 PR 的 Markdown 风险简报：
 git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
+orange-peel-scope impact --base HEAD --markdown
 ```
 
 检查在同一 worktree 和同一 `HEAD` 上比较已暂存、未暂存及未跟踪的改动。任务开始前已有且保持原样的改动会被排除。重命名按新旧两个路径检查。退出码 `1` 表示存在越界路径，`2` 表示无法执行检查。检查覆盖 Git 可见的文件变化，要求路径使用 UTF-8，且 worktree 中没有未合并冲突、变动的子模块或未跟踪的嵌套 Git 仓库。
@@ -189,6 +191,7 @@ git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
 
 | 评测专题 | 覆盖范围 | 核心结果 | 完整报告与用例 |
 |---|---|---|---|
+| **依赖链 `index_flow` 与前后端跨层追踪**（v0.8.0） | `fastify`、`flask` 与全栈 Express/React（Pi & Claude Code，12 次） | `index_flow` **100% 一步命中**（调用 **-50%**）；跨层 `index_routes` 使 Pi 调用 **-50%**（0 `grep`）、Claude 耗时 **-52%** | [完整报告](docs/benchmark-change-scope.zh-CN.md) |
 | **多跳改动影响面与循环风险**（v0.7.0） | 6 语言 × 3 Agent（Pi、Claude Code、Codex CLI），共 54 次 | 准确率 **72/72（100%）**（无扩展 64/72、v0.6.0 53/72）；工具调用 **-81.3% / -85.7%**，Token **-47.8% / -44.1%**，耗时 **-49.0% / -39.9%** | [完整报告](docs/benchmark-change-scope.zh-CN.md) · [用例集](docs/benchmarks/change-scope-impact-cases.json) |
 | **符号级范围、零提示 MCP 与 `affected` CLI**（v0.7.0） | 40 次无强迫符号 A/B + 12 次零提示 MCP + 5 仓 CLI 实测 | 符号范围调用 **-50.0%**；零提示 MCP 调用 **-23.1%**；`affected` 耗时 **138–292 ms**，跳过 **57.9%–89.7%** 无关测试 | [完整报告](docs/benchmark-change-scope.zh-CN.md) |
 | **架构健康体检与 Spring Boot 多模块**（v0.6.0） | `fastify`、`gin`、`flask`、`macrozheng/mall`（Pi、Codex、Claude） | 架构体检调用 **-93.6%**、Token **-66.0%**、耗时 **-75.2%**；Spring Boot 524 文件建索引 **138 ms** | [完整报告](docs/benchmark-health-and-navigation.zh-CN.md) · [用例集](docs/benchmarks/health-and-springboot-cases.json) |

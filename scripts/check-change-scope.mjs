@@ -65,6 +65,15 @@ function allowedPath(value) {
   return value;
 }
 
+async function appendStdinFiles(files) {
+  process.stdin.setEncoding("utf8");
+  let input = "";
+  for await (const chunk of process.stdin) input += chunk;
+  for (const file of input.split(/\r?\n/)) {
+    if (file.trim()) files.push(file);
+  }
+}
+
 async function affected(args) {
   const { values, positionals } = parseArgs({
     args,
@@ -80,14 +89,7 @@ async function affected(args) {
   if (depth !== undefined && (!/^\d+$/.test(values.depth) || !Number.isSafeInteger(depth) || depth < 1)) {
     throw new Error("--depth requires a positive integer");
   }
-  if (values.stdin) {
-    process.stdin.setEncoding("utf8");
-    let input = "";
-    for await (const chunk of process.stdin) input += chunk;
-    for (const file of input.split(/\r?\n/)) {
-      if (file.trim()) positionals.push(file);
-    }
-  }
+  if (values.stdin) await appendStdinFiles(positionals);
 
   const distAffected = new URL("../dist/src/affected-tests.js", import.meta.url);
   const distIndexer = new URL("../dist/src/indexer.js", import.meta.url);
@@ -109,17 +111,74 @@ async function affected(args) {
   }
 }
 
+async function impact(args) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      stdin: { type: "boolean" },
+      base: { type: "string", default: "HEAD" },
+      markdown: { type: "boolean", short: "m" },
+      json: { type: "boolean", short: "j" },
+      depth: { type: "string", short: "d" },
+      limit: { type: "string" },
+    },
+  });
+  for (const option of ["depth", "limit"]) {
+    const value = values[option];
+    if (value !== undefined && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1)) {
+      throw new Error(`--${option} requires a positive integer`);
+    }
+  }
+  const cwd = process.cwd();
+  if (values.stdin) await appendStdinFiles(positionals);
+  const files = values.stdin || positionals.length
+    ? positionals
+    : git(cwd, "diff", "--name-only", "-z", "--end-of-options", values.base, "--").split("\0").filter(Boolean);
+
+  const distImpact = new URL("../dist/src/diff-impact.js", import.meta.url);
+  const distIndexer = new URL("../dist/src/indexer.js", import.meta.url);
+  const { analyzeDiffImpact, formatDiffImpactMarkdown } = await import(existsSync(distImpact) ? distImpact.href : "../src/diff-impact.ts");
+  const { ProjectIndexer } = await import(existsSync(distIndexer) ? distIndexer.href : "../src/indexer.ts");
+  const cacheDir = await mkdtemp(path.join(tmpdir(), "orange-peel-impact-"));
+  try {
+    const indexer = new ProjectIndexer(cwd, { cachePath: path.join(cacheDir, "index.json") });
+    const report = await analyzeDiffImpact(indexer, files, {
+      depth: values.depth === undefined ? undefined : Number(values.depth),
+      limit: values.limit === undefined ? undefined : Number(values.limit),
+    });
+    console.log(values.json ? JSON.stringify(report, null, 2) : formatDiffImpactMarkdown(report));
+  } finally {
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+}
+
 async function main([action, ...args]) {
   if (action === "affected") return affected(args);
+  if (action === "impact") return impact(args);
   const [baselineFile, ...allowed] = args;
   if (action === "snapshot" && baselineFile === undefined) {
     console.log(JSON.stringify(await snapshot(process.cwd())));
     return;
   }
   if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [allowed-file ...] | affected [--stdin] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...]");
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
   }
-  const approved = new Set(allowed.map(allowedPath));
+  const approved = new Set();
+  const allowedByFile = new Map();
+  for (const entry of allowed) {
+    const separator = entry.indexOf("#");
+    if (separator === -1) {
+      approved.add(allowedPath(entry));
+      continue;
+    }
+    const file = allowedPath(entry.slice(0, separator));
+    const symbol = entry.slice(separator + 1);
+    if (!symbol || /[\s#]/.test(symbol)) throw new Error(`Expected a symbol name after #: ${entry}`);
+    const symbols = allowedByFile.get(file) ?? [];
+    symbols.push(symbol);
+    allowedByFile.set(file, symbols);
+  }
   const before = JSON.parse(await readFile(baselineFile, "utf8"));
   const after = await snapshot(process.cwd());
   if (before.root !== after.root || before.head !== after.head || !before.files ||
@@ -129,9 +188,19 @@ async function main([action, ...args]) {
   const paths = new Set([...Object.keys(before.files), ...Object.keys(after.files)]);
   const changed = [...paths].sort().filter(file => JSON.stringify(Object.hasOwn(before.files, file) ? before.files[file] : null) !==
     JSON.stringify(after.files[file] ?? null));
-  const outOfScope = changed.filter(file => !approved.has(file));
-  console.log(JSON.stringify({ changed, outOfScope }, null, 2));
-  process.exitCode = outOfScope.length ? 1 : 0;
+  const outOfScope = changed.filter(file => !approved.has(file) && !allowedByFile.has(file));
+  const restrictedFiles = changed.filter(file => !approved.has(file) && allowedByFile.has(file));
+  let symbolViolations = [];
+  if (restrictedFiles.length) {
+    const diffText = git(after.root, "diff", "-U0", "HEAD", "--", ...restrictedFiles);
+    const distSymbols = new URL("../dist/src/symbol-ranges.js", import.meta.url);
+    const { checkSymbolScopeViolations } = await import(existsSync(distSymbols) ? distSymbols.href : "../src/symbol-ranges.ts");
+    const restrictedApprovals = new Map(restrictedFiles.map(file => [file, allowedByFile.get(file)]));
+    symbolViolations = await checkSymbolScopeViolations(after.root, diffText, restrictedApprovals);
+  }
+  const report = symbolViolations.length ? { changed, outOfScope, symbolViolations } : { changed, outOfScope };
+  console.log(JSON.stringify(report, null, 2));
+  process.exitCode = outOfScope.length || symbolViolations.length ? 1 : 0;
 }
 
 try {

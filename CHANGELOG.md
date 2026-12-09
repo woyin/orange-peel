@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0] - 2026-12-09
+
+### Added
+- **Cross-tier API ↔ Frontend caller tracing** (`src/api-clients.ts`): statically matches frontend HTTP calls (`fetch`, `axios`, `$fetch`, `ky`, generic client helpers) and navigation (`router.push`, `<Link>`) against backend route patterns (`:id`, `{id}`, `[id]`, `${id}`); surfaced in `index_routes` (`Frontend callers:`) and `index_change_scope` (`routeClients`).
+- **Symbol/function-level scope guard** (`src/symbol-ranges.ts`): `orange-peel-scope check` now accepts `path#symbol` allowlist entries across JS/TS, Python, Go, Rust, and Java, verifying `git diff -U0` changed lines stay inside approved symbol ranges and reporting `symbolViolations`.
+- **Dependency flow tracing (`index_flow`)** (`src/flow.ts`): 0-token shortest dependency path tracing from `from` to `to` (file paths or exported symbols) with per-hop import snippets and automatic reverse-direction fallback in both Pi and MCP.
+- **Git diff PR impact brief (`orange-peel-scope impact`)** (`src/diff-impact.ts`): aggregates multi-hop production blast radius, affected folders, cycle risk, and hop-ordered impacted tests across changed files (`--stdin`, `--base <ref>`, `--markdown`, `--json`, `--depth`).
+
 ## [0.7.1] - 2026-12-09
 
 ### Added

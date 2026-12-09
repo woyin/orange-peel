@@ -58,3 +58,12 @@ In 20/20 runs the agent voluntarily selected `index_change_scope`, and 15/20 fin
 - **Zero-hint MCP `initialize.instructions`** (12 runs across `zustand`, `flask`, `ripgrep` on Claude Code & Codex CLI with no mention of `orange-peel` in the prompt): tool calls **13 → 10 (-23.1%)**, context tokens **403,473 → 382,624 (-5.2%)**, wall time **93.2s → 88.8s (-4.7%)**; Claude Code achieved 3/3 one-shot runs.
 - **`orange-peel-scope affected` CLI** (5 real repos): `orange-peel` 22 → 7 tests (**-68.2%**, 292ms), `zustand` 14 → 2 (**-85.7%**, 138ms), `fastify` 183 → 77 (**-57.9%**, 200ms), `gin` 39 → 4 (**-89.7%**, 221ms), `ripgrep` 5 → 2 (**-60.0%**, 232ms).
 - **Per-file staleness check**: 3.51ms hot-path on `zustand`; detects disk drift and auto-refreshes once before surfacing `staleFiles` / `staleWarning`.
+
+## 4. Dependency Flow & Cross-Tier API Tracing (v0.8.0, 12 Zero-Hint Runs)
+
+Comparing `v0.7.1` → `v0.8.0` on Pi and Claude Code across `fastify` (`fastify.js → lib/validation.js`), `flask` (`src/flask/__init__.py → src/flask/sansio/scaffold.py`, 3 shortest paths), and a full-stack Express + React app (`POST /api/orders/:id/cancel`):
+
+- **Total (6 tasks/arm)**: score **12/12 → 12/12**, tool calls **12 → 7 (-41.7%)**, searches **2 → 1 (-50.0%)**, wall time **68.3s → 57.4s (-16.0%)**.
+- **`index_flow`**: 4/4 one-shot runs (1 tool call, 0 searches, **-50%** calls); local latency **1.3–16.8 ms**.
+- **Cross-tier `index_routes`**: Pi dropped to **1 call / 0 `grep`** (11.2s → 9.4s); Claude Code wall time dropped **11.1s → 5.3s (-52.3%)**.
+- **`orange-peel-scope impact --markdown`**: **120.9 ms** on `orange-peel` (`src/health.ts` + `src/flow.ts`).

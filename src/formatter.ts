@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { RouteClientMatch } from "./api-clients.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import type { FrameworkRoute, ReferencesResult } from "./types.ts";
 
@@ -65,7 +66,8 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
     parts.push("index_change_scope for single-call change scope, multi-hop blast radius, impacted tests, and cycle risk (resolves aliases and returns source snippets)");
     parts.push("index_deps for reverse impact (importedBy) and resolved internal dependencies");
   }
-  parts.push("index_routes for web URL paths");
+  parts.push("index_routes for web URL paths and their frontend HTTP/navigation callers");
+  parts.push("index_flow for shortest dependency paths between files or symbols");
   if (hasGo) parts.push("index_refs for Go symbol references and interface implementers");
   parts.push("index_folder for unfamiliar directory exports");
   return `Use ${parts.join(", ")}. Use grep/read directly for known identifiers or small local lookups.`;
@@ -166,13 +168,19 @@ function groupFolders(files: string[]): string {
     : `${folder} (${names.length} files: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", …" : ""})`).join("; ") || "none";
 }
 
-export function formatRoutes(query: string, routes: FrameworkRoute[]): string {
-  if (!routes.length) return `No indexed route matches ${query}.`;
-  return routes.map(item => {
+export function formatRoutes(query: string, routes: FrameworkRoute[], clients?: RouteClientMatch[]): string {
+  const lines = routes.length ? routes.map(item => {
     const methods = item.methods?.join(", ");
     const source = item.line === undefined ? item.file : `${item.file}:${item.line}`;
     return `${[item.framework, item.kind, methods, item.route].filter(Boolean).join(" · ")} → ${source}`;
-  }).join("\n");
+  }) : [`No indexed route matches ${query}.`];
+  if (clients?.length) {
+    lines.push("", "Frontend callers:");
+    for (const { file, line, method, rawUrl, snippet } of clients) {
+      lines.push(`  ${file}:${line}${method ? ` [${method}]` : ""} ${rawUrl} — ${snippet}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function formatRefs(result: ReferencesResult): string {
