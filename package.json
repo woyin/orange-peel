@@ -26,7 +26,8 @@
     "typebox": "*"
   },
   "bin": {
-    "orange-peel-mcp": "./dist/mcp.js"
+    "orange-peel-mcp": "./dist/mcp.js",
+    "orange-peel-scope": "./scripts/check-change-scope.mjs"
   },
   "engines": {
     "node": ">=22.18.0"

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
+import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 
 interface JsonRpcRequest {
@@ -60,6 +61,21 @@ const TOOLS = [
       properties: {
         path: { type: "string", description: "Relative file path or Go package directory." },
         direction: { type: "string", enum: ["imports", "importedBy", "both"], description: "Query direction (default 'both')." },
+        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+      },
+    },
+  },
+  {
+    name: "index_change_scope",
+    description: changeScopeDescription,
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Exact repository-relative indexed file path." },
+        symbol: { type: "string", description: "Exact indexed declaration or export name." },
+        route: { type: "string", description: "Static URL path, e.g. /api/posts/42." },
+        method: { type: "string", description: "Optional HTTP method when route is supplied." },
+        offset: { type: "integer", minimum: 0, description: "Use nextOffset from the previous result with the same selectors." },
         cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
       },
     },
@@ -128,6 +144,10 @@ async function runTool(indexer: ProjectIndexer, name: string, args: Record<strin
   if (name === "index_refresh") {
     const stats = await indexer.refresh(Boolean(args.force));
     return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
+  }
+
+  if (name === "index_change_scope") {
+    return toolResult(JSON.stringify(await suggestChangeScope(indexer, args), null, 2));
   }
 
   // getRoutes performs its own refresh so both entry points see filesystem edits.

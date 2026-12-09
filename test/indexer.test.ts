@@ -233,7 +233,7 @@ test("extension tools, commands, and lifecycle events work together", async t =>
     registerCommand: (name: string, command: Parameters<ExtensionAPI["registerCommand"]>[1]) => commands.set(name, command),
     on: (name: string, handler: Handler) => events.set(name, handler),
   } as unknown as ExtensionAPI);
-  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_health", "index_refresh"]);
+  assert.deepEqual([...tools.keys()], ["index_overview", "index_folder", "index_deps", "index_change_scope", "index_routes", "index_refs", "index_health", "index_refresh"]);
   assert.deepEqual([...commands.keys()], ["index-refresh", "index-status", "index-health", "index-export", "index-clean-legacy"]);
   assert.deepEqual([...events.keys()], ["session_start", "tool_result", "before_agent_start"]);
 
@@ -252,6 +252,13 @@ test("extension tools, commands, and lifecycle events work together", async t =>
   assert.match(JSON.stringify((await call("index_folder", { path: "lib" })).content), /lib\/value.ts/);
   assert.deepEqual((await call("index_deps", { path: "lib/value.ts" })).details, {
     path: "lib/value.ts", exists: true, imports: [], resolvedImports: [], importedBy: ["lib/index.ts", "main.ts"],
+  });
+  assert.deepEqual((await call("index_change_scope", { path: "lib/value.ts" })).details, {
+    status: "matched", candidateCount: 1,
+    candidates: [{ path: "lib/value.ts", evidence: ["exact indexed path"] }],
+    importerCount: 2,
+    verifyCount: 2,
+    verify: ["lib/index.ts", "main.ts"].map(path => ({ path, evidence: "direct importer of lib/value.ts" })),
   });
   assert.equal(((await call("index_refresh", { force: true })).details as { updated: number }).updated, 4);
   assert.equal(((await call("index_refresh", {})).details as { updated: number }).updated, 0);

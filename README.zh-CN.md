@@ -125,17 +125,33 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 ## 工具与命令
 
-### 7 个模型工具（Pi 与 MCP 共用）
+### 8 个模型工具（Pi 与 MCP 共用）
 
 | 工具 | 何时使用 |
 |---|---|
 | `index_overview` | 初到仓库时查看语言分布、主要目录、导出符号和跨目录依赖。 |
 | `index_folder` | 查看目录内的文件、导出和依赖。默认 ≤4,000 字符，有生产文件时折叠测试文件。用 `offset`、`limit` 分页，`maxChars` 控制长度，`includeTests` 展开测试。 |
 | `index_deps` | 查询单个文件或 Go 包目录的正向依赖 `imports` 与反向引用 `importedBy`。 |
+| `index_change_scope` | 按索引中的路径、符号或 URL 建议修改目标，并列出需要验证的直接引用方。 |
 | `index_routes` | 按 URL 路径和可选的 HTTP 方法查页面或 API 路由候选。 |
 | `index_refs` | 查 Go 符号声明、引用候选和接口实现候选。 |
 | `index_health` | 查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认 ≥800 行）。 |
 | `index_refresh` | 增量刷新索引，或传入 `force` 全量重建。 |
+
+### 修改范围
+
+由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 调用 `index_change_scope`。工具返回候选文件和依据。找到唯一目标时，工具会列出需要验证的直接引用方。若命中多个文件，可以增加 `path` 等条件缩小范围。将 `nextOffset` 作为下一次查询的 `offset` 可继续查阅。查询已索引的 Go 符号时，验证清单也包含基于语法识别的引用候选。核对候选后，记录允许修改的精确路径，包括计划新增的文件和测试。工具复用现有索引，模型调用为零。
+
+安装 orange-peel 后，在目标 Git worktree 中执行以下命令。也可以在源码目录运行 `node scripts/check-change-scope.mjs`，参数相同。
+
+```sh
+scope_snapshot=$(mktemp)
+orange-peel-scope snapshot > "$scope_snapshot"
+# 编辑并测试获准修改的文件。
+orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+```
+
+检查在同一 worktree 和同一 `HEAD` 上比较已暂存、未暂存及未跟踪的改动。任务开始前已有且保持原样的改动会被排除。重命名按新旧两个路径检查。退出码 `1` 表示存在越界路径，`2` 表示无法执行检查。检查覆盖 Git 可见的文件变化，要求路径使用 UTF-8，且 worktree 中没有未合并冲突、变动的子模块或未跟踪的嵌套 Git 仓库。
 
 ### 5 个 Pi 斜杠命令
 

@@ -120,17 +120,33 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 
 ## Tools & Commands
 
-### Seven Tools for Pi and MCP
+### Eight Tools for Pi and MCP
 
 | Tool | Use it to |
 | --- | --- |
 | `index_overview` | See languages, top-level folders and exports, and dependency edges between folders. |
 | `index_folder` | Browse files, exports, and imports in one folder. The default page targets ≤4,000 characters and collapses tests when production files are present. Continue with `offset`. |
 | `index_deps` | Find imports or importers of a file or Go package. Use `importedBy` to check the impact of a change. |
+| `index_change_scope` | Suggest a change target from an indexed path, symbol, or URL and list direct importers to verify. |
 | `index_routes` | Match a URL path and optional HTTP method to candidate route declarations. |
 | `index_refs` | Find Go declarations, reference candidates, and interface implementation candidates. |
 | `index_health` | Find file and folder cycles, files and Go packages with many importers, and large files (800+ lines by default). |
 | `index_refresh` | Refresh the index incrementally or force a full rescan. |
+
+### Change scope
+
+Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}`. The tool reports candidate files with evidence and lists direct importers to verify for a unique match. With multiple matches, pass another selector such as `path` to narrow the result. Pass `nextOffset` back as `offset` to see the next page. For an indexed Go symbol, the verification list also includes syntax-based references. Review the candidates and record the exact files approved for editing, including any new files and tests. The tool uses the existing index and makes zero model calls.
+
+After installing orange-peel, run these commands in the target Git worktree. From a source checkout, you can also run `node scripts/check-change-scope.mjs` with the same arguments.
+
+```sh
+scope_snapshot=$(mktemp)
+orange-peel-scope snapshot > "$scope_snapshot"
+# Edit and test the approved files.
+orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-routes.test.ts
+```
+
+The check compares staged, unstaged, and untracked changes against the snapshot in the same worktree at the same `HEAD`. Unchanged pre-existing edits are excluded. Renames count as two paths. Exit status `1` means the check found paths outside the approved list, and `2` means the check could not run. It covers Git-visible file changes and currently requires a checkout with UTF-8 paths, no unresolved conflicts or changed submodules, and no untracked nested Git repositories. Run it after editing to review the file scope.
 
 ### Five Pi Slash Commands
 

@@ -4,6 +4,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
+import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -69,6 +70,23 @@ export default function (pi: ExtensionAPI) {
       const indexer = await forCwd(ctx.cwd);
       const direction = params.direction ?? "both";
       return toolResult(formatDeps(indexer, params.path, direction), indexer.getDependencies(params.path, direction));
+    },
+  });
+
+  pi.registerTool({
+    name: "index_change_scope",
+    label: "Suggest change scope",
+    description: changeScopeDescription,
+    parameters: Type.Object({
+      path: Type.Optional(Type.String()),
+      symbol: Type.Optional(Type.String()),
+      route: Type.Optional(Type.String()),
+      method: Type.Optional(Type.String()),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const result = await suggestChangeScope(await forCwd(ctx.cwd), params);
+      return toolResult(JSON.stringify(result, null, 2), result);
     },
   });
 

@@ -9,7 +9,7 @@ import { createMcpHandler } from "../mcp.ts";
 
 const MCP_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../mcp.ts");
 
-test("MCP handler supports initialize, tools/list, and all 7 index tools", async t => {
+test("MCP handler supports initialize, tools/list, and all index tools", async t => {
   const root = await mkdtemp(path.join(tmpdir(), "orange-peel-mcp-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, "src"), { recursive: true });
@@ -27,7 +27,7 @@ test("MCP handler supports initialize, tools/list, and all 7 index tools", async
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
-  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_routes", "index_refs", "index_health", "index_refresh"]);
+  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_change_scope", "index_routes", "index_refs", "index_health", "index_refresh"]);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",
@@ -47,6 +47,20 @@ test("MCP handler supports initialize, tools/list, and all 7 index tools", async
     params: { name: "index_deps", arguments: { path: "src/util.ts", direction: "importedBy" } },
   });
   assert.match((deps?.result as { content: Array<{ text: string }> }).content[0].text, /src\/app\.ts/);
+
+  const scope = await handle({
+    jsonrpc: "2.0", id: 9, method: "tools/call",
+    params: { name: "index_change_scope", arguments: { symbol: "answer" } },
+  });
+  const scopeText = (scope?.result as { content: Array<{ text: string }> }).content[0].text;
+  assert.deepEqual(JSON.parse(scopeText), {
+    status: "matched",
+    candidateCount: 1,
+    candidates: [{ path: "src/util.ts", evidence: ["indexed symbol: answer"] }],
+    importerCount: 1,
+    verifyCount: 1,
+    verify: [{ path: "src/app.ts", evidence: "direct importer of src/util.ts" }],
+  });
 
   const health = await handle({
     jsonrpc: "2.0", id: 6, method: "tools/call",
