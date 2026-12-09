@@ -461,6 +461,14 @@ export class ProjectIndexer {
     };
   }
 
+  /** Returns the literal specifiers from one indexed file that resolve to this target. */
+  scopeImportSpecifiers(importer: FileEntry, target: string): string[] {
+    const files = this.cache.files;
+    return (importer.resolvedSpecifiers ?? []).filter(specifier => importer.language === "Python"
+      ? this.resolvePython(importer, specifier, files).includes(target)
+      : this.resolveJavaScript(importer.folder, specifier, files) === target);
+  }
+
   getDependencies(relPath: string, direction: "imports" | "importedBy" | "both") {
     const relative = this.relative(relPath);
     const entry = this.cache.files[relative];

@@ -61,7 +61,10 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
   if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
   const hasGo = files.some(file => file.language === "Go");
   const parts: string[] = [];
-  if (edgeCount > 0) parts.push("index_deps for reverse impact (importedBy) and resolved internal dependencies");
+  if (edgeCount > 0) {
+    parts.push("index_change_scope for single-call change scope, multi-hop blast radius, impacted tests, and cycle risk (resolves aliases and returns source snippets)");
+    parts.push("index_deps for reverse impact (importedBy) and resolved internal dependencies");
+  }
   parts.push("index_routes for web URL paths");
   if (hasGo) parts.push("index_refs for Go symbol references and interface implementers");
   parts.push("index_folder for unfamiliar directory exports");

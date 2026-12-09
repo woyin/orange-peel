@@ -56,10 +56,21 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.deepEqual(JSON.parse(scopeText), {
     status: "matched",
     candidateCount: 1,
-    candidates: [{ path: "src/util.ts", evidence: ["indexed symbol: answer"] }],
+    candidates: [{ path: "src/util.ts", evidence: ["answer declared at line 1: export const answer = 42;"] }],
     importerCount: 1,
     verifyCount: 1,
-    verify: [{ path: "src/app.ts", evidence: "direct importer of src/util.ts" }],
+    verify: [{ path: "src/app.ts", evidence: "reference to answer at line 2: export function run() { return answer; }" }],
+    impact: {
+      directProductionCount: 1,
+      directProduction: ["src/app.ts"],
+      transitiveProductionCount: 1,
+      transitiveProduction: [{ path: "src/app.ts", hop: 1 }],
+      affectedFolderCount: 1,
+      affectedFolders: ["src"],
+      impactedTestCount: 0,
+      impactedTests: [],
+      risk: { inFileCycle: false, touchesFileCycle: false, inFolderCycle: false, touchesFolderCycle: false, maxHop: 1 },
+    },
   });
 
   const health = await handle({

@@ -32,7 +32,7 @@ export interface HealthReport {
   largeFiles: LargeFileEntry[];
 }
 
-function isTestFile(relPath: string): boolean {
+export function isTestFile(relPath: string): boolean {
   const base = path.posix.basename(relPath);
   const parts = relPath.split("/");
   return /(?:_test\.go|\.(?:test|spec)\.[^.]+|^test_.*\.py|_test\.py)$/i.test(base) ||
@@ -48,7 +48,7 @@ interface SearchFrame {
   next: number;
 }
 
-function stronglyConnectedComponents(graph: Graph): string[][] {
+export function stronglyConnectedComponents(graph: Graph): string[][] {
   const indexes = new Map<string, number>();
   const lowlinks = new Map<string, number>();
   const stack: string[] = [];

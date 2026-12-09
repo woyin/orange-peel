@@ -27,6 +27,7 @@ const { version } = JSON.parse(readFileSync(new URL(import.meta.url.endsWith(".t
 const TOOLS = [
   {
     name: "index_overview",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Summarize indexed files, languages, top-level folders, key exports, and folder dependencies.",
     inputSchema: {
       type: "object",
@@ -38,6 +39,7 @@ const TOOLS = [
   },
   {
     name: "index_folder",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Bounded, paginated summary of a folder's production files, exports, and internal imports (default <=4000 chars, tests collapsed). Prefer grep for specific symbol or text search.",
     inputSchema: {
       type: "object",
@@ -54,6 +56,7 @@ const TOOLS = [
   },
   {
     name: "index_deps",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Show a file's or Go package directory's resolved internal imports and reverse dependents (importedBy). Best for impact analysis, path aliases, workspaces, and Go packages.",
     inputSchema: {
       type: "object",
@@ -67,6 +70,7 @@ const TOOLS = [
   },
   {
     name: "index_change_scope",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: changeScopeDescription,
     inputSchema: {
       type: "object",
@@ -76,12 +80,14 @@ const TOOLS = [
         route: { type: "string", description: "Static URL path, e.g. /api/posts/42." },
         method: { type: "string", description: "Optional HTTP method when route is supplied." },
         offset: { type: "integer", minimum: 0, description: "Use nextOffset from the previous result with the same selectors." },
+        impactLimit: { type: "integer", minimum: 1, description: "Max items for impact arrays (default 20, max 200)." },
         cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
       },
     },
   },
   {
     name: "index_routes",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Find static web route candidates by URL path and optional HTTP method.",
     inputSchema: {
       type: "object",
@@ -95,6 +101,7 @@ const TOOLS = [
   },
   {
     name: "index_refs",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Find where a Go symbol is declared and used: same-package references, qualified uses in importing packages, method calls matched by name, or candidate implementations of an interface.",
     inputSchema: {
       type: "object",
@@ -110,6 +117,7 @@ const TOOLS = [
   },
   {
     name: "index_health",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: "Deterministic 0-token architecture health check: circular file/folder dependencies, high fan-in hotspots, and large files (>=maxLines). Use when auditing architecture, cycles, refactoring risk, or oversized files.",
     inputSchema: {
       type: "object",

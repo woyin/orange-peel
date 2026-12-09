@@ -44,7 +44,7 @@ function quotedLiteralEnd(source: string, start: number, language: string): numb
   return source.startsWith(quote, end) ? end + quote.length : end;
 }
 
-function stripComments(source: string, language: string) {
+export function stripComments(source: string, language: string) {
   const hash = ["Python", "Ruby", "PHP"].includes(language);
   const slash = language !== "Python" && language !== "Ruby";
   const nestedBlocks = ["Rust", "Kotlin", "Swift"].includes(language);

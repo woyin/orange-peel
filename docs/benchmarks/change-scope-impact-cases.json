@@ -1,0 +1,224 @@
+{
+  "description": "Public open-source benchmark cases for multi-hop change-impact, transitive test discovery, and file/folder cycle risk across 6 languages (TypeScript, Python, JavaScript, Java Spring Boot multi-module, Go, Rust multi-crate). Compatible with docs/benchmarks/run-ablation.mjs after filling local repo paths and model config.",
+  "repositories": {
+    "zustand": "https://github.com/pmndrs/zustand",
+    "flask": "https://github.com/pallets/flask",
+    "fastify": "https://github.com/fastify/fastify",
+    "mall": "https://github.com/macrozheng/mall",
+    "gin": "https://github.com/gin-gonic/gin",
+    "ripgrep": "https://github.com/BurntSushi/ripgrep"
+  },
+  "cases": [
+    {
+      "id": "zustand-shallow-blast",
+      "repo": "zustand",
+      "language": "TypeScript",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-zustand>",
+      "prompt": "Before refactoring `src/vanilla/shallow.ts`, perform a read-only multi-hop change-impact & risk assessment (following static imports and tsconfig paths) and return ONLY a single JSON object (no markdown fences):\n{\n  \"direct_prod_importers\": [\"exact relative paths of direct production importers of src/vanilla/shallow.ts\"],\n  \"impacted_tests\": [\"exact relative paths of all test files that import src/vanilla/shallow.ts directly or transitively\"],\n  \"in_folder_cycle\": false,\n  \"touches_folder_cycle\": true\n}\nWhere `in_folder_cycle` is whether `src/vanilla` is in a folder cycle, and `touches_folder_cycle` is whether `src/vanilla` or any direct production importer's folder participates in a folder cycle.",
+      "expected": {
+        "direct_prod_importers": {
+          "type": "set",
+          "values": [
+            "src/react/shallow.ts",
+            "src/shallow.ts"
+          ]
+        },
+        "impacted_tests": {
+          "type": "set",
+          "values": [
+            "tests/shallow.test.tsx",
+            "tests/vanilla/shallow.test.tsx"
+          ]
+        },
+        "in_folder_cycle": {
+          "type": "exact",
+          "value": false
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "flask-scaffold-blast",
+      "repo": "flask",
+      "language": "Python",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-flask>",
+      "prompt": "Before refactoring `src/flask/sansio/scaffold.py`, perform a read-only multi-hop change-impact & risk assessment (following static Python imports) and return ONLY a single JSON object (no markdown fences):\n{\n  \"direct_prod_importers\": [\"exact relative paths of direct production importers of src/flask/sansio/scaffold.py\"],\n  \"affected_folders\": [\"exact relative folder paths containing src/flask/sansio/scaffold.py or any transitive production importer\"],\n  \"touches_file_cycle\": true,\n  \"touches_folder_cycle\": true\n}",
+      "expected": {
+        "direct_prod_importers": {
+          "type": "set",
+          "values": [
+            "src/flask/app.py",
+            "src/flask/blueprints.py",
+            "src/flask/debughelpers.py",
+            "src/flask/sansio/app.py",
+            "src/flask/sansio/blueprints.py",
+            "src/flask/templating.py"
+          ]
+        },
+        "affected_folders": {
+          "type": "set",
+          "values": [
+            "src/flask",
+            "src/flask/json",
+            "src/flask/sansio"
+          ]
+        },
+        "touches_file_cycle": {
+          "type": "exact",
+          "value": true
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "fastify-validation-blast",
+      "repo": "fastify",
+      "language": "JavaScript",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-fastify>",
+      "prompt": "Before refactoring `lib/validation.js`, perform a read-only multi-hop change-impact & risk assessment (following static require/import edges) and return ONLY a single JSON object (no markdown fences):\n{\n  \"direct_prod_importers\": [\"exact relative paths of direct production importers of lib/validation.js\"],\n  \"hop1_and_hop2_tests\": [\"exact relative paths of test files at hop 1 (importing lib/validation.js directly) or hop 2 (importing a direct production importer of lib/validation.js)\"],\n  \"touches_file_cycle\": false,\n  \"touches_folder_cycle\": false\n}",
+      "expected": {
+        "direct_prod_importers": {
+          "type": "set",
+          "values": [
+            "lib/handle-request.js",
+            "lib/route.js"
+          ]
+        },
+        "hop1_and_hop2_tests": {
+          "type": "set",
+          "values": [
+            "test/internals/handle-request.test.js",
+            "test/internals/validation.test.js",
+            "test/diagnostics-channel/error-before-handler.test.js"
+          ]
+        },
+        "touches_file_cycle": {
+          "type": "exact",
+          "value": false
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "mall-jwt-blast",
+      "repo": "macrozheng/mall",
+      "language": "Java (Spring Boot)",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-mall>",
+      "prompt": "Before refactoring `mall-security/src/main/java/com/macro/mall/security/util/JwtTokenUtil.java`, perform a read-only cross-module change-impact & risk assessment and return ONLY a single JSON object (no markdown fences):\n{\n  \"affected_modules\": [\"exact Maven top-level module names that directly import JwtTokenUtil\"],\n  \"direct_importers\": [\"exact relative paths of all Java files that directly import JwtTokenUtil\"],\n  \"in_folder_cycle\": false,\n  \"touches_folder_cycle\": true\n}\nWhere `in_folder_cycle` is whether `JwtTokenUtil`'s own folder is in a folder cycle, and `touches_folder_cycle` is whether `JwtTokenUtil`'s folder or any direct importer's folder participates in a folder-level dependency cycle.",
+      "expected": {
+        "affected_modules": {
+          "type": "set",
+          "values": [
+            "mall-admin",
+            "mall-portal",
+            "mall-security"
+          ]
+        },
+        "direct_importers": {
+          "type": "set",
+          "values": [
+            "mall-admin/src/main/java/com/macro/mall/service/impl/UmsAdminServiceImpl.java",
+            "mall-portal/src/main/java/com/macro/mall/portal/service/impl/UmsMemberServiceImpl.java",
+            "mall-security/src/main/java/com/macro/mall/security/component/JwtAuthenticationTokenFilter.java",
+            "mall-security/src/main/java/com/macro/mall/security/config/CommonSecurityConfig.java"
+          ]
+        },
+        "in_folder_cycle": {
+          "type": "exact",
+          "value": false
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "gin-bytesconv-blast",
+      "repo": "gin",
+      "language": "Go",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-gin>",
+      "prompt": "Before refactoring `internal/bytesconv/bytesconv.go`, perform a read-only multi-hop change-impact & risk assessment (following Go package imports) and return ONLY a single JSON object (no markdown fences):\n{\n  \"affected_folders\": [\"exact relative folder paths containing internal/bytesconv/bytesconv.go or any transitive production importer\"],\n  \"impacted_tests\": [\"exact relative paths of test files that import internal/bytesconv or any transitive production importer\"],\n  \"touches_file_cycle\": false,\n  \"touches_folder_cycle\": false\n}",
+      "expected": {
+        "affected_folders": {
+          "type": "set",
+          "values": [
+            ".",
+            "binding",
+            "ginS",
+            "internal/bytesconv",
+            "render"
+          ]
+        },
+        "impacted_tests": {
+          "type": "set",
+          "values": [
+            "binding/json_test.go",
+            "context_test.go",
+            "deprecated_test.go",
+            "mode_test.go"
+          ]
+        },
+        "touches_file_cycle": {
+          "type": "exact",
+          "value": false
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "ripgrep-matcher-blast",
+      "repo": "ripgrep",
+      "language": "Rust",
+      "category": "multi-hop-change-impact",
+      "cwd": "<path-to-ripgrep>",
+      "prompt": "Before refactoring `crates/matcher/src/lib.rs`, perform a read-only cross-crate multi-hop change-impact & risk assessment (following Cargo workspace crate & module imports) and return ONLY a single JSON object (no markdown fences):\n{\n  \"affected_folders\": [\"exact relative folder paths containing crates/matcher/src/lib.rs or any transitive production importer\"],\n  \"impacted_tests\": [\"exact relative paths of test files importing crates/matcher/src/lib.rs directly or transitively\"],\n  \"touches_file_cycle\": true,\n  \"touches_folder_cycle\": true\n}\nWhere `touches_file_cycle` / `touches_folder_cycle` is true if the target or any direct production importer participates in a production file/folder cycle.",
+      "expected": {
+        "affected_folders": {
+          "type": "set",
+          "values": [
+            "crates/matcher/src",
+            "crates/pcre2/src",
+            "crates/printer/src",
+            "crates/regex/src",
+            "crates/searcher/examples",
+            "crates/searcher/src",
+            "crates/searcher/src/searcher"
+          ]
+        },
+        "impacted_tests": {
+          "type": "set",
+          "values": [
+            "crates/matcher/tests/test_matcher.rs",
+            "crates/matcher/tests/util.rs"
+          ]
+        },
+        "touches_file_cycle": {
+          "type": "exact",
+          "value": true
+        },
+        "touches_folder_cycle": {
+          "type": "exact",
+          "value": true
+        }
+      }
+    }
+  ]
+}

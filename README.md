@@ -127,7 +127,7 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 | `index_overview` | See languages, top-level folders and exports, and dependency edges between folders. |
 | `index_folder` | Browse files, exports, and imports in one folder. The default page targets ≤4,000 characters and collapses tests when production files are present. Continue with `offset`. |
 | `index_deps` | Find imports or importers of a file or Go package. Use `importedBy` to check the impact of a change. |
-| `index_change_scope` | Suggest a change target from an indexed path, symbol, or URL and list direct importers to verify. |
+| `index_change_scope` | Locate change targets with source snippets, multi-hop transitive blast radius, impacted tests, and file/folder cycle risk in one 0-token call. |
 | `index_routes` | Match a URL path and optional HTTP method to candidate route declarations. |
 | `index_refs` | Find Go declarations, reference candidates, and interface implementation candidates. |
 | `index_health` | Find file and folder cycles, files and Go packages with many importers, and large files (800+ lines by default). |
@@ -135,7 +135,7 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 
 ### Change scope
 
-Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}`. The tool reports candidate files with evidence and lists direct importers to verify for a unique match. With multiple matches, pass another selector such as `path` to narrow the result. Pass `nextOffset` back as `offset` to see the next page. For an indexed Go symbol, the verification list also includes syntax-based references. Review the candidates and record the exact files approved for editing, including any new files and tests. The tool uses the existing index and makes zero model calls.
+Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}` or `{"path":"src/vanilla/shallow.ts"}`. For a unique match, the tool returns declaration and direct reference source snippets (resolving JS/TS/Python/Rust aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), separates import-only files into `moduleOnly`, and attaches an `impact` brief with multi-hop transitive production blast radius, affected folders, directly and transitively impacted tests (with hop counts), and Tarjan SCC file/folder cycle risk. With multiple matches, pass another selector such as `path` to narrow the result; use `offset` (`nextOffset`) and `impactLimit` (default 20, max 200) to bound output. All read-only MCP tools include standard `readOnlyHint` annotations so non-interactive clients such as Codex CLI execute them without approval blocks. The tool uses the existing index and makes zero model calls.
 
 After installing orange-peel, run these commands in the target Git worktree. From a source checkout, you can also run `node scripts/check-change-scope.mjs` with the same arguments.
 
@@ -236,7 +236,21 @@ Same 3-repository health audit (`fastify`, `gin`, `flask`) run via stdio MCP wit
 
 Exact prompts and grading specs for all five health, route, and change-impact tasks above: [docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json).
 
-### 2. Multi-Language Cold-Start Navigation
+### 2. Multi-Hop Change Impact & Cycle Risk (6 Languages × 3 Agents, 54 Runs)
+
+Evaluated across `zustand` (TS), `flask` (Python), `fastify` (JS), `macrozheng/mall` (Java Spring Boot multi-module), `gin` (Go), and `ripgrep` (Rust multi-crate) on **Pi**, **Claude Code**, and **Codex CLI** (`low` reasoning effort). Each arm runs 18 tasks (72 graded checks):
+
+| Metric | No ext | `v0.6.0` | Enhanced `index_change_scope` | vs No ext | vs `v0.6.0` |
+|---|---:|---:|---:|---:|---:|
+| Checks passed (perfect runs) | 64/72 (13/18) | 53/72 (11/18) | **72/72 (18/18)** | +8 (+5 runs) | +19 (+7 runs) |
+| Total tool calls | 112 | 147 | **21** | **-81.3%** | **-85.7%** |
+| Search / Shell / Read calls | 100 | 27 | **2** | **-98.0%** | **-92.6%** |
+| Context tokens (incl. cache) | 1,326,085 | 1,237,548 | **691,583** | **-47.8%** | **-44.1%** |
+| Wall time | 483.3s | 409.6s | **246.3s** | **-49.0%** | **-39.9%** |
+
+Claude Code and Codex CLI achieved **12/12 one-shot perfect runs** (1 tool call, 0 shell/search calls). Full per-agent breakdown, 40-run unforced symbol-scope A/B, and exact grading cases: [Change-Scope & Multi-Hop Impact Report](docs/benchmark-change-scope.md) · [Benchmark cases](docs/benchmarks/change-scope-impact-cases.json).
+
+### 3. Multi-Language Cold-Start Navigation
 
 Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes, or reverse dependencies without file-path hints.
 
@@ -251,7 +265,7 @@ Each cell follows **No ext → orange-peel**. Tasks covered architecture, routes
 
 A separate 30-run, three-model study on `woyin/SkillsManager` measured 51% fewer tokens for cold-start overviews and 55% fewer for cross-module impact analysis with the tool-use guidance enabled. [Methodology and run data](docs/benchmark-skills-manager.md)
 
-### 3. Small / Flat Repository Overhead Check
+### 4. Small / Flat Repository Overhead Check
 
 The bounded folder responses and adaptive guidance reduced aggregate tool text by 87.5% versus pre-0.5. Context tokens and wall time stayed close to the no-extension baseline.
 

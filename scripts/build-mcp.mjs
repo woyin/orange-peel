@@ -7,7 +7,7 @@ for (const file of [
   "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/health", "src/project-layout",
   "src/framework-routes", "src/frontend-frameworks", "src/python-routes", "src/rust-layout", "src/java-layout",
   "src/express-routes", "src/go-routes", "src/nest-routes", "src/route-source",
-  "src/react-router-routes", "src/react-router-config", "src/change-scope",
+  "src/react-router-routes", "src/react-router-config", "src/change-scope", "src/change-impact", "src/scope-symbols",
 ]) {
   const source = await readFile(new URL(`${file}.ts`, root), "utf8");
   const output = stripTypeScriptTypes(source).replace(/^(import .* from "\.\.?\/[^"\n]+)\.ts";/gm, '$1.js";');

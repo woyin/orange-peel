@@ -83,6 +83,7 @@ export default function (pi: ExtensionAPI) {
       route: Type.Optional(Type.String()),
       method: Type.Optional(Type.String()),
       offset: Type.Optional(Type.Integer({ minimum: 0 })),
+      impactLimit: Type.Optional(Type.Integer({ minimum: 1 })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const result = await suggestChangeScope(await forCwd(ctx.cwd), params);

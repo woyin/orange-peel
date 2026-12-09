@@ -259,6 +259,17 @@ test("extension tools, commands, and lifecycle events work together", async t =>
     importerCount: 2,
     verifyCount: 2,
     verify: ["lib/index.ts", "main.ts"].map(path => ({ path, evidence: "direct importer of lib/value.ts" })),
+    impact: {
+      directProductionCount: 2,
+      directProduction: ["lib/index.ts", "main.ts"],
+      transitiveProductionCount: 2,
+      transitiveProduction: [{ path: "lib/index.ts", hop: 1 }, { path: "main.ts", hop: 1 }],
+      affectedFolderCount: 2,
+      affectedFolders: [".", "lib"],
+      impactedTestCount: 0,
+      impactedTests: [],
+      risk: { inFileCycle: false, touchesFileCycle: false, inFolderCycle: false, touchesFolderCycle: false, maxHop: 1 },
+    },
   });
   assert.equal(((await call("index_refresh", { force: true })).details as { updated: number }).updated, 4);
   assert.equal(((await call("index_refresh", {})).details as { updated: number }).updated, 0);

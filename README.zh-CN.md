@@ -132,7 +132,7 @@ codex mcp add orange-peel -- orange-peel-mcp
 | `index_overview` | 初到仓库时查看语言分布、主要目录、导出符号和跨目录依赖。 |
 | `index_folder` | 查看目录内的文件、导出和依赖。默认 ≤4,000 字符，有生产文件时折叠测试文件。用 `offset`、`limit` 分页，`maxChars` 控制长度，`includeTests` 展开测试。 |
 | `index_deps` | 查询单个文件或 Go 包目录的正向依赖 `imports` 与反向引用 `importedBy`。 |
-| `index_change_scope` | 按索引中的路径、符号或 URL 建议修改目标，并列出需要验证的直接引用方。 |
+| `index_change_scope` | 一次 0-token 调用返回修改目标源码片段、直接符号调用方、多跳传递影响面、关联测试集以及文件/目录循环风险。 |
 | `index_routes` | 按 URL 路径和可选的 HTTP 方法查页面或 API 路由候选。 |
 | `index_refs` | 查 Go 符号声明、引用候选和接口实现候选。 |
 | `index_health` | 查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认 ≥800 行）。 |
@@ -140,7 +140,7 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 ### 修改范围
 
-由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 调用 `index_change_scope`。工具返回候选文件和依据。找到唯一目标时，工具会列出需要验证的直接引用方。若命中多个文件，可以增加 `path` 等条件缩小范围。将 `nextOffset` 作为下一次查询的 `offset` 可继续查阅。查询已索引的 Go 符号时，验证清单也包含基于语法识别的引用候选。核对候选后，记录允许修改的精确路径，包括计划新增的文件和测试。工具复用现有索引，模型调用为零。
+由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 或 `{"path":"src/vanilla/shallow.ts"}` 调用 `index_change_scope`。命中唯一目标时，工具会返回声明与直接调用/引用的源码片段（支持 JS/TS/Python/Rust 别名、默认导出重命名、`tsconfig` 路径别名以及 Go/Java 同包引用），将仅导入模块但未引用目标符号的文件分流到 `moduleOnly`，并附带 `impact` 多跳影响面简报：传递受影响生产文件及跳数、受影响目录、直接与传递关联的测试集，以及基于 Tarjan 强连通分量的文件/目录循环依赖风险。若命中多个文件，可补充 `path` 等条件缩小范围，并用 `offset`（`nextOffset`）和 `impactLimit`（默认 20，上限 200）控制输出长度。所有只读 MCP 工具均已补齐标准 `readOnlyHint` 标注，兼容 Codex CLI 非交互模式。工具复用现有索引，模型调用为零。
 
 安装 orange-peel 后，在目标 Git worktree 中执行以下命令。也可以在源码目录运行 `node scripts/check-change-scope.mjs`，参数相同。
 
@@ -244,7 +244,21 @@ orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-rou
 
 上述 5 道架构体检、路由定位与跨模块改动影响面任务的完整原题与评分标准见：[docs/benchmarks/health-and-springboot-cases.json](docs/benchmarks/health-and-springboot-cases.json)。
 
-### 2. 多语言冷启动与跨模块导航（5 个仓库）
+### 2. 多跳改动影响面与循环风险（6 语言 × 3 Agent，54 次运行）
+
+在 `zustand`（TS）、`flask`（Python）、`fastify`（JS）、`macrozheng/mall`（Java Spring Boot 多模块）、`gin`（Go）和 `ripgrep`（Rust 多 crate）上，使用 **Pi**、**Claude Code**、**Codex CLI**（均为 `low` 思考强度）进行三臂消融（每臂 18 次运行、72 个检查点）：
+
+| 指标 | 无扩展 | `v0.6.0` | 增强版 `index_change_scope` | 相比无扩展 | 相比 `v0.6.0` |
+|---|---:|---:|---:|---:|---:|
+| 检查点通过（满分题） | 64/72（13/18） | 53/72（11/18） | **72/72（18/18）** | +8（+5 题） | +19（+7 题） |
+| 工具调用总数 | 112 | 147 | **21** | **-81.3%** | **-85.7%** |
+| 搜索 / Shell / 读文件 | 100 | 27 | **2** | **-98.0%** | **-92.6%** |
+| 上下文 Token（含缓存） | 1,326,085 | 1,237,548 | **691,583** | **-47.8%** | **-44.1%** |
+| 累计耗时 | 483.3s | 409.6s | **246.3s** | **-49.0%** | **-39.9%** |
+
+Claude Code 与 Codex CLI 在 6 种语言上全部实现 **12/12 次一击命中**（1 次工具调用、0 次搜索/Shell、100% 满分）。完整分 Agent 数据、40 次符号级无强迫 A/B 与复现用例见：[变更范围与多跳影响面完整评测报告](docs/benchmark-change-scope.zh-CN.md) · [评测用例集](docs/benchmarks/change-scope-impact-cases.json)。
+
+### 3. 多语言冷启动与跨模块导航（5 个仓库）
 
 在 `woyin/SkillsManager`、`vue3-realworld`、`ripgrep`、`spring-petclinic` 和 `full-stack-fastapi-template` 测试架构理解、路由和反向依赖定位。每仓每组运行一次独立冷启动会话，题目不给文件路径。
 
@@ -258,7 +272,7 @@ orange-peel-scope check "$scope_snapshot" src/express-routes.ts test/express-rou
 
 单独在 SkillsManager 的 3 模型对照中，冷启动任务节省 51% Token，跨模块影响面任务在补充工具引导后节省约 55% Token。 [SkillsManager 30 轮 3 模型完整对照报告](docs/benchmark-skills-manager.zh-CN.md)
 
-### 3. 小型扁平库开销控制（4 个仓库）
+### 4. 小型扁平库开销控制（4 个仓库）
 
 有界分页把四仓合计工具输出从较旧版的 56,838 字符降到 7,080 字符（-87.5%）。配合自适应引导，这批小库的总上下文用量和耗时与无扩展组接近。
 
