@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1] - 2026-12-10
+
+### Changed
+- **Single-source tool specs & pruned agent prompts** (`src/tool-specs.ts`): unified Pi (`index.ts`) and MCP (`mcp.ts`) tool descriptions, moved defaults/bounds (`default`, `maximum: 200`, `pattern: "^/"`) into TypeBox and JSON Schema, and trimmed total embedded agent-facing text by 60% (4,829 B → 1,929 B) while preserving 100% accuracy and reducing context tokens across multi-repo benchmarks.
+
+### Added
+- **Agent-text & build-manifest lint tests** (`test/agent-text-lint.test.ts`): enforce Pi/MCP description parity, schema-over-prose defaults, prompt byte budgets, and `scripts/build-mcp.mjs` runtime module completeness.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added
