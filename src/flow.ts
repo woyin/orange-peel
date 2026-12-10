@@ -26,8 +26,9 @@ export interface FlowResult {
   note?: string;
 }
 
-export const flowToolDescription: string =
-  "Trace shortest indexed import paths between exact file paths or exported symbols. Checks the opposite direction if no forward path is found.";
+import { TOOL_DESCRIPTIONS } from "./tool-specs.ts";
+
+export const flowToolDescription: string = TOOL_DESCRIPTIONS.index_flow;
 
 function resolveEndpoint(files: IndexCache["files"], query: string): string {
   const relative = query.replace(/^\.\//, "");

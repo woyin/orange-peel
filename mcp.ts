@@ -5,10 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
-import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
+import { suggestChangeScope } from "./src/change-scope.ts";
 import { findRouteClients } from "./src/api-clients.ts";
-import { flowToolDescription, formatFlow, traceFlow } from "./src/flow.ts";
+import { formatFlow, traceFlow } from "./src/flow.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
+import { MCP_SERVER_INSTRUCTIONS, TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
+
+export { MCP_SERVER_INSTRUCTIONS };
 
 interface JsonRpcRequest {
   jsonrpc?: string;
@@ -26,59 +29,57 @@ interface JsonRpcResponse {
 
 const { version } = JSON.parse(readFileSync(new URL(import.meta.url.endsWith(".ts") ? "./package.json" : "../package.json", import.meta.url), "utf8")) as { version: string };
 
-export const MCP_SERVER_INSTRUCTIONS =
-  "Use index_change_scope first to scope changes, find symbol callers and impacted tests, trace multi-hop impact, and assess file or folder cycle risk. One call returns verified source snippets and an impact graph. " +
-  "Use index_health for repo-wide cycles, top fan-in hotspots, and large files. Use index_routes for URL routes, index_deps for direct imports and importedBy, index_flow for shortest dependency paths between two files or symbols, and index_overview or index_folder for orientation. " +
-  "Trust orange-peel's deterministic graph and source snippets. Do not rerun grep or shell scripts to recount or re-verify static imports or cycles unless a file is flagged stale or dynamic loads or re-exports apply.";
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const CWD_PROP = { type: "string", description: "Project root directory." };
 
 const TOOLS = [
   {
     name: "index_overview",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Summarize indexed files, languages, top-level folders, key exports, and folder dependencies.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_overview,
     inputSchema: {
       type: "object",
       properties: {
-        maxChars: { type: "integer", minimum: 1, description: "Optional max characters for the summary (default 2500)." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        maxChars: { type: "integer", minimum: 1, default: TOOL_DEFAULTS.overviewMaxChars },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_folder",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Bounded, paginated summary of a folder's production files, exports, and internal imports (default <=4000 chars, tests collapsed). Prefer grep for specific symbol or text search.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_folder,
     inputSchema: {
       type: "object",
       required: ["path"],
       properties: {
         path: { type: "string", description: "Relative folder path (e.g. 'src' or '.')." },
-        offset: { type: "integer", minimum: 0, description: "Optional 0-based file offset for pagination (default 0)." },
-        limit: { type: "integer", minimum: 1, description: "Optional max files to include per page (default 25)." },
-        maxChars: { type: "integer", minimum: 200, description: "Optional max output characters (default 4000)." },
-        includeTests: { type: "boolean", description: "Expand test files instead of collapsing them (default false)." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        offset: { type: "integer", minimum: 0, default: TOOL_DEFAULTS.folderOffset },
+        limit: { type: "integer", minimum: 1, default: TOOL_DEFAULTS.folderLimit },
+        maxChars: { type: "integer", minimum: 200, default: TOOL_DEFAULTS.folderMaxChars },
+        includeTests: { type: "boolean", default: TOOL_DEFAULTS.folderIncludeTests },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_deps",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Show a file's or Go package directory's resolved internal imports and reverse dependents (importedBy). Best for impact analysis, path aliases, workspaces, and Go packages.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_deps,
     inputSchema: {
       type: "object",
       required: ["path"],
       properties: {
         path: { type: "string", description: "Relative file path or Go package directory." },
-        direction: { type: "string", enum: ["imports", "importedBy", "both"], description: "Query direction (default 'both')." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        direction: { type: "string", enum: ["imports", "importedBy", "both"], default: TOOL_DEFAULTS.depsDirection },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_flow",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: flowToolDescription,
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_flow,
     inputSchema: {
       type: "object",
       required: ["from", "to"],
@@ -87,80 +88,80 @@ const TOOLS = [
         to: { type: "string" },
         maxPaths: { type: "integer", minimum: 1 },
         maxDepth: { type: "integer", minimum: 1 },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_change_scope",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: changeScopeDescription,
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_change_scope,
     inputSchema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "Exact repository-relative indexed file path." },
-        symbol: { type: "string", description: "Exact indexed declaration or export name." },
-        route: { type: "string", description: "Static URL path, e.g. /api/posts/42." },
-        method: { type: "string", description: "Optional HTTP method when route is supplied." },
-        offset: { type: "integer", minimum: 0, description: "Use nextOffset from the previous result with the same selectors." },
-        impactLimit: { type: "integer", minimum: 1, description: "Max items for impact arrays (default 20, max 200)." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        path: { type: "string" },
+        symbol: { type: "string" },
+        route: { type: "string", pattern: "^/" },
+        method: { type: "string" },
+        offset: { type: "integer", minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset },
+        impactLimit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_routes",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Find static web route declarations AND frontend HTTP/navigation callers (fetch, axios, router.push, Link) by URL path and optional HTTP method.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_routes,
     inputSchema: {
       type: "object",
       required: ["path"],
       properties: {
-        path: { type: "string", description: "URL path beginning with /, e.g. /api/posts/42." },
-        method: { type: "string", description: "Optional HTTP method, e.g. GET or POST." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        path: { type: "string", pattern: "^/" },
+        method: { type: "string" },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_refs",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Find where a Go symbol is declared and used: same-package references, qualified uses in importing packages, method calls matched by name, or candidate implementations of an interface.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_refs,
     inputSchema: {
       type: "object",
       required: ["path", "symbol"],
       properties: {
-        path: { type: "string", description: "Go file path or Go package directory that declares the symbol." },
-        symbol: { type: "string", description: "Symbol name: function, method, type, variable, or constant." },
-        kind: { type: "string", enum: ["references", "implementations"], description: "references (default) lists uses; implementations lists types that provide every method of an interface." },
-        receiver: { type: "string", description: "Optional receiver type name to select one method among several with the same name." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        path: { type: "string", description: "Go file path or package directory." },
+        symbol: { type: "string" },
+        kind: { type: "string", enum: ["references", "implementations"], default: TOOL_DEFAULTS.refsKind },
+        receiver: { type: "string" },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_health",
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: "Deterministic 0-token architecture health check: circular file/folder dependencies, high fan-in hotspots, and large files (>=maxLines). Use when auditing architecture, cycles, refactoring risk, or oversized files.",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_health,
     inputSchema: {
       type: "object",
       properties: {
-        maxLines: { type: "integer", minimum: 1 },
-        topFanIn: { type: "integer", minimum: 1 },
-        includeTests: { type: "boolean" },
-        maxCycles: { type: "integer", minimum: 1 },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        maxLines: { type: "integer", minimum: 1, default: TOOL_DEFAULTS.healthMaxLines },
+        topFanIn: { type: "integer", minimum: 1, default: TOOL_DEFAULTS.healthTopFanIn },
+        includeTests: { type: "boolean", default: TOOL_DEFAULTS.healthIncludeTests },
+        maxCycles: { type: "integer", minimum: 1, default: TOOL_DEFAULTS.healthMaxCycles },
+        cwd: CWD_PROP,
       },
     },
   },
   {
     name: "index_refresh",
-    description: "Refresh the project index. Set force=true to reanalyze every eligible file.",
+    description: TOOL_DESCRIPTIONS.index_refresh,
     inputSchema: {
       type: "object",
       properties: {
-        force: { type: "boolean", description: "Reanalyze all files ignoring cached mtime/size." },
-        cwd: { type: "string", description: "Optional project root directory (defaults to server cwd)." },
+        force: { type: "boolean", default: TOOL_DEFAULTS.refreshForce },
+        cwd: CWD_PROP,
       },
     },
   },

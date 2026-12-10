@@ -61,16 +61,8 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
   const edgeCount = folders.reduce((sum, folder) => sum + folder.internalDeps.length, 0);
   if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
   const hasGo = files.some(file => file.language === "Go");
-  const parts: string[] = [];
-  if (edgeCount > 0) {
-    parts.push("index_change_scope for single-call change scope, multi-hop blast radius, impacted tests, and cycle risk (resolves aliases and returns source snippets)");
-    parts.push("index_deps for reverse impact (importedBy) and resolved internal dependencies");
-  }
-  parts.push("index_routes for web URL paths and their frontend HTTP/navigation callers");
-  parts.push("index_flow for shortest dependency paths between files or symbols");
-  if (hasGo) parts.push("index_refs for Go symbol references and interface implementers");
-  parts.push("index_folder for unfamiliar directory exports");
-  return `Use ${parts.join(", ")}. Use grep/read directly for known identifiers or small local lookups.`;
+  const extra = hasGo ? ", index_refs" : "";
+  return `Start edits with index_change_scope (or index_deps, index_routes, index_flow${extra}); trust its snippets without re-grepping static imports. Use grep/read directly for known identifiers or small local lookups.`;
 }
 
 export function formatFolder(indexer: ProjectIndexer, folderPath: string, options: FolderFormatOptions = {}): string {

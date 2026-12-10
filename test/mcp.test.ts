@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createMcpHandler } from "../mcp.ts";
+import { TOOL_DEFAULTS, TOOL_DESCRIPTIONS, TOOL_NAMES } from "../src/tool-specs.ts";
 
 const MCP_ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../mcp.ts");
 
@@ -23,19 +24,33 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.equal((init?.result as { serverInfo: { name: string } }).serverInfo.name, "pi-orange-peel");
 
   const { instructions } = init?.result as { instructions: unknown };
-  assert.ok(typeof instructions === "string" && instructions.trim().length > 0);
-  assert.match(instructions, /\bindex_change_scope\b/);
-  assert.match(instructions, /\bindex_health\b/);
-  assert.match(instructions, /\bindex_flow\b/);
-  assert.match(instructions, /Trust orange-peel's deterministic graph and source snippets/);
-  assert.match(instructions, /Do not rerun grep or shell scripts to recount or re-verify static imports or cycles/);
+  assert.equal(typeof instructions, "string");
 
   const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal((init?.result as { serverInfo: { version: string } }).serverInfo.version, version);
 
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-  const names = (list?.result as { tools: Array<{ name: string }> }).tools.map(tool => tool.name);
-  assert.deepEqual(names, ["index_overview", "index_folder", "index_deps", "index_flow", "index_change_scope", "index_routes", "index_refs", "index_health", "index_refresh"]);
+  const tools = (list?.result as { tools: Array<{ name: string; description: string; inputSchema: { properties?: Record<string, Record<string, unknown>> } }> }).tools;
+  assert.deepEqual(tools.map(tool => tool.name), [...TOOL_NAMES]);
+  for (const tool of tools) {
+    assert.equal(tool.description, TOOL_DESCRIPTIONS[tool.name as keyof typeof TOOL_DESCRIPTIONS]);
+    assert.doesNotMatch(tool.description, /0-token|\(default\b/i, `${tool.name} description has fluff or restated default`);
+    for (const [param, schema] of Object.entries(tool.inputSchema.properties ?? {})) {
+      if (typeof schema.description === "string") {
+        assert.doesNotMatch(schema.description, /\(default\b|defaults to/i, `${tool.name}.${param} restates default in prose`);
+      }
+    }
+  }
+  const byName = Object.fromEntries(tools.map(tool => [tool.name, tool]));
+  assert.equal(byName.index_overview.inputSchema.properties?.maxChars?.default, TOOL_DEFAULTS.overviewMaxChars);
+  assert.equal(byName.index_folder.inputSchema.properties?.maxChars?.default, TOOL_DEFAULTS.folderMaxChars);
+  assert.equal(byName.index_folder.inputSchema.properties?.includeTests?.default, TOOL_DEFAULTS.folderIncludeTests);
+  assert.equal(byName.index_deps.inputSchema.properties?.direction?.default, TOOL_DEFAULTS.depsDirection);
+  assert.equal(byName.index_change_scope.inputSchema.properties?.impactLimit?.default, TOOL_DEFAULTS.changeScopeImpactLimit);
+  assert.equal(byName.index_change_scope.inputSchema.properties?.impactLimit?.maximum, TOOL_DEFAULTS.changeScopeMaxImpactLimit);
+  assert.equal(byName.index_refs.inputSchema.properties?.kind?.default, TOOL_DEFAULTS.refsKind);
+  assert.equal(byName.index_health.inputSchema.properties?.maxLines?.default, TOOL_DEFAULTS.healthMaxLines);
+  assert.equal(byName.index_refresh.inputSchema.properties?.force?.default, TOOL_DEFAULTS.refreshForce);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",

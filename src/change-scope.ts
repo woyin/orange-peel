@@ -6,7 +6,9 @@ import { analyzeChangeImpact } from "./change-impact.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import { createScopeSourceReader, scopeDeclaration, scopeReferences, scopeSymbolSelector } from "./scope-symbols.ts";
 
-export const changeScopeDescription = "Deterministic 0-token change-scope & blast-radius analysis for an indexed path, symbol, or static URL. Returns: (1) target declaration snippet and direct symbol callers with line snippets (resolving aliases, default-export renames, tsconfig paths, Java/Go same-package refs); (2) multi-hop impact: transitive production blast radius with hop distances, affected folders, directly & transitively impacted tests, and file/folder cycle risk. Trust its deterministic graph & snippets without manually traversing imports with grep.";
+import { TOOL_DESCRIPTIONS } from "./tool-specs.ts";
+
+export const changeScopeDescription = TOOL_DESCRIPTIONS.index_change_scope;
 
 export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<string, unknown>) {
   const { path, symbol, route, method } = args;

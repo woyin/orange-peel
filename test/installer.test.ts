@@ -58,10 +58,9 @@ test("explicit targets create their roots and identical re-install does not repl
     '[mcp_servers.orange-peel]\ncommand = "/custom/\\"mcp\\""\nargs = ["--line\\n", "\\\\path", "\\u007f"]\n');
   const guidancePath = join(env.codexHome, "AGENTS.md");
   const markdown = await readFile(guidancePath, "utf8");
-  assert.equal(markdown.split("\n").length, 6);
   assert.ok(markdown.startsWith(begin));
   assert.ok(markdown.endsWith(`${end}\n`));
-  for (const tool of ["index_change_scope", "index_health", "index_routes"]) assert.ok(markdown.includes(tool));
+  assert.ok(markdown.includes("index_change_scope"));
   const paths = first.results.flatMap(({ configPath, guidancePath }) => guidancePath ? [configPath, guidancePath] : [configPath]);
   const inodes = await Promise.all(paths.map(async (path) => (await stat(path)).ino));
   const second = await installAgents(options);

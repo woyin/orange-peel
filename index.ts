@@ -4,9 +4,10 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
-import { changeScopeDescription, suggestChangeScope } from "./src/change-scope.ts";
+import { suggestChangeScope } from "./src/change-scope.ts";
 import { findRouteClients } from "./src/api-clients.ts";
-import { flowToolDescription, formatFlow, traceFlow } from "./src/flow.ts";
+import { formatFlow, traceFlow } from "./src/flow.ts";
+import { TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
@@ -32,8 +33,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_overview",
     label: "Project overview",
-    description: "Summarize indexed files, languages, folders, and folder dependencies.",
-    parameters: Type.Object({ maxChars: Type.Optional(Type.Integer({ minimum: 1 })) }),
+    description: TOOL_DESCRIPTIONS.index_overview,
+    parameters: Type.Object({ maxChars: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.overviewMaxChars })) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
       return toolResult(formatOverview(indexer, params.maxChars), {
@@ -46,13 +47,13 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_folder",
     label: "Indexed folder",
-    description: "Bounded, paginated summary of a folder's production files, exports, and internal imports (default <=4000 chars, tests collapsed). Prefer grep for specific symbol or text search.",
+    description: TOOL_DESCRIPTIONS.index_folder,
     parameters: Type.Object({
       path: Type.String(),
-      offset: Type.Optional(Type.Integer({ minimum: 0 })),
-      limit: Type.Optional(Type.Integer({ minimum: 1 })),
-      maxChars: Type.Optional(Type.Integer({ minimum: 200 })),
-      includeTests: Type.Optional(Type.Boolean()),
+      offset: Type.Optional(Type.Integer({ minimum: 0, default: TOOL_DEFAULTS.folderOffset })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.folderLimit })),
+      maxChars: Type.Optional(Type.Integer({ minimum: 200, default: TOOL_DEFAULTS.folderMaxChars })),
+      includeTests: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.folderIncludeTests })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
@@ -63,10 +64,10 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_deps",
     label: "File dependencies",
-    description: "Show a file's or Go package's resolved internal imports and reverse dependents (importedBy). Best for impact analysis, path aliases, workspaces, and Go packages.",
+    description: TOOL_DESCRIPTIONS.index_deps,
     parameters: Type.Object({
       path: Type.String(),
-      direction: Type.Optional(Type.Union([Type.Literal("imports"), Type.Literal("importedBy"), Type.Literal("both")])),
+      direction: Type.Optional(Type.Union([Type.Literal("imports"), Type.Literal("importedBy"), Type.Literal("both")], { default: TOOL_DEFAULTS.depsDirection })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
@@ -78,7 +79,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_flow",
     label: "Dependency flow",
-    description: flowToolDescription,
+    description: TOOL_DESCRIPTIONS.index_flow,
     parameters: Type.Object({
       from: Type.String(),
       to: Type.String(),
@@ -95,14 +96,14 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_change_scope",
     label: "Suggest change scope",
-    description: changeScopeDescription,
+    description: TOOL_DESCRIPTIONS.index_change_scope,
     parameters: Type.Object({
       path: Type.Optional(Type.String()),
       symbol: Type.Optional(Type.String()),
       route: Type.Optional(Type.String()),
       method: Type.Optional(Type.String()),
-      offset: Type.Optional(Type.Integer({ minimum: 0 })),
-      impactLimit: Type.Optional(Type.Integer({ minimum: 1 })),
+      offset: Type.Optional(Type.Integer({ minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset })),
+      impactLimit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const result = await suggestChangeScope(await forCwd(ctx.cwd), params);
@@ -113,7 +114,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_routes",
     label: "Application routes",
-    description: "Find static web route declarations AND frontend HTTP/navigation callers (fetch, axios, router.push, Link) by URL path and optional HTTP method.",
+    description: TOOL_DESCRIPTIONS.index_routes,
     parameters: Type.Object({ path: Type.String(), method: Type.Optional(Type.String()) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
@@ -126,11 +127,11 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_refs",
     label: "Symbol references",
-    description: "Find where a Go symbol is declared and used: same-package references, qualified uses in importing packages, method calls matched by name, or candidate implementations of an interface. Pass a Go file path or package directory and the symbol name.",
+    description: TOOL_DESCRIPTIONS.index_refs,
     parameters: Type.Object({
       path: Type.String(),
       symbol: Type.String(),
-      kind: Type.Optional(Type.Union([Type.Literal("references"), Type.Literal("implementations")])),
+      kind: Type.Optional(Type.Union([Type.Literal("references"), Type.Literal("implementations")], { default: TOOL_DEFAULTS.refsKind })),
       receiver: Type.Optional(Type.String()),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
@@ -143,12 +144,12 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_health",
     label: "Project health",
-    description: "Deterministic 0-token architecture health check: circular file/folder dependencies, high fan-in hotspots, and large files (>=maxLines). Use when auditing architecture, cycles, refactoring risk, or oversized files.",
+    description: TOOL_DESCRIPTIONS.index_health,
     parameters: Type.Object({
-      maxLines: Type.Optional(Type.Integer({ minimum: 1 })),
-      topFanIn: Type.Optional(Type.Integer({ minimum: 1 })),
-      includeTests: Type.Optional(Type.Boolean()),
-      maxCycles: Type.Optional(Type.Integer({ minimum: 1 })),
+      maxLines: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.healthMaxLines })),
+      topFanIn: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.healthTopFanIn })),
+      includeTests: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.healthIncludeTests })),
+      maxCycles: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.healthMaxCycles })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const indexer = await forCwd(ctx.cwd);
@@ -160,8 +161,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "index_refresh",
     label: "Refresh project index",
-    description: "Refresh the project index. Set force to analyze every eligible file again.",
-    parameters: Type.Object({ force: Type.Optional(Type.Boolean()) }),
+    description: TOOL_DESCRIPTIONS.index_refresh,
+    parameters: Type.Object({ force: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.refreshForce })) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const stats = await (await forCwd(ctx.cwd)).refresh(params.force);
       return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`, stats);

@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promi
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { INSTALLER_GUIDANCE_LINES } from "./tool-specs.ts";
 
 export type AgentTarget = "claude" | "codex" | "cursor" | "pi";
 export const ALL_AGENT_TARGETS: readonly AgentTarget[] = ["claude", "codex", "cursor", "pi"];
@@ -67,13 +68,7 @@ type TextChange = { present: boolean; next?: string };
 const serverName = "orange-peel";
 const guidanceBegin = "<!-- orange-peel:begin -->";
 const guidanceEnd = "<!-- orange-peel:end -->";
-const guidance = [
-  guidanceBegin,
-  "Use the orange-peel MCP tools first when inspecting this repository.",
-  "Use index_change_scope for change impact, index_health for index health, and index_routes for routes.",
-  "Trust its deterministic graph and snippets. Avoid redundant shell or grep checks that repeat the same work.",
-  guidanceEnd,
-];
+const guidance = [guidanceBegin, ...INSTALLER_GUIDANCE_LINES, guidanceEnd];
 
 function agentPaths(options: InstallerEnv): Record<AgentTarget, AgentPaths> {
   const home = options.homeDir ?? homedir();
