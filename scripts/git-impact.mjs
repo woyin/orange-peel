@@ -171,7 +171,7 @@ export async function analyzeGitImpact(cwd, options = {}) {
   const root = await repositoryRoot(cwd);
   const commit = resolveCommit(root, base);
   const changes = changeSet(root, commit);
-  const { analyzeDiffImpact, ProjectIndexer, languageForPath } = await loadImpact();
+  const { analyzeDiffSnapshot, ProjectIndexer, languageForPath } = await loadImpact();
   const temp = await mkdtemp(path.join(tmpdir(), "orange-peel-git-impact-"));
   try {
     const baselineRoot = path.join(temp, "baseline");
@@ -180,18 +180,15 @@ export async function analyzeGitImpact(cwd, options = {}) {
     const cachePath = path.join(temp, "cache", "index.json");
     const analysis = { depth: options.depth, limit: options.limit, explain: options.explain };
     const baselineIndexer = new ProjectIndexer(baselineRoot, { cachePath });
-    const baseline = await analyzeDiffImpact(baselineIndexer, changes.baseline, analysis);
+    const before = await analyzeDiffSnapshot(baselineIndexer, changes.baseline, analysis);
     const worktreeIndexer = new ProjectIndexer(root, { cachePath });
-    const worktree = await analyzeDiffImpact(worktreeIndexer, changes.worktree, analysis);
+    const after = await analyzeDiffSnapshot(worktreeIndexer, changes.worktree, analysis);
     const compared = compareIndexes(
       baselineIndexer.getCache().files,
       worktreeIndexer.getCache().files,
-      new Set([...changes.baseline, ...changes.worktree]),
+      Object.keys(baselineIndexer.getCache().files),
     );
-    const newMembers = (oldList, newList) => {
-      const oldSet = new Set(oldList);
-      return newList.filter(item => !oldSet.has(item));
-    };
+    const newMembers = (before, after) => [...after].filter(item => !before.has(item)).sort();
     const deleted = changes.entries.filter(entry => entry.status[0] === "D").map(entry => entry.path);
     const added = [
       ...changes.entries.filter(entry => entry.status[0] === "A").map(entry => entry.path),
@@ -212,12 +209,12 @@ export async function analyzeGitImpact(cwd, options = {}) {
         renamed,
         untracked: [...changes.untracked].sort(),
       },
-      baseline,
-      worktree,
+      baseline: before.report,
+      worktree: after.report,
       changes: {
         ...compared,
-        newFileCycleFiles: newMembers(baseline.risk.inFileCycleFiles, worktree.risk.inFileCycleFiles),
-        newFolderCycleFolders: newMembers(baseline.risk.inFolderCycleFolders, worktree.risk.inFolderCycleFolders),
+        newFileCycleFiles: newMembers(before.cyclicFiles, after.cyclicFiles),
+        newFolderCycleFolders: newMembers(before.cyclicFolders, after.cyclicFolders),
       },
     };
   } finally {

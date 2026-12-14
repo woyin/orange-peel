@@ -31,11 +31,20 @@ export async function analyzeDiffImpact(
   files: string[],
   options?: { depth?: number; limit?: number; explain?: boolean },
 ): Promise<DiffImpactReport> {
+  return (await analyzeDiffSnapshot(indexer, files, options)).report;
+}
+
+/** Git comparison needs cycle membership even for files whose contents did not change. */
+export async function analyzeDiffSnapshot(
+  indexer: ProjectIndexer,
+  files: string[],
+  options?: { depth?: number; limit?: number; explain?: boolean },
+) {
   await indexer.refresh(false);
   const graph = createImpactGraph(indexer);
   const report = analyzeDiffImpactWithGraph(graph, files, options);
   if (options?.explain) report.evidence = await explainImpact(indexer, graph, report);
-  return report;
+  return { report, cyclicFiles: graph.cyclicFiles, cyclicFolders: graph.cyclicFolders };
 }
 
 /** Batch entry point: one reverse graph and one SCC pass for every changed file. */

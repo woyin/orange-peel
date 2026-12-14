@@ -35,6 +35,23 @@ test("baseline keeps alias manifests when a dependency is deleted", async t => {
   assert.deepEqual(report.baseline.impactedTests, [{ path: "test/check.test.ts", hop: 1 }]);
 });
 
+test("baseline compares unchanged cycle members and newly broken imports", async t => {
+  const { root, git, run, write } = await fixture(t);
+  await write("a.ts", 'export const a = 1;');
+  await write("b.ts", 'import "./a";\nimport "./c";');
+  await write("c.ts", 'export const c = 1;');
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Impact Test", "-c", "user.email=impact@example.test", "commit", "-qm", "base");
+  await write("a.ts", 'import "./b";');
+  await rm(path.join(root, "c.ts"));
+  const report = JSON.parse(run(["impact", "--baseline", "--explain", "-j"]));
+  assert.deepEqual(report.changes.newFileCycleFiles, ["a.ts", "b.ts"]);
+  assert.deepEqual(report.changes.dependencies.find((item: { path: string }) => item.path === "b.ts"),
+    { path: "b.ts", added: [], removed: ["c.ts"] });
+  assert.deepEqual(report.worktree.evidence.unresolved, [{ file: "b.ts", specifier: "./c" }]);
+});
+
 async function repository(t: { after: (cleanup: () => Promise<void>) => void }) {
   const { root, run, git, write } = await fixture(t);
   await write("src/a.ts", 'import { B } from "./b";\nexport function A() { return B(); }\n');
