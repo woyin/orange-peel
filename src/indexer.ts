@@ -73,7 +73,10 @@ export class ProjectIndexer {
     this.cache = { version: 5, root: this.root, updatedAt: "", files: Object.create(null) };
   }
 
+  private queuedRefresh?: Promise<RefreshStats>;
+
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    this.queuedRefresh = undefined;
     const result = this.pending.then(operation);
     this.pending = result.catch(() => {});
     return result;
@@ -206,7 +209,10 @@ export class ProjectIndexer {
   }
 
   refresh(force = false): Promise<RefreshStats> {
-    return this.enqueue(async () => {
+    // Only scans that have not started can observe all changes preceding a new request.
+    if (!force && this.queuedRefresh) return this.queuedRefresh;
+    const scan: Promise<RefreshStats> = this.enqueue(async () => {
+      if (this.queuedRefresh === scan) this.queuedRefresh = undefined;
       const start = Date.now();
       const previous = this.cache.files;
       const files: IndexCache["files"] = Object.create(null);
@@ -243,6 +249,8 @@ export class ProjectIndexer {
       }
       return { totalFiles: scanned, scanned, updated, removed, elapsedMs: Date.now() - start };
     });
+    if (!force) this.queuedRefresh = scan;
+    return scan;
   }
 
   updateFile(filePath: string): Promise<boolean> {

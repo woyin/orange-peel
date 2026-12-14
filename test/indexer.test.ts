@@ -97,6 +97,36 @@ test("basic extraction for each remaining language", () => {
   }
 });
 
+test("queued refresh requests share one scan until a write or forced scan intervenes", async t => {
+  const { indexer, put } = await fixture(t);
+  const first = indexer.refresh();
+  const concurrent = indexer.refresh(false);
+  const [a, b] = await Promise.all([first, concurrent]);
+  assert.equal(a.updated, 4);
+  assert.equal(b.updated, 4);
+  assert.equal((await indexer.refresh()).updated, 0);
+  await put("fresh.ts", "export const fresh = 1;");
+  const [before, , after, forced] = await Promise.all([
+    indexer.refresh(), indexer.updateFile("fresh.ts"), indexer.refresh(), indexer.refresh(true),
+  ]);
+  assert.equal(before.updated, 1);
+  assert.equal(after.updated, 0);
+  assert.equal(forced.updated, 5);
+});
+
+test("obsolete cache is discarded and rebuilt on disk", async t => {
+  const { indexer, root } = await fixture(t);
+  await indexer.refresh();
+  await writeFile(indexer.cachePath, JSON.stringify({ ...indexer.getCache(), version: 4 }));
+  const next = new ProjectIndexer(root);
+  await next.loadCache();
+  assert.equal(Object.keys(next.getCache().files).length, 0);
+  assert.equal((await next.refresh()).updated, 4);
+  const reopened = new ProjectIndexer(root);
+  await reopened.loadCache();
+  assert.equal(Object.keys(reopened.getCache().files).length, 4);
+});
+
 test("refresh, disk cache, incremental updates, and source preservation", async t => {
   const { root, put, indexer } = await fixture(t);
   await put("node_modules/skip.ts", "export const ignore = 0;");
