@@ -238,7 +238,7 @@ try {
   const report = {
     machine: {
       platform: `${process.platform} ${release()}`, arch, cpu: (cpus()[0]?.model ?? "unknown").trim(),
-      cores: cpus().length, totalMemMb: mb(totalmem()), node: process.version, peakRssMb: mb(peak),
+      cores: cpus().length, totalMemMb: mb(totalmem()), node: process.version, peakRssMb: Math.max(mb(peak), ...Object.values(phases).map(phase => phase.rssMb)),
     },
     repo: {
       root, files: expected, folders: folderCount, filesPerFolder, importEdges: expectedEdges,
