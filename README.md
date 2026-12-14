@@ -122,6 +122,22 @@ Add one line to `AGENTS.md` or `CLAUDE.md` so MCP clients invoke the tools direc
 
 Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git excludes file.
 
+## Review change impact
+
+Run at the Git root. Compare against a merge base or supply a commit to `--base`.
+
+```sh
+base=$(git merge-base main HEAD)
+orange-peel-scope impact --baseline --base "$base" --explain --markdown
+orange-peel-scope impact --baseline --base "$base" --explain --json
+```
+
+`--baseline` indexes a temporary copy of the old tree and the current worktree. It includes staged, unstaged and non-ignored untracked changes. Check both `baseline.impactedTests` and `worktree.impactedTests` for deletions. Old test paths may have changed or disappeared. `changeSet` lists path changes and `changes` reports export, dependency and cycle membership deltas. Git-detected renames are paired. An unavailable base or combining this mode with paths or `--stdin` exits with 2. Plain `impact` retains worktree-only analysis.
+
+`--explain` adds `evidence` to each report. `paths` run from importer to changed file. `resolved` identifies a static import and `candidate` includes package-level Go matches, relative script URLs and conditional import fallbacks. `unresolved` covers relative imports in inspected files. `skipped` explains unindexed inputs. Evidence is capped at 500 path nodes and 50 unresolved references. Check `truncated`. `--limit` defaults to 30 per list and caps at 500. `--depth` filters production and test lists. Folder and risk metrics cover all depths.
+
+Version 1 rebuilds older caches on the next refresh. CLI and MCP install without Pi. The extension uses TypeBox supplied by Pi. Keep full-suite release checks, particularly for dynamic loading, renames and configuration changes.
+
 ## Tools & Commands
 
 ### Nine Tools for Pi and MCP
@@ -132,7 +148,7 @@ Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git exclu
 | `index_folder` | Browse files, exports, and imports in one folder. The default page targets ≤4,000 characters and collapses tests when production files are present. Continue with `offset`. |
 | `index_deps` | Find imports or importers of a file or Go package. Use `importedBy` to check the impact of a change. |
 | `index_flow` | Trace shortest static dependency paths (`from` → `to`, file or symbol) with per-hop import snippets and reverse-direction fallback. |
-| `index_change_scope` | Locate change targets with source snippets, multi-hop transitive blast radius, impacted tests, and file/folder cycle risk in one 0-token call. |
+| `index_change_scope` | Locate change targets with source snippets, multi-hop transitive blast radius, impacted tests, and file/folder cycle risk in one local query. Tool output consumes context tokens. |
 | `index_routes` | Match a URL path and optional HTTP method to backend/page route declarations AND frontend HTTP/navigation callers (`fetch`, `axios`, `router.push`, `<Link>`). |
 | `index_refs` | Find Go declarations, reference candidates, and interface implementation candidates. |
 | `index_health` | Find file and folder cycles, files and Go packages with many importers, and large files (800+ lines by default). |
@@ -210,10 +226,11 @@ Add `--include-configs` to either form to include known legacy plugin and rule c
 
 ## Testing
 
-Run the test suite from an orange-peel checkout with Node.js 24+.
+Use Node.js 22.18 or 24. Verification checks TypeScript, builds the server, runs the suite and installs the tarball offline. The Pi extension also needs a compatible Pi host and its own supported Node version.
 
 ```bash
-npm test
+npm ci --ignore-scripts
+npm run verify
 ```
 
 ## Credits

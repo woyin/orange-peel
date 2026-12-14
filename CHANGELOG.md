@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0] - 2026-12-14
+
+- Compare a Git baseline with the working tree using `impact --baseline --base <ref>`. Reports cover removed and renamed paths, changed exports, dependency edges and new cycle members.
+- Add `impact --explain` for shortest import chains, candidate edges, unresolved relative imports, skipped inputs and truncation indicators.
+- Traverse test helpers and recognize literal script URLs and conditional source fallback candidates. Remove the 10,000-test cutoff. `affected --strict` returns 1 for unindexed inputs and `--json` includes `inputStatus`.
+- Reuse dependency and cycle data within each batch. Coalesce queued refresh requests. Cache format 6 rebuilds previous indexes on refresh.
+- Make Pi peers optional for standalone CLI and MCP installations. Verify packaged entry points, supported Node versions and the nine MCP tool names.
+
 ## [0.8.1] - 2026-12-10
 
 ### Changed

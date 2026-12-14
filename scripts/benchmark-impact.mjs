@@ -77,7 +77,7 @@ function fakeIndexer(project) {
     async refresh() {
       return { totalFiles: Object.keys(project.files).length, scanned: 0, updated: 0, removed: 0, elapsedMs: 0 };
     },
-    getCache: () => ({ version: 5, root: "/bench", updatedAt: "", files: project.files }),
+    getCache: () => ({ version: 6, root: "/bench", updatedAt: "", files: project.files }),
     getFolders: () => project.folders,
   };
 }
@@ -281,5 +281,5 @@ if (JSON_OUT) {
       + " | " + row.speedupCold + "x | " + row.speedupHot + "x | " + row.oldHeapMb + " | " + row.newHeapMb + " |");
   }
   console.log("\nresult parity (counts, hop checksum, maxHop, cycle hits): " + (output.parity ? "identical" : "MISMATCH"));
-  if (!output.parity) process.exitCode = 1;
 }
+if (!output.parity) process.exitCode = 1;

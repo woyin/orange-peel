@@ -127,6 +127,22 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 建议将 `.pi/cache/` 加入 Git 全局忽略文件 `~/.gitignore_global`，避免提交本地索引缓存。
 
+## 比较一次改动的影响
+
+在 Git 仓库根目录运行。下面用分支与 `main` 的共同祖先作为基线，也可以把 `--base` 换成具体提交。
+
+```sh
+base=$(git merge-base main HEAD)
+orange-peel-scope impact --baseline --base "$base" --explain --markdown
+orange-peel-scope impact --baseline --base "$base" --explain --json
+```
+
+`--baseline` 在临时目录重建旧索引，同时分析当前已暂存、未暂存和未跟踪的非忽略文件。删除文件时先查 `baseline.impactedTests`，再查 `worktree.impactedTests`。已删除或改名的测试可能只有旧路径。`changeSet` 记录路径变化，`changes` 列出导出、依赖边与新增循环成员。Git 能识别的改名按新旧路径配对。此模式不能与文件参数或 `--stdin` 混用，基线不可用时返回 2。默认 `impact` 仍只按当前索引分析。
+
+`--explain` 给两个版本分别增加 `evidence`。`paths` 从引用方指向改动文件，`resolved` 表示可解析的静态导入，`candidate` 包括 Go 包级关系、相对脚本 URL 和条件导入的回退路径。`unresolved` 只列出检查路径中未解析的相对导入，`skipped` 给出输入未索引的原因。解释最多展示 500 个路径节点和 50 个未解析引用，超限时 `truncated` 为真。`--limit` 默认每组 30 项，最多 500 项。`--depth` 限制生产文件和测试列表，目录及风险仍按完整图统计。
+
+升级到 1.0 后，首次刷新自动重建旧缓存。CLI 和 MCP 可单独安装，Pi 扩展由宿主提供 TypeBox。索引无需调用模型，返回给模型的内容仍占用上下文。请保留全量测试作为发布验收，特别是涉及动态加载、改名或配置变化时。
+
 ## 工具与命令
 
 ### 9 个模型工具（Pi 与 MCP 共用）
@@ -136,8 +152,8 @@ codex mcp add orange-peel -- orange-peel-mcp
 | `index_overview` | 初到仓库时查看语言分布、主要目录、导出符号和跨目录依赖。 |
 | `index_folder` | 查看目录内的文件、导出和依赖。默认 ≤4,000 字符，有生产文件时折叠测试文件。用 `offset`、`limit` 分页，`maxChars` 控制长度，`includeTests` 展开测试。 |
 | `index_deps` | 查询单个文件或 Go 包目录的正向依赖 `imports` 与反向引用 `importedBy`。 |
-| `index_flow` | 0-token 追踪 `from → to`（文件路径或导出符号）的最短静态依赖链及每跳导入片段，支持反向自动探测。 |
-| `index_change_scope` | 一次 0-token 调用返回修改目标源码片段、直接符号调用方、多跳传递影响面、关联测试集以及文件/目录循环风险。 |
+| `index_flow` | 在本地追踪 `from → to`（文件路径或导出符号）的最短静态依赖链及每跳导入片段，支持反向自动探测。 |
+| `index_change_scope` | 一次调用返回修改目标源码片段、直接符号调用方、多跳传递影响面、关联测试集以及文件/目录循环风险。 |
 | `index_routes` | 按 URL 路径和可选的 HTTP 方法查后端/页面路由声明，并一并返回前端 HTTP/跳转调用方（`fetch`、`axios`、`router.push`、`<Link>`）。 |
 | `index_refs` | 查 Go 符号声明、引用候选和接口实现候选。 |
 | `index_health` | 查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认 ≥800 行）。 |
@@ -213,10 +229,11 @@ node scripts/clean-legacy-index.mjs /path/to/project --apply
 
 ## 开发与测试
 
-在仓库根目录使用 Node.js 24+ 运行测试。用 `pi -e ./index.ts` 从源码临时加载扩展。
+使用 Node.js 22.18 或 24 在仓库根目录运行下列检查。`verify` 依次检查 TypeScript、构建、全套测试和 npm 包离线安装。Pi 扩展需满足宿主自己的 Node.js 要求，使用 `pi -e ./index.ts` 从源码加载。
 
 ```bash
-npm test
+npm ci --ignore-scripts
+npm run verify
 ```
 
 ## 致谢

@@ -1,7 +1,7 @@
 {
   "name": "pi-orange-peel",
-  "version": "0.8.1",
-  "description": "Non-intrusive, deterministic multi-level project index and dependency map extension for Pi.",
+  "version": "1.0.0",
+  "description": "Local change impact analysis, test recommendations and dependency maps for Pi, MCP and the command line.",
   "type": "module",
   "author": "Francis Chen",
   "license": "MIT",
