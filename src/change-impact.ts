@@ -187,7 +187,6 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
   }
 
   const transitiveProd = [...productionHops.entries()]
-    .filter(([file]) => file !== targetPath)
     .map(([file, hop]) => ({ path: file, hop }))
     .sort((a, b) => a.hop - b.hop || a.path.localeCompare(b.path));
   const directProd = transitiveProd.filter(item => item.hop === 1).map(item => item.path);
@@ -210,7 +209,8 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
     const folder = files[file]?.folder;
     return folder !== undefined && cyclicFolders.has(folder);
   });
-  const maxHop = Math.max(0, ...transitiveProd.map(item => item.hop), ...tests.map(item => item.hop));
+  // BFS enqueues in nondecreasing distance, including the initial target at hop zero.
+  const maxHop = queue[queue.length - 1].hop;
 
   return {
     directProductionCount: directProd.length,

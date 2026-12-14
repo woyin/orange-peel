@@ -4,6 +4,7 @@ import test from "node:test";
 import { findAffectedTests } from "../src/affected-tests.ts";
 import {
   analyzeChangeImpact,
+  analyzeImpactWithGraph,
   createImpactGraph,
   shortestImpactPath,
 } from "../src/change-impact.ts";
@@ -157,6 +158,22 @@ async function graphFor(): Promise<ReturnType<typeof createImpactGraph>> {
   await indexer.refresh(false);
   return createImpactGraph(indexer);
 }
+
+test("large fan-in reports the maximum distance without spreading every hop into a call", async () => {
+  const graph = await graphFor();
+  const paths = Array.from({ length: 150000 }, (_, i) => `test/case-${i}.ts`);
+  graph.reverse.set("core/a.ts", paths);
+  const impact = analyzeImpactWithGraph(graph, "core/a.ts", 1);
+  assert.equal(impact.risk.maxHop, 1);
+  assert.equal(impact.impactedTestCount, paths.length);
+  assert.equal(impact.impactedTests.length, 1);
+});
+
+test("test directories also classify modules without a test filename suffix", async () => {
+  const { indexer } = fixture({ "base.ts": [], "__tests__/a.ts": ["base.ts"], "test/b.ts": ["base.ts"], "tests/c.ts": ["base.ts"] });
+  const report = await findAffectedTests(indexer, ["base.ts"]);
+  assert.deepEqual(report.affectedTests.map(t => t.path), ["__tests__/a.ts", "test/b.ts", "tests/c.ts"]);
+});
 
 test("shortest impact path is rebuilt on demand and stays shortest", async () => {
   const graph = await graphFor();
