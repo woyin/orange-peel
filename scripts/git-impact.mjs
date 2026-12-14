@@ -137,16 +137,23 @@ function delta(before = [], after = []) {
   };
 }
 
-function compareIndexes(baselineFiles, worktreeFiles, paths) {
+function compareIndexes(baselineFiles, worktreeFiles, entries) {
+  const paths = new Set([...Object.keys(baselineFiles), ...Object.keys(worktreeFiles)]);
+  const previous = new Map();
+  for (const { status, from, to } of entries) {
+    if (!status.startsWith("R")) continue;
+    previous.set(to, from);
+    if (!Object.hasOwn(worktreeFiles, from)) paths.delete(from);
+    paths.add(to);
+  }
   const exports = [];
   const dependencies = [];
   for (const file of [...paths].sort()) {
-    const before = baselineFiles[file];
+    const before = baselineFiles[previous.get(file) ?? file];
     const after = worktreeFiles[file];
-    if (!before || !after) continue;
-    const exportDelta = delta(before.exports, after.exports);
+    const exportDelta = delta(before?.exports, after?.exports);
     if (exportDelta.added.length || exportDelta.removed.length) exports.push({ path: file, ...exportDelta });
-    const dependencyDelta = delta(before.resolvedImports, after.resolvedImports);
+    const dependencyDelta = delta(before?.resolvedImports, after?.resolvedImports);
     if (dependencyDelta.added.length || dependencyDelta.removed.length) dependencies.push({ path: file, ...dependencyDelta });
   }
   return { exports, dependencies };
@@ -186,7 +193,7 @@ export async function analyzeGitImpact(cwd, options = {}) {
     const compared = compareIndexes(
       baselineIndexer.getCache().files,
       worktreeIndexer.getCache().files,
-      Object.keys(baselineIndexer.getCache().files),
+      changes.entries,
     );
     const newMembers = (before, after) => [...after].filter(item => !before.has(item)).sort();
     const deleted = changes.entries.filter(entry => entry.status[0] === "D").map(entry => entry.path);

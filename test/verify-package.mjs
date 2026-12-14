@@ -10,21 +10,27 @@ const run = (cmd, args, input) => execFileSync(cmd, args, {
   cwd: root, encoding: 'utf8', timeout: 30000, input, stdio: ['pipe', 'pipe', 'pipe'],
 });
 try {
-  const archive = execFileSync('npm', ['pack', '--silent', '--pack-destination', root], { encoding: 'utf8' }).trim();
+  const npm = process.env.npm_execpath;
+  assert.ok(npm, 'Run via npm run test:package');
+  const archive = execFileSync(process.execPath, [npm, 'pack', '--silent', '--pack-destination', root], { encoding: 'utf8' }).trim();
   await writeFile(join(root, 'package.json'), '{"private":true}');
-  run('npm', ['install', '--offline', '--no-audit', '--no-fund', `./${archive}`]);
-  const bin = name => join(root, 'node_modules', '.bin', name);
+  run(process.execPath, [npm, 'install', '--offline', '--no-audit', '--no-fund', `./${archive}`]);
+  const installed = join(root, 'node_modules', 'pi-orange-peel');
+  const { bin } = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
+  const cli = (name, args, input) => process.platform === 'win32'
+    ? run(process.execPath, [join(installed, bin[name]), ...args], input)
+    : run(join(root, 'node_modules', '.bin', name), args, input);
   await writeFile(join(root, 'base.ts'), 'export const base = 1;');
   await writeFile(join(root, 'demo.test.ts'), 'import "./base.ts";');
-  const scope = bin('orange-peel-scope');
-  assert.equal(run(scope, ['affected', '--quiet', 'base.ts']), 'demo.test.ts\n');
-  assert.throws(() => run(scope, ['affected', '--strict', 'gone.ts']), { status: 1 });
-  assert.throws(() => run(scope, ['affected', '--depth', '0']), { status: 2 });
-  run(bin('orange-peel'), ['--help']);
+  const scope = 'orange-peel-scope';
+  assert.equal(cli(scope, ['affected', '--quiet', 'base.ts']), 'demo.test.ts\n');
+  assert.throws(() => cli(scope, ['affected', '--strict', 'gone.ts']), { status: 1 });
+  assert.throws(() => cli(scope, ['affected', '--depth', '0']), { status: 2 });
+  cli('orange-peel', ['--help']);
   const input = ['initialize', 'tools/list', 'tools/call'].map((method, i) => JSON.stringify({
     jsonrpc: '2.0', id: i + 1, method, params: i === 2 ? { name: 'index_overview', arguments: {} } : {},
   })).join('\n') + '\n';
-  const messages = run(bin('orange-peel-mcp'), [], input).trim().split('\n').map(JSON.parse);
+  const messages = cli('orange-peel-mcp', [], input).trim().split('\n').map(JSON.parse);
   const reply = id => messages.find(m => m.id === id).result;
   assert.equal(reply(1).serverInfo.version, version);
   assert.deepEqual(reply(2).tools.map(t => t.name).sort(), ['index_change_scope', 'index_deps', 'index_flow', 'index_folder', 'index_health', 'index_overview', 'index_refresh', 'index_refs', 'index_routes']);
@@ -34,7 +40,7 @@ try {
   run('git', ['add', '-A']);
   run('git', ['-c', 'user.name=Package Test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'baseline']);
   await rm(join(root, 'base.ts'));
-  const report = JSON.parse(run(scope, ['impact', '--baseline', '--explain', '-j']));
+  const report = JSON.parse(cli(scope, ['impact', '--baseline', '--explain', '-j']));
   assert.deepEqual(report.baseline.evidence.paths[0].chain, ['demo.test.ts', 'base.ts']);
   assert.deepEqual(report.changeSet.deleted, ['base.ts']);
   console.log(`Verified pi-orange-peel@${version} on ${process.version}: offline install, CLI, MCP`);

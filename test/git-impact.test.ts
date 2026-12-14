@@ -52,6 +52,19 @@ test("baseline compares unchanged cycle members and newly broken imports", async
   assert.deepEqual(report.worktree.evidence.unresolved, [{ file: "b.ts", specifier: "./c" }]);
 });
 
+test("baseline pairs renamed files before comparing their exports", async t => {
+  const { git, run, write } = await fixture(t);
+  const shared = "export const kept = 1;\nexport const another = 2;\n";
+  await write("old.ts", shared + "export const oldName = 3;\n");
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Impact Test", "-c", "user.email=impact@example.test", "commit", "-qm", "base");
+  git("mv", "old.ts", "new.ts");
+  await write("new.ts", shared + "export const newName = 3;\n");
+  const report = JSON.parse(run(["impact", "--baseline", "-j"]));
+  assert.deepEqual(report.changes.exports, [{ path: "new.ts", added: ["newName"], removed: ["oldName"] }]);
+});
+
 async function repository(t: { after: (cleanup: () => Promise<void>) => void }) {
   const { root, run, git, write } = await fixture(t);
   await write("src/a.ts", 'import { B } from "./b";\nexport function A() { return B(); }\n');
@@ -103,8 +116,20 @@ test("impact --baseline reports baseline and worktree indexes over one change se
   ]);
   assert.deepEqual(report.worktree.impactedTests, report.baseline.impactedTests);
 
-  assert.deepEqual(report.changes.exports, [{ path: "src/a.ts", added: ["C"], removed: ["A"] }]);
-  assert.deepEqual(report.changes.dependencies, [{ path: "src/a.ts", added: ["src/c.ts"], removed: ["src/b.ts"] }]);
+  assert.deepEqual(report.changes.exports, [
+    { path: "src/a.ts", added: ["C"], removed: ["A"] },
+    { path: "src/l1.ts", added: ["L1"], removed: [] },
+    { path: "src/l2.ts", added: ["L2"], removed: [] },
+    { path: "src/new.ts", added: ["N"], removed: [] },
+    { path: "src/old.ts", added: [], removed: ["OLD"] },
+  ]);
+  assert.deepEqual(report.changes.dependencies, [
+    { path: "src/a.ts", added: ["src/c.ts"], removed: ["src/b.ts"] },
+    { path: "src/l1.ts", added: ["src/l2.ts"], removed: [] },
+    { path: "src/l2.ts", added: ["src/l1.ts"], removed: [] },
+    { path: "src/new.ts", added: ["src/a.ts"], removed: [] },
+    { path: "src/old.ts", added: [], removed: ["src/a.ts"] },
+  ]);
   assert.deepEqual(report.baseline.risk.inFileCycleFiles, []);
   assert.deepEqual(report.changes.newFileCycleFiles, ["src/l1.ts", "src/l2.ts"]);
   assert.deepEqual(report.changes.newFolderCycleFolders, []);
