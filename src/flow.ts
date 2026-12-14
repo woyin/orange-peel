@@ -134,6 +134,31 @@ function bounded(value: number | undefined, fallback: number, min: number, max: 
   return Math.min(max, Math.max(min, Math.floor(value === undefined || Number.isNaN(value) ? fallback : value)));
 }
 
+export function importEvidenceResolver(indexer: ProjectIndexer) {
+  const cache = indexer.getCache();
+  const { files } = cache;
+  let resolveRust: ReturnType<typeof rustResolver> | undefined;
+  let resolveJava: ReturnType<typeof javaResolver> | undefined;
+  return async (importer: FileEntry, target: FileEntry): Promise<string[]> => {
+    const resolved = importer.resolvedSpecifiers ?? importer.imports;
+    let specifiers: string[];
+    if (importer.language === "Go") {
+      const specifier = goSpecifier(cache, target.folder);
+      specifiers = resolved.filter(value => value === specifier);
+    } else if (importer.language === "Java") {
+      resolveJava ??= javaResolver(Object.values(files));
+      specifiers = resolved.filter(value => resolveJava!(importer, value).includes(target.path));
+    } else if (importer.language === "Rust") {
+      resolveRust ??= rustResolver(indexer.root, Object.values(files), cache.layoutManifests).catch(() => () => []);
+      const resolve = await resolveRust;
+      specifiers = resolved.filter(value => resolve(importer, value).includes(target.path));
+    } else {
+      specifiers = indexer.scopeImportSpecifiers(importer, target.path);
+    }
+    return specifiers;
+  };
+}
+
 export async function traceFlow(
   indexer: ProjectIndexer,
   args: { from: string; to: string; maxPaths?: number; maxDepth?: number },
@@ -159,8 +184,7 @@ export async function traceFlow(
   }
 
   const sources = new Map<string, Promise<string>>();
-  let resolveRust: ReturnType<typeof rustResolver> | undefined;
-  let resolveJava: ReturnType<typeof javaResolver> | undefined;
+  const resolveSpecifiers = importEvidenceResolver(indexer);
   async function importSnippet(importer: FileEntry, target: FileEntry): Promise<string | undefined> {
     let source = sources.get(importer.path);
     if (!source) {
@@ -170,21 +194,7 @@ export async function traceFlow(
     const text = await source;
     if (!text) return;
 
-    const resolved = importer.resolvedSpecifiers ?? importer.imports;
-    let specifiers: string[];
-    if (importer.language === "Go") {
-      const specifier = goSpecifier(cache, target.folder);
-      specifiers = resolved.filter(value => value === specifier);
-    } else if (importer.language === "Java") {
-      resolveJava ??= javaResolver(Object.values(files));
-      specifiers = resolved.filter(value => resolveJava!(importer, value).includes(target.path));
-    } else if (importer.language === "Rust") {
-      resolveRust ??= rustResolver(indexer.root, Object.values(files), cache.layoutManifests).catch(() => () => []);
-      const resolve = await resolveRust;
-      specifiers = resolved.filter(value => resolve(importer, value).includes(target.path));
-    } else {
-      specifiers = indexer.scopeImportSpecifiers(importer, target.path);
-    }
+    const specifiers = await resolveSpecifiers(importer, target);
     if (specifiers.length) return snippet(text, importer.language, specifiers);
   }
 

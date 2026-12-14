@@ -124,6 +124,7 @@ async function impact(args) {
       stdin: { type: "boolean" },
       base: { type: "string", default: "HEAD" },
       baseline: { type: "boolean" },
+      explain: { type: "boolean" },
       markdown: { type: "boolean", short: "m" },
       json: { type: "boolean", short: "j" },
       depth: { type: "string", short: "d" },
@@ -145,6 +146,7 @@ async function impact(args) {
     const result = await analyzeGitImpact(cwd, {
       base: values.base,
       depth: values.depth === undefined ? undefined : Number(values.depth),
+      explain: values.explain,
       limit: values.limit === undefined ? undefined : Number(values.limit),
     });
     console.log(values.json ? JSON.stringify(result, null, 2) : await formatGitImpactMarkdown(result));
@@ -164,6 +166,7 @@ async function impact(args) {
     const indexer = new ProjectIndexer(cwd, { cachePath: path.join(cacheDir, "index.json") });
     const report = await analyzeDiffImpact(indexer, files, {
       depth: values.depth === undefined ? undefined : Number(values.depth),
+      explain: values.explain,
       limit: values.limit === undefined ? undefined : Number(values.limit),
     });
     console.log(values.json ? JSON.stringify(report, null, 2) : formatDiffImpactMarkdown(report));
@@ -181,7 +184,7 @@ async function main([action, ...args]) {
     return;
   }
   if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--baseline] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--baseline] [--explain] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
   }
   const approved = new Set();
   const allowedByFile = new Map();

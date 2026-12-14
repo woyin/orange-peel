@@ -93,7 +93,9 @@ async function materialize(root, commit, target, languageForPath) {
     // Snapshots contain regular files only; symlinks and submodules are skipped, and so is
     // anything the indexer would never read: binary or unknown languages and oversized files.
     if (type !== "blob" || (mode !== "100644" && mode !== "100755")) continue;
-    if (Number(size) > MAX_SNAPSHOT_BYTES || !languageForPath(file)) continue;
+    // The resolver also reads manifests and JSON configs referenced via tsconfig extends.
+    const config = file.endsWith(".json") || ["go.mod", "Cargo.toml", "pyproject.toml", "pnpm-workspace.yaml"].includes(path.posix.basename(file));
+    if (Number(size) > MAX_SNAPSHOT_BYTES || (!config && !languageForPath(file))) continue;
     blobs.push({ oid, file, executable: mode === "100755", size: Number(size) });
   }
   let cursor = 0;
@@ -176,7 +178,7 @@ export async function analyzeGitImpact(cwd, options = {}) {
     await mkdir(baselineRoot, { recursive: true });
     await materialize(root, commit, baselineRoot, languageForPath);
     const cachePath = path.join(temp, "cache", "index.json");
-    const analysis = { depth: options.depth, limit: options.limit };
+    const analysis = { depth: options.depth, limit: options.limit, explain: options.explain };
     const baselineIndexer = new ProjectIndexer(baselineRoot, { cachePath });
     const baseline = await analyzeDiffImpact(baselineIndexer, changes.baseline, analysis);
     const worktreeIndexer = new ProjectIndexer(root, { cachePath });

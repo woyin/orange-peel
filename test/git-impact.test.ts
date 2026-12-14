@@ -22,6 +22,19 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
   return { root, run, git, write };
 }
 
+test("baseline keeps alias manifests when a dependency is deleted", async t => {
+  const { root, git, run, write } = await fixture(t);
+  await write("tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] } } }));
+  await write("src/removed.ts", "export const id = 1;");
+  await write("test/check.test.ts", 'import "@/removed";');
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Impact Test", "-c", "user.email=impact@example.test", "commit", "-qm", "base");
+  await rm(path.join(root, "src/removed.ts"));
+  const report = JSON.parse(run(["impact", "--baseline", "-j"]));
+  assert.deepEqual(report.baseline.impactedTests, [{ path: "test/check.test.ts", hop: 1 }]);
+});
+
 async function repository(t: { after: (cleanup: () => Promise<void>) => void }) {
   const { root, run, git, write } = await fixture(t);
   await write("src/a.ts", 'import { B } from "./b";\nexport function A() { return B(); }\n');

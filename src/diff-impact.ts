@@ -3,7 +3,10 @@ import type { ImpactGraph } from "./change-impact.ts";
 import { isTestFile } from "./health.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 
+import { explainImpact, type ImpactEvidence } from "./impact-evidence.ts";
+
 export interface DiffImpactReport {
+  evidence?: ImpactEvidence;
   changedFiles: string[];
   missingFiles: string[];
   directProductionCount: number;
@@ -26,11 +29,13 @@ export interface DiffImpactReport {
 export async function analyzeDiffImpact(
   indexer: ProjectIndexer,
   files: string[],
-  options?: { depth?: number; limit?: number },
+  options?: { depth?: number; limit?: number; explain?: boolean },
 ): Promise<DiffImpactReport> {
   await indexer.refresh(false);
   const graph = createImpactGraph(indexer);
-  return analyzeDiffImpactWithGraph(graph, files, options);
+  const report = analyzeDiffImpactWithGraph(graph, files, options);
+  if (options?.explain) report.evidence = await explainImpact(indexer, graph, report);
+  return report;
 }
 
 /** Batch entry point: one reverse graph and one SCC pass for every changed file. */
@@ -147,5 +152,17 @@ export function formatDiffImpactMarkdown(report: DiffImpactReport): string {
   for (const { path, hop } of report.impactedTests) lines.push(`- ${codeSpan(path)} (hop ${hop})`);
   const hiddenTests = report.impactedTestCount - report.impactedTests.length;
   if (hiddenTests > 0) lines.push(`- ${hiddenTests} more impacted tests`);
+  if (report.evidence) {
+    lines.push("", "### Import evidence (importer → dependency)");
+    for (const { chain, edges } of report.evidence.paths) {
+      const steps = edges.map(({ kind, specifier }, i) =>
+        ` → ${codeSpan(chain[i + 1])} (${kind}${specifier ? ` ${codeSpan(specifier)}` : ""})`);
+      lines.push(`- ${codeSpan(chain[0])}${steps.join("")}`);
+    }
+    for (const { file, specifier } of report.evidence.unresolved) {
+      lines.push(`- Unresolved relative import in ${codeSpan(file)}: ${codeSpan(specifier)}`);
+    }
+    if (report.evidence.truncated) lines.push("- Evidence truncated by report limits.");
+  }
   return lines.join("\n");
 }
