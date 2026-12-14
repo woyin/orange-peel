@@ -13,9 +13,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run verify
+      - name: Summarize PR impact
+        if: github.event_name == 'pull_request' && matrix.node == '24'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          report="$RUNNER_TEMP/impact.md"
+          node scripts/check-change-scope.mjs impact --baseline --base "$BASE_SHA" --explain --limit 20 > "$report"
+          if [ "$(wc -c < "$report")" -le 900000 ]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Impact summary exceeds the display limit. Run impact --baseline locally.' >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -29,6 +29,14 @@ try {
   assert.equal(reply(1).serverInfo.version, version);
   assert.deepEqual(reply(2).tools.map(t => t.name).sort(), ['index_change_scope', 'index_deps', 'index_flow', 'index_folder', 'index_health', 'index_overview', 'index_refresh', 'index_refs', 'index_routes']);
   assert.match(reply(3).content[0].text, /2 files/);
+  run('git', ['init', '-q']);
+  await writeFile(join(root, '.gitignore'), 'node_modules/\n.pi/\n*.tgz\n');
+  run('git', ['add', '-A']);
+  run('git', ['-c', 'user.name=Package Test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'baseline']);
+  await rm(join(root, 'base.ts'));
+  const report = JSON.parse(run(scope, ['impact', '--baseline', '--explain', '-j']));
+  assert.deepEqual(report.baseline.evidence.paths[0].chain, ['demo.test.ts', 'base.ts']);
+  assert.deepEqual(report.changeSet.deleted, ['base.ts']);
   console.log(`Verified pi-orange-peel@${version} on ${process.version}: offline install, CLI, MCP`);
 } finally {
   await rm(root, { recursive: true, force: true });

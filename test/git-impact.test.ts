@@ -179,9 +179,11 @@ test("impact --baseline requires the repository root", async t => {
 });
 
 test("impact --baseline removes its temporary snapshot directory", async t => {
-  const { run } = await repository(t);
-  const leftovers = async () => (await readdir(tmpdir())).filter(name => name.startsWith("orange-peel-git-impact-"));
-  const before = await leftovers();
-  run(["impact", "--baseline", "--json"]);
-  assert.deepEqual(await leftovers(), before);
+  const { root } = await repository(t);
+  const scratch = await mkdtemp(path.join(tmpdir(), "orange-scratch-"));
+  t.after(() => rm(scratch, { recursive: true, force: true }));
+  execFileSync(process.execPath, [script, "impact", "--baseline", "--json"], {
+    cwd: root, env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },
+  });
+  assert.deepEqual(await readdir(scratch), []);
 });
