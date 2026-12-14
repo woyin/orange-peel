@@ -20,6 +20,30 @@ export interface ChangeImpact {
   };
 }
 
+export interface ImpactPath {
+  source: string;
+  target: string;
+  /** Reverse-import chain: path[i] imports path[i - 1]. */
+  path: string[];
+  hop: number;
+}
+
+/**
+ * Reverse dependency graph plus file and folder cycle membership, built once per index
+ * snapshot so a batch of changed files can reuse it instead of rebuilding per target.
+ */
+export interface ImpactGraph {
+  files: Record<string, FileEntry>;
+  reverse: Map<string, string[]>;
+  cyclicFiles: Set<string>;
+  cyclicFolders: Set<string>;
+  /**
+   * Shortest reverse-import path from one or more changed files to a target, rebuilt on
+   * demand: one BFS parent map per query instead of an all-pairs table.
+   */
+  shortestPath(from: string | string[], to: string, options?: { maxHop?: number }): ImpactPath | null;
+}
+
 function nodesInCycles(graph: Map<string, string[]>): Set<string> {
   const normalized = new Map<string, string[]>();
   for (const [node, targets] of graph) {
@@ -66,10 +90,79 @@ function buildReverseEdges(files: Record<string, FileEntry>): Map<string, string
   return new Map([...reverse].map(([key, set]) => [key, [...set].sort()]));
 }
 
-export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string, limit = 20): ChangeImpact {
+function shortestReversePath(
+  reverse: Map<string, string[]>,
+  sources: string[],
+  target: string,
+  maxHop: number,
+): ImpactPath | null {
+  const parent = new Map<string, string | null>();
+  for (const source of sources) if (!parent.has(source)) parent.set(source, null);
+  const hit = parent.has(target) ? target : undefined;
+  if (hit) return { source: hit, target, path: [hit], hop: 0 };
+  let frontier = [...parent.keys()];
+  for (let hop = 1; hop <= maxHop && frontier.length; hop++) {
+    const next: string[] = [];
+    for (const node of frontier) {
+      for (const importer of reverse.get(node) ?? []) {
+        if (parent.has(importer)) continue;
+        parent.set(importer, node);
+        if (importer === target) {
+          const chain: string[] = [importer];
+          let source = importer;
+          for (let current = parent.get(source) ?? null; current !== null; current = parent.get(current) ?? null) {
+            chain.push(current);
+            source = current;
+          }
+          chain.reverse();
+          return { source: chain[0], target, path: chain, hop };
+        }
+        next.push(importer);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+export function createImpactGraph(indexer: ProjectIndexer): ImpactGraph {
   const { files } = indexer.getCache();
-  const target = files[targetPath];
   const reverse = buildReverseEdges(files);
+  const prodEntries = Object.values(files).filter(file => !isTestFile(file.path));
+  const cyclicFiles = nodesInCycles(new Map(prodEntries.map(file => [file.path, file.resolvedImports])));
+  const cyclicFolders = nodesInCycles(new Map(indexer.getFolders().map(folder => [folder.path, folder.internalDeps])));
+  return {
+    files,
+    reverse,
+    cyclicFiles,
+    cyclicFolders,
+    shortestPath: (from, to, options) => shortestReversePath(
+      reverse,
+      (Array.isArray(from) ? from : [from]).filter(source => files[source] !== undefined),
+      to,
+      options?.maxHop ?? Infinity,
+    ),
+  };
+}
+
+/** Shortest-path query over an existing graph; no all-pairs table is stored. */
+export function shortestImpactPath(
+  graph: ImpactGraph,
+  from: string | string[],
+  to: string,
+  options?: { maxHop?: number },
+): ImpactPath | null {
+  return graph.shortestPath(from, to, options);
+}
+
+export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string, limit = 20): ChangeImpact {
+  return analyzeImpactWithGraph(createImpactGraph(indexer), targetPath, limit);
+}
+
+/** Analyzes one target against an already-built graph, without redoing reverse edges or SCC. */
+export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, limit = 20): ChangeImpact {
+  const { files, reverse, cyclicFiles, cyclicFolders } = graph;
+  const target = files[targetPath];
   const productionHops = new Map<string, number>();
   const impactedTests = new Map<string, number>();
   // One upstream BFS keeps hops minimal. Test files stay traversable so a test helper
@@ -104,10 +197,6 @@ export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string,
     if (entry) folders.add(entry.folder);
   }
   const affectedFolders = [...folders].sort();
-
-  const prodEntries = Object.values(files).filter(file => !isTestFile(file.path));
-  const cyclicFiles = nodesInCycles(new Map(prodEntries.map(file => [file.path, file.resolvedImports])));
-  const cyclicFolders = nodesInCycles(new Map(indexer.getFolders().map(folder => [folder.path, folder.internalDeps])));
 
   const inFileCycle = cyclicFiles.has(targetPath);
   const touchesFileCycle = inFileCycle || directProd.some(file => cyclicFiles.has(file));
