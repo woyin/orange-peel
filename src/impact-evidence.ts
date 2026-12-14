@@ -11,6 +11,7 @@ interface ImportEvidence {
 export interface ImpactEvidence {
   paths: Array<{ target: string; chain: string[]; edges: ImportEvidence[] }>;
   unresolved: Array<{ file: string; specifier: string }>;
+  skipped: Array<{ file: string; reason: string }>;
   truncated: boolean;
 }
 
@@ -20,6 +21,7 @@ export async function explainImpact(indexer: ProjectIndexer, graph: ImpactGraph,
   const paths: ImpactEvidence["paths"] = [];
   const unresolved: ImpactEvidence["unresolved"] = [];
   const inspected = new Set(report.changedFiles);
+  const skipped = report.missingFiles.map(file => ({ file, reason: indexer.unindexedReason(file) }));
   let truncated = report.transitiveProductionCount > report.transitiveProduction.length ||
     report.impactedTestCount > report.impactedTests.length || report.affectedFolderCount > report.affectedFolders.length;
   // Bound extra work and output even for deep graphs and large --limit values.
@@ -53,9 +55,9 @@ export async function explainImpact(indexer: ProjectIndexer, graph: ImpactGraph,
     const resolved = new Set(entry.resolvedSpecifiers);
     for (const specifier of entry.imports) {
       if (!specifier.startsWith(".") || resolved.has(specifier)) continue;
-      if (unresolved.length === 50) return { paths, unresolved, truncated: true };
+      if (unresolved.length === 50) return { paths, skipped, unresolved, truncated: true };
       unresolved.push({ file, specifier });
     }
   }
-  return { paths, unresolved, truncated };
+  return { paths, skipped, unresolved, truncated };
 }

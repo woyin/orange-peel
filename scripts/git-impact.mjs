@@ -6,8 +6,6 @@ import path from "node:path";
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const MAX_BUFFER = 256 * 1024 * 1024;
-// Mirrors the indexer's per-file limit, so oversized blobs are never written to the snapshot.
-const MAX_SNAPSHOT_BYTES = 512 * 1024;
 const MAX_BATCH_BYTES = 16 * 1024 * 1024;
 
 function git(cwd, args, input) {
@@ -82,7 +80,8 @@ function changeSet(root, ref) {
   return { entries, untracked, baseline: [...baseline].sort(), worktree: [...worktree].sort() };
 }
 
-async function materialize(root, commit, target, languageForPath) {
+async function materialize(root, commit, target, ProjectIndexer) {
+  const oversized = new Set();
   const records = gitText(root, ["ls-tree", "-r", "-z", "-l", "--full-tree", commit]).split("\0");
   const blobs = [];
   for (const record of records) {
@@ -94,8 +93,11 @@ async function materialize(root, commit, target, languageForPath) {
     // anything the indexer would never read: binary or unknown languages and oversized files.
     if (type !== "blob" || (mode !== "100644" && mode !== "100755")) continue;
     // The resolver also reads manifests and JSON configs referenced via tsconfig extends.
-    const config = file.endsWith(".json") || ["go.mod", "Cargo.toml", "pyproject.toml", "pnpm-workspace.yaml"].includes(path.posix.basename(file));
-    if (Number(size) > MAX_SNAPSHOT_BYTES || (!config && !languageForPath(file))) continue;
+    if (!ProjectIndexer.snapshotInput(file)) continue;
+    if (Number(size) > ProjectIndexer.maxSourceBytes) {
+      oversized.add(file);
+      continue;
+    }
     blobs.push({ oid, file, executable: mode === "100755", size: Number(size) });
   }
   let cursor = 0;
@@ -109,7 +111,7 @@ async function materialize(root, commit, target, languageForPath) {
     }
     await extract(root, batch, target);
   }
-  return blobs.length;
+  return oversized;
 }
 
 async function extract(root, batch, target) {
@@ -164,13 +166,11 @@ async function loadImpact() {
   if (loaded) return loaded;
   const distImpact = new URL("../dist/src/diff-impact.js", import.meta.url);
   const distIndexer = new URL("../dist/src/indexer.js", import.meta.url);
-  const distAnalyzer = new URL("../dist/src/analyzer.js", import.meta.url);
-  const [impact, indexer, analyzer] = await Promise.all([
+  const [impact, indexer] = await Promise.all([
     import(existsSync(distImpact) ? distImpact.href : "../src/diff-impact.ts"),
     import(existsSync(distIndexer) ? distIndexer.href : "../src/indexer.ts"),
-    import(existsSync(distAnalyzer) ? distAnalyzer.href : "../src/analyzer.ts"),
   ]);
-  return loaded = { ...impact, ...indexer, ...analyzer };
+  return loaded = { ...impact, ...indexer };
 }
 
 export async function analyzeGitImpact(cwd, options = {}) {
@@ -178,16 +178,19 @@ export async function analyzeGitImpact(cwd, options = {}) {
   const root = await repositoryRoot(cwd);
   const commit = resolveCommit(root, base);
   const changes = changeSet(root, commit);
-  const { analyzeDiffSnapshot, ProjectIndexer, languageForPath } = await loadImpact();
+  const { analyzeDiffSnapshot, ProjectIndexer } = await loadImpact();
   const temp = await mkdtemp(path.join(tmpdir(), "orange-peel-git-impact-"));
   try {
     const baselineRoot = path.join(temp, "baseline");
     await mkdir(baselineRoot, { recursive: true });
-    await materialize(root, commit, baselineRoot, languageForPath);
+    const oversized = await materialize(root, commit, baselineRoot, ProjectIndexer);
     const cachePath = path.join(temp, "cache", "index.json");
     const analysis = { depth: options.depth, limit: options.limit, explain: options.explain };
     const baselineIndexer = new ProjectIndexer(baselineRoot, { cachePath });
     const before = await analyzeDiffSnapshot(baselineIndexer, changes.baseline, analysis);
+    for (const item of before.report.evidence?.skipped ?? []) {
+      if (oversized.has(item.file)) item.reason = "oversized";
+    }
     const worktreeIndexer = new ProjectIndexer(root, { cachePath });
     const after = await analyzeDiffSnapshot(worktreeIndexer, changes.worktree, analysis);
     const compared = compareIndexes(

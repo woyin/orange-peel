@@ -188,7 +188,12 @@ test("impact --baseline skips binary and oversized baseline blobs", async t => {
   await write("src/keep.ts", "export const keep = 2;\n");
   await write("assets/logo.png", "\u0000PNG2\u0000");
   await write("src/big.ts", `export const big = "${"b".repeat(600 * 1024)}";\n`);
-  const report = JSON.parse(run(["impact", "--baseline", "--json"]));
+  const report = JSON.parse(run(["impact", "--baseline", "--explain", "--json"]));
+  for (const side of [report.baseline, report.worktree]) {
+    assert.deepEqual(side.evidence.skipped, [
+      { file: "assets/logo.png", reason: "unsupported" }, { file: "src/big.ts", reason: "oversized" },
+    ]);
+  }
   assert.deepEqual(report.baseline.changedFiles, ["src/keep.ts"]);
   assert.deepEqual(report.baseline.missingFiles, ["assets/logo.png", "src/big.ts"]);
   assert.deepEqual(report.worktree.changedFiles, ["src/keep.ts"]);

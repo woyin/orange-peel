@@ -168,6 +168,7 @@ export function formatDiffImpactMarkdown(report: DiffImpactReport): string {
         ` → ${codeSpan(chain[i + 1])} (${kind}${specifier ? ` ${codeSpan(specifier)}` : ""})`);
       lines.push(`- ${codeSpan(chain[0])}${steps.join("")}`);
     }
+    for (const { file, reason } of report.evidence.skipped) lines.push(`- Skipped ${codeSpan(file)} (${reason})`);
     for (const { file, specifier } of report.evidence.unresolved) {
       lines.push(`- Unresolved relative import in ${codeSpan(file)}: ${codeSpan(specifier)}`);
     }

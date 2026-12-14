@@ -65,6 +65,20 @@ export class ProjectIndexer {
   private committedGoModules = "";
   private sources = new Map<string, { mtimeMs: number; size: number; raw: string; masked?: MaskedSource }>();
   private refreshed = false;
+  private oversized = new Set<string>();
+
+  static readonly maxSourceBytes = maxSize;
+
+  static snapshotInput(file: string): boolean {
+    if (file.split("/").slice(0, -1).some(part => ignored.has(part))) return false;
+    return !!languageForPath(file) || ProjectLayout.isManifest(file) || file.endsWith(".json") || path.posix.basename(file) === "go.mod";
+  }
+
+  unindexedReason(file: string): string {
+    if (file.split("/").slice(0, -1).some(part => ignored.has(part))) return "ignored";
+    if (!languageForPath(file)) return "unsupported";
+    return this.oversized.has(file) ? "oversized" : "missing-or-nonregular";
+  }
   private layout = new ProjectLayout();
   private committedLayout = "";
   private pending: Promise<unknown> = Promise.resolve();
@@ -182,12 +196,16 @@ export class ProjectIndexer {
     }
   }
 
-  private async readEntry(relative: string, previous?: FileEntry): Promise<FileEntry | undefined> {
+  private async readEntry(relative: string, previous?: FileEntry, oversized?: Set<string>): Promise<FileEntry | undefined> {
     const absolute = path.join(this.root, relative);
     const language = languageForPath(relative)!;
     try {
       const stat = await lstat(absolute);
-      if (!stat.isFile() || stat.size > maxSize) return;
+      if (!stat.isFile()) return;
+      if (stat.size > maxSize) {
+        oversized?.add(relative);
+        return;
+      }
       if (previous?.mtimeMs === stat.mtimeMs && previous.size === stat.size) return previous;
       const source = await readFile(absolute, "utf8");
       const extra = language === "Go" ? analyzeGo(source) : undefined;
@@ -220,11 +238,12 @@ export class ProjectIndexer {
       const files: IndexCache["files"] = Object.create(null);
       const manifests = new Set<string>();
       const layoutFiles: string[] = [];
+      const oversized = new Set<string>();
       let scanned = 0;
       let updated = 0;
       let batch: string[] = [];
       const readBatch = async () => {
-        const entries = await Promise.all(batch.map(relative => this.readEntry(relative, force ? undefined : previous[relative])));
+        const entries = await Promise.all(batch.map(relative => this.readEntry(relative, force ? undefined : previous[relative], oversized)));
         for (const entry of entries) {
           if (!entry) continue;
           files[entry.path] = entry;
@@ -249,6 +268,7 @@ export class ProjectIndexer {
         this.committedLayout = layout;
         this.refreshed = true;
       }
+      this.oversized = oversized;
       return { totalFiles: scanned, scanned, updated, removed, elapsedMs: Date.now() - start };
     });
     if (!force) this.queuedRefresh = scan;
