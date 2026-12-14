@@ -1,14 +1,22 @@
 #!/usr/bin/env node
 // Offline fault-injection benchmark for orange-peel.
 //
-// For each pre-registered case this script:
-//   1. copies the repository into an isolated temp directory (no node_modules, .git, dist, .pi)
-//   2. injects a real source fault (or replays a real historical coding task)
-//   3. runs the full test suite file by file to learn which test files actually fail
-//   4. asks the public affected CLI for the recommended test set at the pre-change tree
-//   5. scores recall, reduction rate, missed files and fallback need
+// Two case kinds share one runner:
 //
-// It never mutates the source repository, never installs dependencies and never calls a model.
+//   * fault cases copy the current repository into an isolated temp directory
+//     (no node_modules, .git, dist, .pi), inject a real source fault and ask the
+//     copy's own public affected CLI for the recommended test set.
+//   * the historical coding task materializes the *complete* tested repository
+//     from its fix commit with `git archive` (never by swapping single files into
+//     the current tree, which would mix generations and break the newer graph
+//     interfaces). The latest affected implementation from this repository is
+//     pointed at that isolated copy, while the copy's own historical test files
+//     stay the ground truth, so the recorded historical comparison is preserved.
+//
+// For every case it runs the relevant test suite file by file to learn which test
+// files actually fail, scores recall, reduction rate, missed files and fallback
+// need. It never mutates the source repository, never installs dependencies and
+// never calls a model.
 import { spawn } from "node:child_process";
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -84,6 +92,58 @@ async function copyRepo(label) {
   return dest;
 }
 
+async function extractArchive(ref, dest) {
+  return new Promise((resolve, reject) => {
+    const archive = spawn("git", ["archive", "--format=tar", ref], { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] });
+    const tar = spawn("tar", ["-x", "-C", dest], { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    archive.stderr.on("data", chunk => { stderr += chunk; });
+    tar.stderr.on("data", chunk => { stderr += chunk; });
+    archive.on("error", error => reject(new Error(`Cannot archive ${ref}: ${error.message}`)));
+    tar.on("error", error => reject(new Error(`Cannot extract ${ref} (tar is required): ${error.message}`)));
+    archive.stdout.pipe(tar.stdin);
+    archive.on("close", () => { tar.stdin.end(); });
+    tar.on("close", code => (code === 0 ? resolve() : reject(new Error(`Extracting ${ref} exited ${code}: ${stderr.trim().slice(0, 400)}`))));
+  });
+}
+
+async function treeFiles(root, prefix = "") {
+  const entries = await readdir(path.join(root, prefix), { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...await treeFiles(root, relative));
+    else files.push(relative);
+  }
+  return files.sort();
+}
+
+async function committedFiles(ref) {
+  const { code, stdout, stderr } = await run("git", ["ls-tree", "-r", "--name-only", "--full-tree", ref], repoRoot);
+  if (code !== 0) throw new Error(`Cannot list ${ref}: ${stderr.trim().slice(0, 400)}`);
+  return stdout.split("\n").filter(Boolean).sort();
+}
+
+// Materializes the complete tree of a historical commit into an isolated copy.
+// The tree is verified against `git ls-tree` so a partial download or a shallow
+// clone fails loudly instead of silently scoring an incomplete repository.
+export async function materializeHistoricalRepo(ref, label) {
+  const dest = await mkdtemp(path.join(tmpdir(), `orange-peel-historical-${label}-`));
+  try {
+    const expected = await committedFiles(ref);
+    if (!expected.length) throw new Error(`Commit ${ref} is empty`);
+    await extractArchive(ref, dest);
+    const actual = await treeFiles(dest);
+    if (actual.length !== expected.length || actual.some((file, index) => file !== expected[index])) {
+      throw new Error(`Extracted tree for ${ref} has ${actual.length} files, expected ${expected.length}`);
+    }
+    return dest;
+  } catch (error) {
+    await rm(dest, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 async function testFiles(root) {
   const files = await readdir(path.join(root, "test"));
   return files.filter(file => file.endsWith(".test.ts")).sort().map(file => `test/${file}`);
@@ -114,7 +174,7 @@ async function applyEdits(root, edits) {
   }
 }
 
-async function applyBlobs(root, entries) {
+export async function applyBlobs(root, entries) {
   for (const entry of entries) {
     const { code, stdout } = await run("git", ["show", entry.blob], repoRoot);
     if (code !== 0) throw new Error(`Cannot read blob ${entry.blob}`);
@@ -122,10 +182,10 @@ async function applyBlobs(root, entries) {
   }
 }
 
-async function recommendAffected(root, changedFiles) {
+export async function recommendAffected(root, changedFiles, cli = AFFECTED_CLI) {
   const { code, stdout, stderr } = await run(
     process.execPath,
-    [AFFECTED_CLI, "affected", "--json", ...changedFiles],
+    [cli, "affected", "--json", ...changedFiles],
     root,
   );
   if (code !== 0) return { error: `affected CLI exited ${code}: ${stderr.trim().slice(0, 400)}` };
@@ -178,19 +238,26 @@ async function runFault(fault, totalTestFiles) {
   }
 }
 
-async function runCodingTask(task, totalTestFiles) {
-  const root = await copyRepo(task.id);
+async function runCodingTask(task) {
+  // The tested repository is the complete historical tree, never the current tree
+  // with a single historical file dropped in: the newer graph/api surface rejects
+  // the old module and the case could not be replayed. The recommendation still
+  // comes from the latest affected implementation, which reads the isolated copy.
+  const ref = task.fixCommit ?? task.baseCommit;
+  const root = await materializeHistoricalRepo(ref, task.id);
   try {
     await applyBlobs(root, task.preState);
-    const recommendation = await recommendAffected(root, task.changedFiles);
-    const before = await runAllTests(root, await testFiles(root));
+    const historicalTests = await testFiles(root);
+    const totalTestFiles = historicalTests.length;
+    const recommendation = await recommendAffected(root, task.changedFiles, path.join(repoRoot, AFFECTED_CLI));
+    const before = await runAllTests(root, historicalTests);
     const subset = recommendation.affectedTests ?? [];
     const covered = before.failedFiles.filter(file => subset.includes(file));
     const missed = before.failedFiles.filter(file => !subset.includes(file));
 
     await applyBlobs(root, task.fix);
     const subsetRun = await runAllTests(root, subset);
-    const after = await runAllTests(root, await testFiles(root));
+    const after = await runAllTests(root, historicalTests);
 
     const tasks = {
       redLineProven: before.failedFiles.length > 0,
@@ -202,6 +269,8 @@ async function runCodingTask(task, totalTestFiles) {
       id: task.id,
       summary: task.summary,
       changedFiles: task.changedFiles,
+      testedRepo: { ref, source: "git archive", testFiles: totalTestFiles },
+      analyzer: "latest",
       inputStatus: recommendation.inputStatus ?? "error",
       recommendationError: recommendation.error ?? null,
       affectedTests: [...subset].sort(),
@@ -229,7 +298,7 @@ function formatMarkdown(results) {
   }
   if (results.codingTask) {
     const task = results.codingTask;
-    lines.push("", "## Coding task", "", `- id: ${task.id}`, `- subset size: ${task.affectedTests.length}/${task.totalTestFiles}`, `- reduction: ${task.reduction}`, `- red line covered: ${task.redLine.covered.join(", ") || "none"}`, `- red line missed: ${task.redLine.missed.join(", ") || "none"}`, `- verdict: ${task.verdict}`);
+    lines.push("", "## Coding task", "", `- id: ${task.id}`, `- tested repo: ${task.testedRepo.ref} (git archive, ${task.testedRepo.testFiles} test files)`, `- analyzer: ${task.analyzer}`, `- subset size: ${task.affectedTests.length}/${task.totalTestFiles}`, `- reduction: ${task.reduction}`, `- red line covered: ${task.redLine.covered.join(", ") || "none"}`, `- red line missed: ${task.redLine.missed.join(", ") || "none"}`, `- verdict: ${task.verdict}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -244,23 +313,31 @@ async function main() {
   });
   const cases = JSON.parse(await readFile(values.cases, "utf8"));
   const selected = values.only ? cases.faults.filter(fault => fault.id === values.only) : cases.faults;
+  const selectedTask = cases.codingTask && (!values.only || values.only === cases.codingTask.id)
+    ? cases.codingTask
+    : null;
+  if (values.only && !selected.length && !selectedTask) throw new Error(`Unknown case id: ${values.only}`);
 
-  const baseline = await copyRepo("baseline");
-  let totalTestFiles;
-  try {
-    const files = await testFiles(baseline);
-    totalTestFiles = files.length;
-    const suite = await runAllTests(baseline, files);
-    if (suite.failedFiles.length) {
-      throw new Error(`Baseline copy is not green: ${suite.failedFiles.join(", ")}`);
+  // Fault cases score reduction against the current suite, so only they need a
+  // green baseline copy. The coding task materializes its own historical tree.
+  let totalTestFiles = 0;
+  if (selected.length) {
+    const baseline = await copyRepo("baseline");
+    try {
+      const files = await testFiles(baseline);
+      totalTestFiles = files.length;
+      const suite = await runAllTests(baseline, files);
+      if (suite.failedFiles.length) {
+        throw new Error(`Baseline copy is not green: ${suite.failedFiles.join(", ")}`);
+      }
+    } finally {
+      await rm(baseline, { recursive: true, force: true });
     }
-  } finally {
-    await rm(baseline, { recursive: true, force: true });
   }
 
   const faults = [];
   for (const fault of selected) faults.push(await runFault(fault, totalTestFiles));
-  const codingTask = cases.codingTask && !values.only ? await runCodingTask(cases.codingTask, totalTestFiles) : null;
+  const codingTask = selectedTask ? await runCodingTask(selectedTask) : null;
 
   const results = { version: cases.version, totalTestFiles, faults, codingTask };
   await writeFile(values.out, `${JSON.stringify(results, null, 2)}\n`);
