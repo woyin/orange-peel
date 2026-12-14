@@ -1,0 +1,105 @@
+{
+  "version": "0.11.0",
+  "kind": "offline-fault-injection",
+  "description": "在本仓库的隔离临时副本中注入真实源码故障，比较全量测试实际失败文件与 affected 推荐测试集合。案例与评分规则在运行前固定，运行过程不修改原仓库、不调用外部模型。",
+  "scoring": {
+    "recall": "|全量失败文件 ∩ 推荐集合| / |全量失败文件|；全量失败文件为空时记 null 并判定 inconclusive",
+    "reduction": "1 - |推荐集合| / |测试文件总数|",
+    "missed": "全量失败文件 - 推荐集合（漏选，漏选即需回退全量）",
+    "overSelected": "推荐集合 - 全量失败文件（过度选择，浪费执行但安全）",
+    "fallbackRule": "inputStatus 不等于 indexed，或存在漏选，或推荐集合为空，则判定必须回退全量测试",
+    "verdict": {
+      "inRepoSource": "recall 等于 1 且 reduction 不小于 0.5 记 pass，否则 fail",
+      "nonSourceScript": "不设缩减门槛，只记录 recall 与是否触发回退（fallbackExpected 为 true 时触发即 pass）"
+    }
+  },
+  "faults": [
+    {
+      "id": "F1-flow-depth-off-by-one",
+      "kind": "inRepoSource",
+      "summary": "index_flow 最短路径的 maxDepth 判定从 >= 改成 >，深度上限差一",
+      "changedFiles": [
+        "src/flow.ts"
+      ],
+      "edits": [
+        {
+          "file": "src/flow.ts",
+          "old": "if (depth >= maxDepth || depth >= (depths.get(end) ?? Infinity)) break;",
+          "new": "if (depth > maxDepth || depth >= (depths.get(end) ?? Infinity)) break;"
+        }
+      ]
+    },
+    {
+      "id": "F2-test-dir-not-detected",
+      "kind": "inRepoSource",
+      "summary": "isTestFile 不再把 test 目录当作测试目录，影响测试识别与 hop 计算",
+      "changedFiles": [
+        "src/health.ts"
+      ],
+      "edits": [
+        {
+          "file": "src/health.ts",
+          "old": "part === \"__tests__\" || part === \"tests\" || part === \"test\"",
+          "new": "part === \"__tests__\" || part === \"tests\""
+        }
+      ]
+    },
+    {
+      "id": "F3-svelte-language-dropped",
+      "kind": "inRepoSource",
+      "summary": "符号范围的语言映射丢掉 svelte，Svelte 文件的符号声明退化为未识别",
+      "changedFiles": [
+        "src/symbol-ranges.ts"
+      ],
+      "edits": [
+        {
+          "file": "src/symbol-ranges.ts",
+          "old": "[\"vue\", \"Vue\"], [\"svelte\", \"Svelte\"], [\"go\", \"Go\"], [\"rust\", \"Rust\"],",
+          "new": "[\"vue\", \"Vue\"], [\"go\", \"Go\"], [\"rust\", \"Rust\"],"
+        }
+      ]
+    },
+    {
+      "id": "F4-benchmark-normpath-trailing-slash",
+      "kind": "nonSourceScript",
+      "summary": "docs/benchmarks/run-ablation.mjs 的 normPath 不再去掉尾部斜杠，评测归一化回归",
+      "changedFiles": [
+        "docs/benchmarks/run-ablation.mjs"
+      ],
+      "fallbackExpected": true,
+      "edits": [
+        {
+          "file": "docs/benchmarks/run-ablation.mjs",
+          "old": "value.trim().replace(/^(?:\\.\\/)+|\\/+$/g, \"\")",
+          "new": "value.trim().replace(/^(?:\\.\\/)+/g, \"\")"
+        }
+      ]
+    }
+  ],
+  "codingTask": {
+    "id": "T1-impact-through-test-helpers",
+    "summary": "真实历史编码任务：让反向影响分析穿过测试 helper 模块继续遍历（commit eb728af 的 src 部分）",
+    "baseCommit": "9efc913",
+    "fixCommit": "e3a4052",
+    "changedFiles": [
+      "src/change-impact.ts"
+    ],
+    "preState": [
+      {
+        "file": "src/change-impact.ts",
+        "blob": "9efc913:src/change-impact.ts"
+      },
+      {
+        "file": "test/affected-cli.test.ts",
+        "blob": "e3a4052:test/affected-cli.test.ts"
+      }
+    ],
+    "fix": [
+      {
+        "file": "src/change-impact.ts",
+        "blob": "e3a4052:src/change-impact.ts"
+      }
+    ],
+    "acceptance": "修复后推荐子集全绿，且修复后全量测试全绿；修复前全量测试必须存在失败（红线证明任务真实生效）"
+  }
+}
