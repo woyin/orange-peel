@@ -96,7 +96,12 @@ test("historical T1 replay isolates the complete commit tree and keeps the recor
   const recommendation = await recommendAffected(root, task.changedFiles, affectedCli);
   assert.equal(recommendation.error, undefined);
   assert.equal(recommendation.inputStatus, "indexed");
-  assert.deepEqual([...recommendation.affectedTests].sort(), recorded.affectedTests);
+  const historical = await recommendAffected(root, task.changedFiles);
+  assert.deepEqual([...historical.affectedTests].sort(), recorded.affectedTests);
+  assert.ok(recorded.redLine.missed.includes("test/affected-cli.test.ts"));
+  for (const file of [...recorded.affectedTests, ...recorded.redLine.missed]) {
+    assert.ok(recommendation.affectedTests.includes(file), `missing historical coverage for ${file}`);
+  }
 
   // Replaying a case must never mutate the tested repository.
   assert.equal(git("status", "--porcelain=v1", "--untracked-files=all"), statusBefore);

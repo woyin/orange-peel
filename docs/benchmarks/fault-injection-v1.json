@@ -1,0 +1,262 @@
+{
+  "version": "0.11.0",
+  "totalTestFiles": 34,
+  "faults": [
+    {
+      "id": "F1-flow-depth-off-by-one",
+      "kind": "inRepoSource",
+      "summary": "index_flow 最短路径的 maxDepth 判定从 >= 改成 >，深度上限差一",
+      "changedFiles": [
+        "src/flow.ts"
+      ],
+      "inputStatus": "indexed",
+      "missingFiles": [],
+      "recommendationError": null,
+      "fullSuite": {
+        "total": 34,
+        "passed": 33,
+        "failedFiles": [
+          "test/flow.test.ts"
+        ]
+      },
+      "affectedTests": [
+        "test/affected-cli.test.ts",
+        "test/agent-text-lint.test.ts",
+        "test/batch-impact.test.ts",
+        "test/change-scope.test.ts",
+        "test/diff-impact.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/flow.test.ts",
+        "test/folder-pagination.test.ts",
+        "test/git-impact.test.ts",
+        "test/go.test.ts",
+        "test/mcp.test.ts",
+        "test/scope-cli-v080.test.ts"
+      ],
+      "failedCount": 1,
+      "recommendedCount": 13,
+      "hitCount": 1,
+      "recall": 1,
+      "reduction": 0.6176,
+      "missed": [],
+      "overSelected": [
+        "test/affected-cli.test.ts",
+        "test/agent-text-lint.test.ts",
+        "test/batch-impact.test.ts",
+        "test/change-scope.test.ts",
+        "test/diff-impact.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/folder-pagination.test.ts",
+        "test/git-impact.test.ts",
+        "test/go.test.ts",
+        "test/mcp.test.ts",
+        "test/scope-cli-v080.test.ts"
+      ],
+      "fallbackNeeded": false,
+      "verdict": "pass"
+    },
+    {
+      "id": "F2-test-dir-not-detected",
+      "kind": "inRepoSource",
+      "summary": "isTestFile 不再把 test 目录当作测试目录，影响测试识别与 hop 计算",
+      "changedFiles": [
+        "src/health.ts"
+      ],
+      "inputStatus": "indexed",
+      "missingFiles": [],
+      "recommendationError": null,
+      "fullSuite": {
+        "total": 34,
+        "passed": 33,
+        "failedFiles": [
+          "test/batch-impact.test.ts"
+        ]
+      },
+      "affectedTests": [
+        "test/affected-cli.test.ts",
+        "test/agent-text-lint.test.ts",
+        "test/api-clients.test.ts",
+        "test/batch-impact.test.ts",
+        "test/change-scope-cases.test.ts",
+        "test/change-scope-freshness.test.ts",
+        "test/change-scope.test.ts",
+        "test/diff-impact.test.ts",
+        "test/ecosystem-indexer.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/flow.test.ts",
+        "test/folder-pagination.test.ts",
+        "test/git-impact.test.ts",
+        "test/go.test.ts",
+        "test/health.test.ts",
+        "test/indexer.test.ts",
+        "test/mcp.test.ts",
+        "test/project-layout.test.ts",
+        "test/rust-layout.test.ts",
+        "test/scope-cli-v080.test.ts"
+      ],
+      "failedCount": 1,
+      "recommendedCount": 21,
+      "hitCount": 1,
+      "recall": 1,
+      "reduction": 0.3824,
+      "missed": [],
+      "overSelected": [
+        "test/affected-cli.test.ts",
+        "test/agent-text-lint.test.ts",
+        "test/api-clients.test.ts",
+        "test/change-scope-cases.test.ts",
+        "test/change-scope-freshness.test.ts",
+        "test/change-scope.test.ts",
+        "test/diff-impact.test.ts",
+        "test/ecosystem-indexer.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/flow.test.ts",
+        "test/folder-pagination.test.ts",
+        "test/git-impact.test.ts",
+        "test/go.test.ts",
+        "test/health.test.ts",
+        "test/indexer.test.ts",
+        "test/mcp.test.ts",
+        "test/project-layout.test.ts",
+        "test/rust-layout.test.ts",
+        "test/scope-cli-v080.test.ts"
+      ],
+      "fallbackNeeded": false,
+      "verdict": "fail"
+    },
+    {
+      "id": "F3-svelte-language-dropped",
+      "kind": "inRepoSource",
+      "summary": "符号范围的语言映射丢掉 svelte，Svelte 文件的符号声明退化为未识别",
+      "changedFiles": [
+        "src/symbol-ranges.ts"
+      ],
+      "inputStatus": "indexed",
+      "missingFiles": [],
+      "recommendationError": null,
+      "fullSuite": {
+        "total": 34,
+        "passed": 33,
+        "failedFiles": [
+          "test/symbol-ranges.test.ts"
+        ]
+      },
+      "affectedTests": [
+        "test/affected-cli.test.ts",
+        "test/change-scope.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/git-impact.test.ts",
+        "test/scope-cli-v080.test.ts",
+        "test/symbol-ranges.test.ts"
+      ],
+      "failedCount": 1,
+      "recommendedCount": 7,
+      "hitCount": 1,
+      "recall": 1,
+      "reduction": 0.7941,
+      "missed": [],
+      "overSelected": [
+        "test/affected-cli.test.ts",
+        "test/change-scope.test.ts",
+        "test/explain-impact.test.ts",
+        "test/fault-injection.test.ts",
+        "test/git-impact.test.ts",
+        "test/scope-cli-v080.test.ts"
+      ],
+      "fallbackNeeded": false,
+      "verdict": "pass"
+    },
+    {
+      "id": "F4-benchmark-normpath-trailing-slash",
+      "kind": "nonSourceScript",
+      "summary": "docs/benchmarks/run-ablation.mjs 的 normPath 不再去掉尾部斜杠，评测归一化回归",
+      "changedFiles": [
+        "docs/benchmarks/run-ablation.mjs"
+      ],
+      "inputStatus": "indexed",
+      "missingFiles": [],
+      "recommendationError": null,
+      "fullSuite": {
+        "total": 34,
+        "passed": 33,
+        "failedFiles": [
+          "test/ablation-runner.test.ts"
+        ]
+      },
+      "affectedTests": [
+        "test/ablation-runner.test.ts"
+      ],
+      "failedCount": 1,
+      "recommendedCount": 1,
+      "hitCount": 1,
+      "recall": 1,
+      "reduction": 0.9706,
+      "missed": [],
+      "overSelected": [],
+      "fallbackNeeded": false,
+      "verdict": "fail"
+    }
+  ],
+  "codingTask": {
+    "id": "T1-impact-through-test-helpers",
+    "summary": "真实历史编码任务：让反向影响分析穿过测试 helper 模块继续遍历（commit eb728af 的 src 部分）",
+    "changedFiles": [
+      "src/change-impact.ts"
+    ],
+    "testedRepo": {
+      "ref": "e3a4052",
+      "source": "git archive",
+      "testFiles": 30
+    },
+    "analyzer": "latest",
+    "inputStatus": "indexed",
+    "recommendationError": null,
+    "affectedTests": [
+      "test/affected-cli.test.ts",
+      "test/agent-text-lint.test.ts",
+      "test/change-scope-cases.test.ts",
+      "test/change-scope-freshness.test.ts",
+      "test/change-scope.test.ts",
+      "test/diff-impact.test.ts",
+      "test/folder-pagination.test.ts",
+      "test/go.test.ts",
+      "test/mcp.test.ts",
+      "test/scope-cli-v080.test.ts"
+    ],
+    "totalTestFiles": 30,
+    "reduction": 0.6667,
+    "beforeFix": {
+      "total": 30,
+      "passed": 29,
+      "failedFiles": [
+        "test/affected-cli.test.ts"
+      ]
+    },
+    "afterFix": {
+      "total": 30,
+      "passed": 30,
+      "failedFiles": []
+    },
+    "subsetRun": {
+      "total": 10,
+      "passed": 10,
+      "failedFiles": []
+    },
+    "redLine": {
+      "covered": [
+        "test/affected-cli.test.ts"
+      ],
+      "missed": []
+    },
+    "redLineProven": true,
+    "subsetCoveredRedLine": true,
+    "subsetGreen": true,
+    "fullGreen": true,
+    "verdict": "pass"
+  }
+}

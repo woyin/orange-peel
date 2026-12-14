@@ -307,7 +307,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       cases: { type: "string", default: path.join(repoRoot, "docs/benchmarks/fault-injection-cases.json") },
-      out: { type: "string", default: path.join(repoRoot, "docs/benchmarks/fault-injection-results.json") },
+      out: { type: "string", default: path.join(repoRoot, "fault-injection-latest.json") },
       only: { type: "string" },
     },
   });
