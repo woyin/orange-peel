@@ -70,28 +70,25 @@ export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string,
   const { files } = indexer.getCache();
   const target = files[targetPath];
   const reverse = buildReverseEdges(files);
-  const visited = new Map<string, number>([[targetPath, 0]]);
-  const queue: Array<{ path: string; hop: number }> = [{ path: targetPath, hop: 0 }];
-
-  // Traverse production files transitively; record test files as terminal impacted leaves.
+  const productionHops = new Map<string, number>();
   const impactedTests = new Map<string, number>();
+  // One upstream BFS keeps hops minimal. Test files stay traversable so a test helper
+  // can bridge a production file to the specs importing it, but classification is by
+  // path: traversed test files are reported as tests and never as production.
+  const traversed = new Set<string>([targetPath]);
+  const queue: Array<{ path: string; hop: number }> = [{ path: targetPath, hop: 0 }];
   for (let head = 0; head < queue.length; head++) {
     const current = queue[head];
     for (const importer of reverse.get(current.path) ?? []) {
+      if (traversed.has(importer)) continue;
       const nextHop = current.hop + 1;
-      if (isTestFile(importer)) {
-        const prev = impactedTests.get(importer);
-        if (prev === undefined || nextHop < prev) impactedTests.set(importer, nextHop);
-        continue;
-      }
-      if (!visited.has(importer)) {
-        visited.set(importer, nextHop);
-        queue.push({ path: importer, hop: nextHop });
-      }
+      traversed.add(importer);
+      (isTestFile(importer) ? impactedTests : productionHops).set(importer, nextHop);
+      queue.push({ path: importer, hop: nextHop });
     }
   }
 
-  const transitiveProd = [...visited.entries()]
+  const transitiveProd = [...productionHops.entries()]
     .filter(([file]) => file !== targetPath)
     .map(([file, hop]) => ({ path: file, hop }))
     .sort((a, b) => a.hop - b.hop || a.path.localeCompare(b.path));
