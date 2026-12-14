@@ -1,4 +1,5 @@
-import { analyzeChangeImpact } from "./change-impact.ts";
+import { analyzeImpactWithGraph, createImpactGraph } from "./change-impact.ts";
+import type { ImpactGraph } from "./change-impact.ts";
 import { isTestFile } from "./health.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 
@@ -28,7 +29,17 @@ export async function analyzeDiffImpact(
   options?: { depth?: number; limit?: number },
 ): Promise<DiffImpactReport> {
   await indexer.refresh(false);
-  const indexed = indexer.getCache().files;
+  const graph = createImpactGraph(indexer);
+  return analyzeDiffImpactWithGraph(graph, files, options);
+}
+
+/** Batch entry point: one reverse graph and one SCC pass for every changed file. */
+export function analyzeDiffImpactWithGraph(
+  graph: ImpactGraph,
+  files: string[],
+  options?: { depth?: number; limit?: number },
+): DiffImpactReport {
+  const indexed = graph.files;
   const inputFiles = [...new Set(files.map(file => file.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "")))].sort();
   const changedFiles = inputFiles.filter(file => Object.hasOwn(indexed, file));
   const missingFiles = inputFiles.filter(file => !Object.hasOwn(indexed, file));
@@ -44,7 +55,7 @@ export async function analyzeDiffImpact(
   let maxHop = 0;
 
   for (const file of changedFiles) {
-    const impact = analyzeChangeImpact(indexer, file, Infinity);
+    const impact = analyzeImpactWithGraph(graph, file, Infinity);
 
     for (const path of impact.directProduction) {
       if (!changed.has(path)) direct.add(path);
