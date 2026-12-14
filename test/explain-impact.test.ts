@@ -8,6 +8,18 @@ import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../scripts/check-change-scope.mjs", import.meta.url));
 
+test("impact distinguishes a script candidate from a static import", async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), "orange-script-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await writeFile(path.join(cwd, "lib.ts"), "export const a = 1;");
+  await writeFile(path.join(cwd, "command.mjs"), 'await import(existsSync(dist) ? dist.href : "./lib.ts");');
+  await writeFile(path.join(cwd, "run.test.ts"), 'const cli = new URL("./command.mjs", import.meta.url);');
+  await writeFile(path.join(cwd, "other.test.ts"), '// new URL("./command.mjs", import.meta.url);');
+  const result = JSON.parse(execFileSync(process.execPath, [cli, "impact", "-j", "--explain", "lib.ts"], { cwd, encoding: "utf8" }));
+  assert.deepEqual(result.impactedTests, [{ path: "run.test.ts", hop: 2 }]);
+  assert.deepEqual(result.evidence.paths[0].edges.map((edge: { kind: string }) => edge.kind), ["candidate", "candidate"]);
+});
+
 test("impact --explain shows shortest import evidence, missing inputs and unresolved local imports", async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), "orange-explain-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));

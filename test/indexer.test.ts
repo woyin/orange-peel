@@ -117,7 +117,7 @@ test("queued refresh requests share one scan until a write or forced scan interv
 test("obsolete cache is discarded and rebuilt on disk", async t => {
   const { indexer, root } = await fixture(t);
   await indexer.refresh();
-  await writeFile(indexer.cachePath, JSON.stringify({ ...indexer.getCache(), version: 4 }));
+  await writeFile(indexer.cachePath, JSON.stringify({ ...indexer.getCache(), version: 5 }));
   const next = new ProjectIndexer(root);
   await next.loadCache();
   assert.equal(Object.keys(next.getCache().files).length, 0);

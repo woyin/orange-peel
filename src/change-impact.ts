@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { isTestFile, stronglyConnectedComponents } from "./health.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import type { FileEntry } from "./types.ts";
@@ -77,6 +78,10 @@ function buildReverseEdges(files: Record<string, FileEntry>): Map<string, string
     }
   }
   for (const entry of Object.values(files)) {
+    for (const specifier of entry.scriptCandidates ?? []) {
+      const target = posix.join(entry.folder, specifier);
+      if (target !== entry.path && Object.hasOwn(files, target)) add(target, entry.path);
+    }
     for (const target of entry.resolvedImports) {
       if (Object.hasOwn(files, target)) {
         if (target !== entry.path) add(target, entry.path);

@@ -9,6 +9,7 @@ export interface FileEntry {
   imports: string[];
   resolvedImports: string[];
   resolvedSpecifiers?: string[];
+  scriptCandidates?: string[];
   exports: string[];
   /** Explicit names listed in Python absolute from-import statements. */
   pythonFrom?: Record<string, string[]>;
@@ -30,7 +31,7 @@ export interface FolderSummary {
 }
 
 export interface IndexCache {
-  version: 5;
+  version: 6;
   root: string;
   updatedAt: string;
   /** Folders holding a go.mod, mapped to their module paths. */

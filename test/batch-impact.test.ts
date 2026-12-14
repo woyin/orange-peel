@@ -41,7 +41,7 @@ function fixture(
     getCache() {
       assert.equal(refreshed, true);
       stats.caches++;
-      return { version: 5, root: "/project", updatedAt: "", files };
+      return { version: 6, root: "/project", updatedAt: "", files };
     },
     getFolders: () => {
       stats.folders++;

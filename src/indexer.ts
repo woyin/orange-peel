@@ -37,6 +37,8 @@ function validEntry(key: string, entry: FileEntry): boolean {
     Number.isFinite(entry.mtimeMs) && Number.isFinite(entry.size) &&
     [entry.imports, entry.exports, entry.resolvedImports].every(list =>
       Array.isArray(list) && list.every(value => typeof value === "string")) &&
+    (entry.scriptCandidates === undefined || (Array.isArray(entry.scriptCandidates) &&
+      entry.scriptCandidates.every(value => typeof value === "string"))) &&
     (entry.pythonFrom === undefined || (!!entry.pythonFrom && typeof entry.pythonFrom === "object" &&
       !Array.isArray(entry.pythonFrom) && Object.values(entry.pythonFrom).every(names =>
         Array.isArray(names) && names.every(name => typeof name === "string")))) &&
@@ -70,7 +72,7 @@ export class ProjectIndexer {
   constructor(root: string, options?: { cachePath?: string }) {
     this.root = path.resolve(root);
     this.cachePath = path.resolve(this.root, options?.cachePath ?? ".pi/cache/project-index.json");
-    this.cache = { version: 5, root: this.root, updatedAt: "", files: Object.create(null) };
+    this.cache = { version: 6, root: this.root, updatedAt: "", files: Object.create(null) };
   }
 
   private queuedRefresh?: Promise<RefreshStats>;
@@ -118,7 +120,7 @@ export class ProjectIndexer {
     return this.enqueue(async () => {
       try {
         const data = JSON.parse(await readFile(this.cachePath, "utf8")) as IndexCache;
-        if (data?.version !== 5 || data.root !== this.root || typeof data.updatedAt !== "string" ||
+        if (data?.version !== 6 || data.root !== this.root || typeof data.updatedAt !== "string" ||
             !data.files || typeof data.files !== "object" || Array.isArray(data.files)) return;
         if (data.layoutManifests !== undefined && (!Array.isArray(data.layoutManifests) ||
             !data.layoutManifests.every(file => typeof file === "string" && ProjectLayout.isManifest(file)))) return;

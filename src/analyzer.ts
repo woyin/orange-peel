@@ -122,7 +122,8 @@ function collectPythonFromImports(matches: (pattern: RegExp) => RegExpMatchArray
   }
 }
 
-export function analyzeSource(source: string, language: string, pythonFrom?: Map<string, Set<string>>): { imports: string[]; exports: string[] } {
+export function analyzeSource(source: string, language: string, pythonFrom?: Map<string, Set<string>>): { imports: string[]; exports: string[]; scriptCandidates?: string[] } {
+  const scriptCandidates = new Set<string>();
   const { text, literals } = stripComments(source, language);
   const imports = new Set<string>();
   const exports = new Set<string>();
@@ -138,6 +139,10 @@ export function analyzeSource(source: string, language: string, pythonFrom?: Map
       collect(imports, /\bexport\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?)\s*from\s*['"]([^'"\r\n]+)['"]/g);
       collect(imports, /\bimport\s*['"]([^'"\r\n]+)['"]/g);
       collect(imports, /\b(?:import|require)\s*\(\s*['"]([^'"\r\n]+)['"]/g);
+      // Literal script references may launch another process or select a source fallback.
+      // Keep them separate from confirmed imports and architecture cycle analysis.
+      collect(scriptCandidates, /\bnew\s+URL\s*\(\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*,\s*import\.meta\.url\s*,?\s*\)/g);
+      collect(scriptCandidates, /\bimport\s*\(\s*[^?;\n]+\?[^:;\n]+:\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*\)/g);
       collect(exports, /\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\s*\*?|class|interface|type|enum|const|let|var)\s+([\w$]+)/g);
       collect(exports, /\bexport\s*\*\s+as\s+([\w$]+)/g);
       for (const [, list] of matches(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) {
@@ -215,7 +220,8 @@ export function analyzeSource(source: string, language: string, pythonFrom?: Map
       collect(exports, /^def\s+(?:self\.)?([a-zA-Z]\w*[!?=]?)/gm);
       break;
   }
-  return { imports: [...imports].sort(), exports: [...exports].sort() };
+  return { imports: [...imports].sort(), exports: [...exports].sort(),
+    ...(scriptCandidates.size ? { scriptCandidates: [...scriptCandidates].sort() } : {}) };
 }
 
 export interface GoSymbol {
