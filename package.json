@@ -25,6 +25,10 @@
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
   },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "typebox": { "optional": true }
+  },
   "bin": {
     "orange-peel": "./scripts/orange-peel-cli.mjs",
     "orange-peel-mcp": "./dist/mcp.js",
@@ -45,10 +49,22 @@
     "LICENSE"
   ],
   "pi": {
-    "extensions": ["./index.ts"]
+    "extensions": [
+      "./index.ts"
+    ]
   },
   "scripts": {
+    "build": "node scripts/build-mcp.mjs",
     "prepack": "node scripts/build-mcp.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:package": "node test/verify-package.mjs",
+    "verify": "npm run typecheck && npm run build && npm test && npm run test:package",
     "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.9.1",
+    "@types/node": "22.19.11",
+    "typebox": "1.4.8",
+    "typescript": "5.9.3"
   }
 }
