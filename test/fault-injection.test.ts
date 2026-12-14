@@ -1,11 +1,42 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { readdir, readFile, rm } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { scoreCase } from "../docs/benchmarks/run-fault-injection.mjs";
+import {
+  applyBlobs,
+  materializeHistoricalRepo,
+  recommendAffected,
+  scoreCase,
+} from "../docs/benchmarks/run-fault-injection.mjs";
 
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const casesFile = fileURLToPath(new URL("../docs/benchmarks/fault-injection-cases.json", import.meta.url));
+const resultsFile = fileURLToPath(new URL("../docs/benchmarks/fault-injection-results.json", import.meta.url));
+const affectedCli = fileURLToPath(new URL("../scripts/check-change-scope.mjs", import.meta.url));
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" });
+}
+
+function gitHas(ref: string): boolean {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${ref}^{commit}`], { cwd: repoRoot, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function treeFileList(root: string): Promise<string[]> {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return entries
+    .filter(entry => entry.isFile())
+    .map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"))
+    .sort();
+}
 
 test("fault injection cases stay pre-registered and self-consistent", async () => {
   const cases = JSON.parse(await readFile(casesFile, "utf8"));
@@ -28,8 +59,47 @@ test("fault injection cases stay pre-registered and self-consistent", async () =
 
   const task = cases.codingTask;
   assert.match(task.id, /^T\d+-/);
+  assert.match(task.baseCommit, /^[0-9a-f]{7,40}$/);
+  assert.match(task.fixCommit, /^[0-9a-f]{7,40}$/);
   assert.deepEqual([...task.changedFiles].sort(), [...new Set(task.fix.map(entry => entry.file))].sort());
   for (const entry of [...task.preState, ...task.fix]) assert.match(entry.blob, /^[0-9a-f]{7,40}:.+/);
+});
+
+test("historical T1 replay isolates the complete commit tree and keeps the recorded comparison", async t => {
+  const cases = JSON.parse(await readFile(casesFile, "utf8"));
+  const task = cases.codingTask;
+  if (!gitHas(task.baseCommit) || !gitHas(task.fixCommit)) {
+    t.skip(`history for ${task.baseCommit}/${task.fixCommit} is unavailable, likely a shallow clone`);
+    return;
+  }
+  const recorded = JSON.parse(await readFile(resultsFile, "utf8")).codingTask;
+  const statusBefore = git("status", "--porcelain=v1", "--untracked-files=all");
+
+  const root = await materializeHistoricalRepo(task.fixCommit, "test");
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  // The tested repository is the complete historical tree, not the current tree
+  // with one historical file swapped in, so the newer graph interfaces never see
+  // a foreign module generation.
+  const committed = git("ls-tree", "-r", "--name-only", "--full-tree", task.fixCommit).split("\n").filter(Boolean).sort();
+  assert.deepEqual(await treeFileList(root), committed);
+  assert.ok(!committed.includes("test/fault-injection.test.ts"));
+
+  await applyBlobs(root, task.preState);
+  assert.equal(
+    await readFile(path.join(root, "src/change-impact.ts"), "utf8"),
+    git("show", `${task.baseCommit}:src/change-impact.ts`),
+  );
+
+  // The recommendation comes from this repository's latest affected implementation
+  // reading the isolated copy, so the historical comparison stays reproducible.
+  const recommendation = await recommendAffected(root, task.changedFiles, affectedCli);
+  assert.equal(recommendation.error, undefined);
+  assert.equal(recommendation.inputStatus, "indexed");
+  assert.deepEqual([...recommendation.affectedTests].sort(), recorded.affectedTests);
+
+  // Replaying a case must never mutate the tested repository.
+  assert.equal(git("status", "--porcelain=v1", "--untracked-files=all"), statusBefore);
 });
 
 test("scoreCase reports recall, reduction, missed files and fallback need", () => {
