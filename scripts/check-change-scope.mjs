@@ -123,6 +123,7 @@ async function impact(args) {
     options: {
       stdin: { type: "boolean" },
       base: { type: "string", default: "HEAD" },
+      baseline: { type: "boolean" },
       markdown: { type: "boolean", short: "m" },
       json: { type: "boolean", short: "j" },
       depth: { type: "string", short: "d" },
@@ -136,6 +137,19 @@ async function impact(args) {
     }
   }
   const cwd = process.cwd();
+  if (values.baseline) {
+    if (values.stdin || positionals.length) {
+      throw new Error("impact --baseline analyzes the Git baseline and the worktree; do not pass files");
+    }
+    const { analyzeGitImpact, formatGitImpactMarkdown } = await import("./git-impact.mjs");
+    const result = await analyzeGitImpact(cwd, {
+      base: values.base,
+      depth: values.depth === undefined ? undefined : Number(values.depth),
+      limit: values.limit === undefined ? undefined : Number(values.limit),
+    });
+    console.log(values.json ? JSON.stringify(result, null, 2) : await formatGitImpactMarkdown(result));
+    return;
+  }
   if (values.stdin) await appendStdinFiles(positionals);
   const files = values.stdin || positionals.length
     ? positionals
@@ -167,7 +181,7 @@ async function main([action, ...args]) {
     return;
   }
   if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--baseline] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
   }
   const approved = new Set();
   const allowedByFile = new Map();
