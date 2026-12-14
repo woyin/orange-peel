@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   applyBlobs,
+  compareWave,
   materializeHistoricalRepo,
   recommendAffected,
   scoreCase,
@@ -105,6 +106,18 @@ test("historical T1 replay isolates the complete commit tree and keeps the recor
 
   // Replaying a case must never mutate the tested repository.
   assert.equal(git("status", "--porcelain=v1", "--untracked-files=all"), statusBefore);
+});
+
+test("first wave exposes false greens and keeps the full-suite denominator", () => {
+  const full = { total: 30, failedFiles: ["test/cli.test.ts"] };
+  const first = { code: 0, inputStatus: "indexed", fallback: false, suite: { total: 4, failedFiles: [] as string[] } };
+  const report = compareWave(first, full);
+  assert.deepEqual(report.missed, full.failedFiles);
+  assert.equal(report.reduction, 0.8667);
+  const fallback = compareWave({ ...first, code: 1, inputStatus: "partial", fallback: true, suite: full }, full);
+  assert.equal(fallback.reduction, 0);
+  assert.deepEqual(fallback.missed, []);
+  assert.equal(fallback.fallback, true);
 });
 
 test("scoreCase reports recall, reduction, missed files and fallback need", () => {

@@ -4,6 +4,8 @@
 
 `orange-peel` 给编程 Agent 一张项目地图，让它少翻目录，按需查依赖、路由和改动影响范围。它以 [Pi](https://github.com/badlogic/pi-mono) 扩展运行，也内置零运行时依赖的标准 stdio MCP 服务 `orange-peel-mcp`，可供 Cursor、TRAE、Qoder、WorkBuddy、Claude Code、Codex CLI、OpenCode 等任意支持 MCP 的 Coding Agent 共用；确定性索引只读源码，建索引和更新均消耗 0 Token。
 
+[管理层试点建议](docs/pilot-brief.zh-CN.md) · [测试推荐的实测与边界](docs/benchmarks/first-wave.zh-CN.md)
+
 ## 装完后，Agent 能看到什么
 
 ### Pi 会话自带项目地图

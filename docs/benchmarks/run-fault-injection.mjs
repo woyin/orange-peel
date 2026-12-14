@@ -201,12 +201,37 @@ export async function recommendAffected(root, changedFiles, cli = AFFECTED_CLI) 
   }
 }
 
-async function runFault(fault, totalTestFiles) {
+// Supplemental experiment only. Never use full-suite outcomes to choose the first wave.
+async function firstWave(root, changed, files) {
+  const { code, stdout, stderr } = await run(process.execPath, [
+    path.join(repoRoot, AFFECTED_CLI), "affected", "--json", "--strict", "--depth", "2", ...changed,
+  ], root);
+  if (code !== 0 && code !== 1) throw new Error(`Strict CLI failed (${code}): ${stderr}`);
+  const { inputStatus, affectedTests } = JSON.parse(stdout);
+  const candidates = new Set(affectedTests.map(entry => entry.path));
+  const selected = files.filter(file => candidates.has(file));
+  const fallback = code === 1 || inputStatus !== "indexed" || !selected.length;
+  const suite = await runAllTests(root, fallback ? files : selected);
+  return { code, inputStatus, fallback, suite };
+}
+
+export function compareWave(first, full) {
+  const { code, inputStatus, fallback, suite } = first;
+  const missed = full.failedFiles.filter(file => !suite.failedFiles.includes(file));
+  const unexpected = suite.failedFiles.filter(file => !full.failedFiles.includes(file));
+  return { code, inputStatus, fallback, ran: suite.total, total: full.total,
+    failedFiles: suite.failedFiles, missed, unexpected,
+    reduction: Number((1 - suite.total / full.total).toFixed(4)) };
+}
+
+async function runFault(fault, totalTestFiles, pilot) {
   const root = await copyRepo(fault.id);
   try {
     await applyEdits(root, fault.edits);
     const recommendation = await recommendAffected(root, fault.changedFiles);
-    const suite = await runAllTests(root, await testFiles(root));
+    const files = await testFiles(root);
+    const first = pilot && await firstWave(root, fault.changedFiles, files);
+    const suite = await runAllTests(root, files);
     const score = scoreCase({
       failedFiles: suite.failedFiles,
       affectedTests: recommendation.affectedTests ?? [],
@@ -231,6 +256,7 @@ async function runFault(fault, totalTestFiles) {
       fullSuite: { total: suite.total, passed: suite.passed, failedFiles: suite.failedFiles },
       affectedTests: [...(recommendation.affectedTests ?? [])].sort(),
       ...score,
+      ...(pilot && { firstWave: compareWave(first, suite) }),
       verdict,
     };
   } finally {
@@ -238,7 +264,7 @@ async function runFault(fault, totalTestFiles) {
   }
 }
 
-async function runCodingTask(task) {
+async function runCodingTask(task, pilot) {
   // The tested repository is the complete historical tree, never the current tree
   // with a single historical file dropped in: the newer graph/api surface rejects
   // the old module and the case could not be replayed. The recommendation still
@@ -250,6 +276,7 @@ async function runCodingTask(task) {
     const historicalTests = await testFiles(root);
     const totalTestFiles = historicalTests.length;
     const recommendation = await recommendAffected(root, task.changedFiles, path.join(repoRoot, AFFECTED_CLI));
+    const first = pilot && await firstWave(root, task.changedFiles, historicalTests);
     const before = await runAllTests(root, historicalTests);
     const subset = recommendation.affectedTests ?? [];
     const covered = before.failedFiles.filter(file => subset.includes(file));
@@ -269,6 +296,7 @@ async function runCodingTask(task) {
       id: task.id,
       summary: task.summary,
       changedFiles: task.changedFiles,
+      ...(pilot && { firstWave: compareWave(first, before) }),
       testedRepo: { ref, source: "git archive", testFiles: totalTestFiles },
       analyzer: "latest",
       inputStatus: recommendation.inputStatus ?? "error",
@@ -309,6 +337,7 @@ async function main() {
       cases: { type: "string", default: path.join(repoRoot, "docs/benchmarks/fault-injection-cases.json") },
       out: { type: "string", default: path.join(repoRoot, "fault-injection-latest.json") },
       only: { type: "string" },
+      pilot: { type: "boolean" },
     },
   });
   const cases = JSON.parse(await readFile(values.cases, "utf8"));
@@ -335,13 +364,30 @@ async function main() {
     }
   }
 
+  let control;
+  if (values.pilot) {
+    const root = await copyRepo("unindexed");
+    try {
+      const files = await testFiles(root);
+      const first = await firstWave(root, ["package.json"], files);
+      if (first.code !== 1 || first.inputStatus !== "partial" || !first.fallback ||
+          first.suite.total !== files.length || first.suite.failedFiles.length) {
+        throw new Error("Unindexed manifest must trigger a successful full-suite fallback");
+      }
+      control = { input: "package.json", ...first };
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  }
   const faults = [];
-  for (const fault of selected) faults.push(await runFault(fault, totalTestFiles));
-  const codingTask = selectedTask ? await runCodingTask(selectedTask) : null;
+  for (const fault of selected) faults.push(await runFault(fault, totalTestFiles, values.pilot));
+  const codingTask = selectedTask ? await runCodingTask(selectedTask, values.pilot) : null;
 
   const results = { version: cases.version, totalTestFiles, faults, codingTask };
+  if (values.pilot) results.unindexedControl = control;
   await writeFile(values.out, `${JSON.stringify(results, null, 2)}\n`);
   process.stdout.write(formatMarkdown(results));
+  if (values.pilot) console.table([...faults, codingTask].filter(Boolean).map(item => ({ id: item.id, ...item.firstWave })));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
