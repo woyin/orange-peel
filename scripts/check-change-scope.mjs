@@ -80,6 +80,7 @@ async function affected(args) {
     allowPositionals: true,
     options: {
       stdin: { type: "boolean" },
+      strict: { type: "boolean" },
       quiet: { type: "boolean", short: "q" },
       json: { type: "boolean", short: "j" },
       depth: { type: "string", short: "d" },
@@ -99,6 +100,10 @@ async function affected(args) {
   try {
     const indexer = new ProjectIndexer(process.cwd(), { cachePath: path.join(cacheDir, "index.json") });
     const result = await findAffectedTests(indexer, positionals, { depth });
+    if (values.strict && result.missingFiles.length) {
+      console.error(`Unindexed input files: ${result.missingFiles.join(", ")}`);
+      process.exitCode = 1;
+    }
     if (values.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
@@ -162,7 +167,7 @@ async function main([action, ...args]) {
     return;
   }
   if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
   }
   const approved = new Set();
   const allowedByFile = new Map();

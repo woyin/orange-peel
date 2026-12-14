@@ -18,6 +18,27 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
   return { root, run, git, write: (file: string, text: string) => writeFile(path.join(root, file), text) };
 }
 
+test("affected distinguishes missing inputs from no matches across deletion and rename", async t => {
+  const { root, run, git, write } = await fixture(t);
+  await write("old.ts", "export const a = 1;\n");
+  await write("removed.ts", "export const b = 1;\n");
+  git("init", "-q");
+  git("add", ".");
+  git("-c", "user.name=Scope Test", "-c", "user.email=scope@example.test", "commit", "-qm", "base");
+  git("mv", "old.ts", "new.ts");
+  await rm(path.join(root, "removed.ts"));
+  const paths = git("diff", "--no-renames", "--name-only", "HEAD").toString();
+  const report = JSON.parse(run(["affected", "--stdin", "--json"], paths));
+  assert.deepEqual(report.missingFiles, ["old.ts", "removed.ts"]);
+  assert.equal(report.inputStatus, "partial");
+  assert.equal(run(["affected", "-q", "--strict", "new.ts"]), "");
+  assert.throws(() => run(["affected", "--strict", "--stdin", "--json"], paths), {
+    status: 1, stdout: `${JSON.stringify(report, null, 2)}\n`,
+  });
+  assert.throws(() => run(["affected", "-q", "--strict", "old.ts"]), { status: 1, stdout: "" });
+  assert.equal(JSON.parse(run(["affected", "--json", "--stdin"], "")).inputStatus, "empty");
+});
+
 test("check enforces symbol approvals within a changed file", async t => {
   const { root, run, git, write } = await fixture(t);
   const source = "export function ABC() {\n  return 1;\n}\n\nexport function XYZ() {\n  return 2;\n}\n";

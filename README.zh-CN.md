@@ -155,10 +155,12 @@ orange-peel-scope snapshot > "$scope_snapshot"
 # 编辑并测试获准修改的文件（支持文件路径或 file#symbol 函数级白名单）。
 orange-peel-scope check "$scope_snapshot" src/express-routes.ts#expressRoutes test/express-routes.test.ts
 
-# 筛出最小受影响测试集，或一键生成可贴进 PR 的 Markdown 风险简报：
-git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
+# 按静态依赖推荐测试候选，或一键生成可贴进 PR 的 Markdown 风险简报：
+git diff --no-renames --name-only HEAD | orange-peel-scope affected --stdin --quiet --strict
 orange-peel-scope impact --base HEAD --markdown
 ```
+
+`affected --json` 的 `inputStatus` 为 `indexed`（输入均已索引）、`partial`（存在未索引路径，见 `missingFiles`）或 `empty`（无输入）。`--strict` 遇到未索引路径时仍输出已知候选，并以状态码 1 退出，建议回退到全量测试。命令执行错误返回 2。`--no-renames` 保留旧路径，以便发现删除和重命名。Git 示例不含未跟踪文件。已索引仅表示输入存在，动态引用仍可能漏选，测试目录中的辅助模块也可能列为候选。
 
 检查在同一 worktree 和同一 `HEAD` 上比较已暂存、未暂存及未跟踪的改动。任务开始前已有且保持原样的改动会被排除。重命名按新旧两个路径检查。退出码 `1` 表示存在越界路径，`2` 表示无法执行检查。检查覆盖 Git 可见的文件变化，要求路径使用 UTF-8，且 worktree 中没有未合并冲突、变动的子模块或未跟踪的嵌套 Git 仓库。
 

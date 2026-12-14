@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isTestFile } from "./health.ts";
 import type { RouteClientMatch } from "./api-clients.ts";
 import type { ProjectIndexer } from "./indexer.ts";
 import type { FrameworkRoute, ReferencesResult } from "./types.ts";
@@ -40,13 +41,6 @@ export interface FolderFormatOptions {
   limit?: number;
   maxChars?: number;
   includeTests?: boolean;
-}
-
-function isTestFile(relPath: string): boolean {
-  const base = path.posix.basename(relPath);
-  const parts = relPath.split("/");
-  return /(?:_test\.go|\.(?:test|spec)\.[^.]+|^test_.*\.py|_test\.py)$/i.test(base) ||
-    parts.some(part => part === "__tests__" || part === "tests" || part === "test");
 }
 
 function capList(items: string[], max: number, hint?: string): string {

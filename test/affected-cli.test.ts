@@ -29,6 +29,7 @@ test("affected finds direct and transitive tests and keeps the shortest hop", as
   assert.deepEqual(JSON.parse(run(["--json", "--stdin", "./src\\base.ts", "test/direct.test.ts"],
     "src/base.ts\r\n\r\nmissing.ts\r\nsrc/mid.ts\r\n")), {
     inputFiles: ["missing.ts", "src/base.ts", "src/mid.ts", "test/direct.test.ts"],
+    inputStatus: "partial",
     missingFiles: ["missing.ts"],
     affectedTests: [
       { path: "test/direct.test.ts", hop: 0 },

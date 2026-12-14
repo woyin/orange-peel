@@ -6,7 +6,7 @@ export async function findAffectedTests(
   indexer: ProjectIndexer,
   files: string[],
   options?: { depth?: number },
-): Promise<{ inputFiles: string[]; missingFiles: string[]; affectedTests: Array<{ path: string; hop: number }> }> {
+): Promise<{ inputStatus: "indexed" | "partial" | "empty"; inputFiles: string[]; missingFiles: string[]; affectedTests: Array<{ path: string; hop: number }> }> {
   await indexer.refresh(false);
   const indexed = indexer.getCache().files;
   const inputFiles = [...new Set(files.map(file => file.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "")))].sort();
@@ -19,7 +19,7 @@ export async function findAffectedTests(
       continue;
     }
     if (isTestFile(file)) hops.set(file, 0);
-    for (const { path, hop } of analyzeChangeImpact(indexer, file, 10000).impactedTests) {
+    for (const { path, hop } of analyzeChangeImpact(indexer, file, Infinity).impactedTests) {
       if (hop < (hops.get(path) ?? Infinity)) hops.set(path, hop);
     }
   }
@@ -28,5 +28,6 @@ export async function findAffectedTests(
     .map(path => ({ path, hop: hops.get(path)! }))
     .filter(({ hop }) => hop <= (options?.depth ?? Infinity))
     .sort((a, b) => a.hop - b.hop);
-  return { inputFiles, missingFiles, affectedTests };
+  const inputStatus = !inputFiles.length ? "empty" : missingFiles.length ? "partial" : "indexed";
+  return { inputStatus, inputFiles, missingFiles, affectedTests };
 }

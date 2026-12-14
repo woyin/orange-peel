@@ -44,12 +44,7 @@ export async function analyzeDiffImpact(
   let maxHop = 0;
 
   for (const file of changedFiles) {
-    let impact = analyzeChangeImpact(indexer, file, 10000);
-    // Aggregate full lists before applying the report limit so overlaps count only once.
-    const largestList = Math.max(
-      impact.transitiveProductionCount, impact.affectedFolderCount, impact.impactedTestCount,
-    );
-    if (largestList > 10000) impact = analyzeChangeImpact(indexer, file, largestList);
+    const impact = analyzeChangeImpact(indexer, file, Infinity);
 
     for (const path of impact.directProduction) {
       if (!changed.has(path)) direct.add(path);

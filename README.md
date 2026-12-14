@@ -150,10 +150,12 @@ orange-peel-scope snapshot > "$scope_snapshot"
 # Edit and test the approved files (supports file paths or file#symbol for function-level guard).
 orange-peel-scope check "$scope_snapshot" src/express-routes.ts#expressRoutes test/express-routes.test.ts
 
-# List minimal impacted tests or generate a PR-ready Markdown risk brief:
-git diff --name-only HEAD | orange-peel-scope affected --stdin --quiet
+# List test candidates from static dependencies or generate a PR-ready Markdown risk brief:
+git diff --no-renames --name-only HEAD | orange-peel-scope affected --stdin --quiet --strict
 orange-peel-scope impact --base HEAD --markdown
 ```
+
+`affected --json` reports `inputStatus` as `indexed` (all inputs indexed), `partial` (see `missingFiles`), or `empty` (no inputs). With `--strict`, missing inputs still yield known candidates and exit code 1. Fall back to the full suite in that case. Command errors exit with 2. `--no-renames` exposes old paths for deletions and renames. This Git example excludes untracked files. Indexed inputs do not guarantee full coverage. Dynamic references may be missed and test helpers may appear as candidates.
 
 The check compares staged, unstaged, and untracked changes against the snapshot in the same worktree at the same `HEAD`. Unchanged pre-existing edits are excluded. Renames count as two paths. Exit status `1` means the check found paths outside the approved list, and `2` means the check could not run. It covers Git-visible file changes and currently requires a checkout with UTF-8 paths, no unresolved conflicts or changed submodules, and no untracked nested Git repositories. Run it after editing to review the file scope.
 

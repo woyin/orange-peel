@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isTestFile } from "./health.ts";
 import { analyzeGo, analyzeSource, isGoSymbol, languageForPath, maskGo } from "./analyzer.ts";
 import { expressRoutes } from "./express-routes.ts";
 import { frontendRoutes, frontendScripts } from "./frontend-frameworks.ts";
@@ -45,13 +46,6 @@ function validEntry(key: string, entry: FileEntry): boolean {
     (entry.symbols === undefined || (Array.isArray(entry.symbols) && entry.symbols.every(isGoSymbol)));
 }
 
-
-function isTestFile(relPath: string): boolean {
-  const base = path.posix.basename(relPath);
-  const parts = relPath.split("/");
-  return /(?:_test\.go|\.(?:test|spec)\.[^.]+|^test_.*\.py|_test\.py)$/i.test(base) ||
-    parts.some(part => part === "__tests__" || part === "tests" || part === "test");
-}
 
 function parseGoModule(goMod: string): string | undefined {
   for (const line of goMod.split(/\r?\n/)) {

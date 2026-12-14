@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { findAffectedTests } from "../src/affected-tests.ts";
+
 import { posix } from "node:path";
 import test from "node:test";
 import { analyzeDiffImpact, formatDiffImpactMarkdown } from "../src/diff-impact.ts";
@@ -29,6 +31,14 @@ function fixture(imports: Record<string, string[]>, folderImports: Record<string
   };
   return indexer as ProjectIndexer;
 }
+
+test("affected keeps all candidates beyond the report display limit", async () => {
+  const imports: Record<string, string[]> = { "base.ts": [] };
+  for (let i = 0; i < 10001; i++) imports[`test/${i}.test.ts`] = ["base.ts"];
+  const result = await findAffectedTests(fixture(imports), ["base.ts"]);
+  assert.equal(result.affectedTests.length, 10001);
+  assert.equal(result.inputStatus, "indexed");
+});
 
 const changes = ["./core/b.ts", "./checks/changed.test.ts", "core\\a.ts", "././core/a.ts", "./gone.ts", "gone.ts", "constructor"];
 
