@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.1] - 2026-12-15
+
+- Include `docs/` in the published npm package so the README Report and Cases relative links resolve on npm/CDN. No runtime changes.
+
 ## [1.0.0] - 2026-12-14
 
 - Compare a Git baseline with the working tree using `impact --baseline --base <ref>`. Reports cover removed and renamed paths, changed exports, dependency edges and new cycle members.
