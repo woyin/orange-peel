@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { lstat, mkdtemp, readFile, readlink, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { addTestSelection } from "./test-selection.mjs";
 
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -18,7 +19,17 @@ function git(cwd, ...args) {
   }
 }
 
-async function fingerprint(root, file) {
+const maxSymbolBytes = 512 * 1024;
+
+// Keep the task's line boundaries without putting source text into the snapshot.
+function lineHashes(bytes) {
+  if (bytes.includes(0)) return;
+  const lines = bytes.toString("latin1").match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  if (lines.length > 20000) return;
+  return lines.map(line => createHash("sha256").update(line, "latin1").digest("base64"));
+}
+
+async function fingerprint(root, file, lines) {
   const absolute = path.resolve(root, file);
   let stat;
   try {
@@ -34,7 +45,14 @@ async function fingerprint(root, file) {
     hash.update(await readlink(absolute, { encoding: "buffer" }));
     return ["link", hash.digest("hex")];
   }
-  for await (const chunk of createReadStream(absolute)) hash.update(chunk);
+  if (lines && stat.size <= maxSymbolBytes) {
+    const bytes = await readFile(absolute);
+    hash.update(bytes);
+    const hashes = lineHashes(bytes);
+    if (hashes) lines[file] = hashes;
+  } else {
+    for await (const chunk of createReadStream(absolute)) hash.update(chunk);
+  }
   return [stat.mode & 0o111 ? "executable" : "file", hash.digest("hex")];
 }
 
@@ -43,6 +61,9 @@ async function snapshot(cwd) {
   const head = git(root, "rev-parse", "HEAD").trim();
   const records = git(root, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none");
   const files = Object.create(null);
+  const lines = Object.create(null);
+  const analyzer = new URL("../dist/src/analyzer.js", import.meta.url);
+  const { languageForPath } = await import(existsSync(analyzer) ? analyzer.href : "../src/analyzer.ts");
   for (const record of records.split("\0").filter(Boolean)) {
     // Porcelain v2 type 1 records contain XY status, submodule flags, three modes,
     // and two object IDs before the unquoted path. A zero worktree mode means missing.
@@ -51,10 +72,50 @@ async function snapshot(cwd) {
     if (!tracked && !untracked) throw new Error("Scope check requires Git status without conflicts or changed submodules");
     const file = tracked ? tracked[3] : record.slice(2);
     if (file.endsWith("/")) throw new Error(`Scope check cannot inspect the nested repository at ${file}`);
-    const worktree = tracked?.[2] === "000000" ? null : await fingerprint(root, file);
+    const worktree = tracked?.[2] === "000000" ? null : await fingerprint(root, file, languageForPath(file) ? lines : undefined);
     (files[file] ??= []).push([tracked?.[1] ?? "?", worktree]);
   }
-  return { root, head, files };
+  return { root, head, files, lines };
+}
+
+async function compareLines(previous, current, parse) {
+  const dir = await mkdtemp(path.join(tmpdir(), "orange-scope-lines-"));
+  try {
+    await writeFile(path.join(dir, "old"), previous.map(hash => `${hash}\n`).join(""));
+    await writeFile(path.join(dir, "new"), current.map(hash => `${hash}\n`).join(""));
+    const diff = spawnSync("git", ["diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color",
+      "--src-prefix=a/", "--dst-prefix=b/", "-U0", "--", "old", "new"],
+      { cwd: dir, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+    if (diff.error) throw diff.error;
+    if (diff.status === 0) return [];
+    if (diff.status !== 1) throw new Error(`Cannot compare snapshot lines: ${diff.stderr}`);
+    return parse(diff.stdout).get("new");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function taskLines(before, after, file, parse) {
+  const unavailable = () => new Error(`Cannot verify symbol changes for ${file}. Use a fresh snapshot and a regular source file.`);
+  const records = Object.hasOwn(after.files, file) ? after.files[file] : undefined;
+  if (records && (records.length !== 1 || !records[0][1] || records[0][1][0] === "link")) throw unavailable();
+  let changed;
+  if (Object.hasOwn(before.files, file)) {
+    const previous = before.lines?.[file];
+    if (!Array.isArray(previous)) throw unavailable();
+    const current = records ? after.lines[file] : lineHashes(await readFile(path.join(after.root, file)));
+    if (!current) throw unavailable();
+    changed = await compareLines(previous, current, parse);
+  } else if (records?.[0][0] === "?") {
+    changed = after.lines[file]?.map((_, index) => index + 1);
+  } else {
+    // Only files clean at snapshot time have HEAD as their task baseline.
+    const diff = git(after.root, "--literal-pathspecs", "diff", "--no-renames", "--no-ext-diff", "--no-textconv",
+      "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "-U0", "HEAD", "--", file);
+    changed = parse(diff).get(file);
+  }
+  if (!changed?.length) throw unavailable();
+  return changed;
 }
 
 function allowedPath(value) {
@@ -74,6 +135,26 @@ async function appendStdinFiles(files) {
   }
 }
 
+function partitionDocs(inputs, docs, json) {
+  if (!docs) return { files: inputs };
+  if (!json) throw new Error("--ignore-doc requires --json");
+  const normalize = file => file.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+  const allowed = new Set(docs.map(normalize));
+  for (const file of allowed) {
+    if (!/\.md$/i.test(file) || /[:*?\[\]{}]/.test(file) || file.split("/").some(part => !part || part === "." || part === "..")) {
+      throw new Error(`--ignore-doc requires an exact relative Markdown path: ${file}`);
+    }
+  }
+  const ignored = new Set();
+  const files = [];
+  for (const input of inputs) {
+    const file = normalize(input);
+    if (allowed.has(file)) ignored.add(file);
+    else files.push(input);
+  }
+  return { files, ignoredDocs: [...ignored].sort() };
+}
+
 async function affected(args) {
   const { values, positionals } = parseArgs({
     args,
@@ -81,9 +162,15 @@ async function affected(args) {
     options: {
       stdin: { type: "boolean" },
       strict: { type: "boolean" },
+      "symbol-wave": { type: "boolean" },
+      "test-list": { type: "string" },
+      "coverage-map": { type: "string" },
+      "coverage-function": { type: "string" },
+      "ignore-doc": { type: "string", multiple: true },
       quiet: { type: "boolean", short: "q" },
       json: { type: "boolean", short: "j" },
       depth: { type: "string", short: "d" },
+      explain: { type: "boolean" },
     },
   });
   const depth = values.depth === undefined ? undefined : Number(values.depth);
@@ -99,7 +186,12 @@ async function affected(args) {
   const cacheDir = await mkdtemp(path.join(tmpdir(), "orange-peel-affected-"));
   try {
     const indexer = new ProjectIndexer(process.cwd(), { cachePath: path.join(cacheDir, "index.json") });
-    const result = await findAffectedTests(indexer, positionals, { depth });
+    const symbolWave = values["symbol-wave"];
+    if (symbolWave && (!values.json || depth !== undefined)) throw new Error("--symbol-wave requires --json and unlimited depth");
+    const { files, ignoredDocs } = partitionDocs(positionals, values["ignore-doc"], values.json);
+    const result = await findAffectedTests(indexer, files, { depth, explain: values.explain, symbolWave });
+    if (ignoredDocs) result.ignoredDocs = ignoredDocs;
+    await addTestSelection(result, values, indexer);
     if (values.strict && result.missingFiles.length) {
       console.error(`Unindexed input files: ${result.missingFiles.join(", ")}`);
       process.exitCode = 1;
@@ -107,8 +199,9 @@ async function affected(args) {
     if (values.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      for (const { path, hop } of result.affectedTests) {
-        console.log(values.quiet ? path : `${path} (hop ${hop})`);
+      for (const { path, hop, via } of result.affectedTests) {
+        const chain = via && via.length > 1 ? ` via ${via.join(" -> ")}` : "";
+        console.log(values.quiet ? path : `${path} (hop ${hop})${chain}`);
       }
     }
   } finally {
@@ -175,17 +268,7 @@ async function impact(args) {
   }
 }
 
-async function main([action, ...args]) {
-  if (action === "affected") return affected(args);
-  if (action === "impact") return impact(args);
-  const [baselineFile, ...allowed] = args;
-  if (action === "snapshot" && baselineFile === undefined) {
-    console.log(JSON.stringify(await snapshot(process.cwd())));
-    return;
-  }
-  if (action !== "check" || !baselineFile) {
-    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--depth|-d <n>] [file ...] | impact [--stdin] [--base <ref>] [--baseline] [--explain] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
-  }
+function parseApprovals(allowed) {
   const approved = new Set();
   const allowedByFile = new Map();
   for (const entry of allowed) {
@@ -201,25 +284,47 @@ async function main([action, ...args]) {
     symbols.push(symbol);
     allowedByFile.set(file, symbols);
   }
-  const before = JSON.parse(await readFile(baselineFile, "utf8"));
-  const after = await snapshot(process.cwd());
+  return { approved, allowedByFile };
+}
+
+function validateSnapshot(before, after) {
   if (before.root !== after.root || before.head !== after.head || !before.files ||
       typeof before.files !== "object" || Array.isArray(before.files)) {
     throw new Error("Use a snapshot from the same worktree and HEAD, before committing the change");
   }
+}
+
+async function collectSymbolViolations(after, before, restrictedFiles, allowedByFile) {
+  if (!restrictedFiles.length) return [];
+  const distSymbols = new URL("../dist/src/symbol-ranges.js", import.meta.url);
+  const { parseUnifiedDiffChangedLines, checkSymbolScopeViolations } = await import(existsSync(distSymbols) ? distSymbols.href : "../src/symbol-ranges.ts");
+  const lines = new Map();
+  for (const file of restrictedFiles) lines.set(file, await taskLines(before, after, file, parseUnifiedDiffChangedLines));
+  const restrictedApprovals = new Map(restrictedFiles.map(file => [file, allowedByFile.get(file)]));
+  return checkSymbolScopeViolations(after.root, lines, restrictedApprovals);
+}
+
+async function main([action, ...args]) {
+  if (action === "affected") return affected(args);
+  if (action === "impact") return impact(args);
+  const [baselineFile, ...allowed] = args;
+  if (action === "snapshot" && baselineFile === undefined) {
+    console.log(JSON.stringify(await snapshot(process.cwd())));
+    return;
+  }
+  if (action !== "check" || !baselineFile) {
+    throw new Error("Usage: orange-peel-scope snapshot | check <snapshot.json> [file[#symbol] ...] | affected [--stdin] [--strict] [--quiet|-q] [--json|-j] [--symbol-wave] [--test-list <tests.json> [--coverage-map <map.json> [--coverage-function <name>]]] [--ignore-doc <path.md>] [--depth|-d <n>] [--explain] [file ...] | impact [--stdin] [--base <ref>] [--baseline] [--explain] [--markdown|-m] [--json|-j] [--depth|-d <n>] [--limit <n>] [file ...]");
+  }
+  const { approved, allowedByFile } = parseApprovals(allowed);
+  const before = JSON.parse(await readFile(baselineFile, "utf8"));
+  const after = await snapshot(process.cwd());
+  validateSnapshot(before, after);
   const paths = new Set([...Object.keys(before.files), ...Object.keys(after.files)]);
   const changed = [...paths].sort().filter(file => JSON.stringify(Object.hasOwn(before.files, file) ? before.files[file] : null) !==
     JSON.stringify(after.files[file] ?? null));
   const outOfScope = changed.filter(file => !approved.has(file) && !allowedByFile.has(file));
   const restrictedFiles = changed.filter(file => !approved.has(file) && allowedByFile.has(file));
-  let symbolViolations = [];
-  if (restrictedFiles.length) {
-    const diffText = git(after.root, "diff", "-U0", "HEAD", "--", ...restrictedFiles);
-    const distSymbols = new URL("../dist/src/symbol-ranges.js", import.meta.url);
-    const { checkSymbolScopeViolations } = await import(existsSync(distSymbols) ? distSymbols.href : "../src/symbol-ranges.ts");
-    const restrictedApprovals = new Map(restrictedFiles.map(file => [file, allowedByFile.get(file)]));
-    symbolViolations = await checkSymbolScopeViolations(after.root, diffText, restrictedApprovals);
-  }
+  const symbolViolations = await collectSymbolViolations(after, before, restrictedFiles, allowedByFile);
   const report = symbolViolations.length ? { changed, outOfScope, symbolViolations } : { changed, outOfScope };
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = outOfScope.length || symbolViolations.length ? 1 : 0;

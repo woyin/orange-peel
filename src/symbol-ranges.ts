@@ -76,16 +76,83 @@ function pythonRanges(text: string, name: string, escapedName: string): SymbolRa
   return ranges;
 }
 
+function maskLiterals(text: string, literals: ArrayLike<number | boolean>): string {
+  return text.split("").map((char, index) => {
+    if (!literals[index] || char === "\n" || char === "\r") return char;
+    return literals[index - 1] ? " " : "~";
+  }).join("");
+}
+
+function declarationPattern(lang: string, js: boolean, symbol: string): string | null {
+  if (js) return `\\b(?:async\\s+)?function\\s+${symbol}\\s*(?=[(<])`;
+  if (lang === "Go") return `\\b(?:func\\s*(?:\\([^)]*\\)\\s*)?${symbol}\\s*(?=\\()|type\\s+${symbol}\\s+(?:struct|interface)\\b)`;
+  if (lang === "Rust") return `\\b(?:(?:pub(?:\\([^)]*\\))?\\s+)?(?:(?:async\\s+)?fn\\s+${symbol}|(?:struct|enum|trait)\\s+${symbol})|impl\\b(?=[^{;]*(?<![\\w$])${symbol}))`;
+  return null;
+}
+
+function collectClassMethods(code: string, js: boolean, lang: string, symbolName: string, symbol: string,
+  ends: Map<number, number>, parents: Map<number, number | undefined>, classPattern: RegExp,
+  bodyStart: (from: number) => number, record: (start: number, end: number) => void) {
+  if (!js && lang !== "Java") return;
+  const classBodies = new Set<number>();
+  for (const match of code.matchAll(classPattern)) {
+    const open = bodyStart(match.index + match[0].length);
+    if (!ends.has(open)) continue;
+    classBodies.add(open);
+    if (match[1] === symbolName) record(match.index, ends.get(open)!);
+  }
+  const method = new RegExp(`(?<![\\w$.])${symbol}\\s*\\(`, "g");
+  for (const match of code.matchAll(method)) {
+    const open = match.index + match[0].length - 1;
+    const parent = parents.get(open);
+    if (parent === undefined || !classBodies.has(parent)) continue;
+    const close = ends.get(open);
+    if (close === undefined) continue;
+    const suffix = js ? /^\s*(?:\{|:)/ : /^\s*(?:\{|throws\b)/;
+    if (!suffix.test(code.slice(close + 1))) continue;
+    const body = bodyStart(close + 1);
+    const end = ends.get(body);
+    if (end !== undefined) record(match.index, end);
+  }
+}
+
+function collectArrowBindings(code: string, js: boolean, symbol: string, ends: Map<number, number>,
+  bodyStart: (from: number) => number, record: (start: number, end: number) => void) {
+  if (!js) return;
+  const binding = new RegExp(`\\b(?:const|let|var)\\s+${symbol}\\s*=\\s*(?:async\\s+)?`, "g");
+  for (const match of code.matchAll(binding)) {
+    const from = match.index + match[0].length;
+    if (/^function\b/.test(code.slice(from))) {
+      const open = bodyStart(from);
+      const end = ends.get(open);
+      if (end !== undefined) record(match.index, end);
+      continue;
+    }
+    const paramsEnd = code[from] === "(" ? ends.get(from) : undefined;
+    const arrow = (paramsEnd === undefined ? /^[\w$]+\s*=>\s*/ : /^\s*=>\s*/)
+      .exec(code.slice(paramsEnd === undefined ? from : paramsEnd + 1));
+    if (!arrow) continue;
+    const expression = (paramsEnd === undefined ? from : paramsEnd + 1) + arrow[0].length;
+    if (code[expression] === "{") {
+      const end = ends.get(expression);
+      if (end !== undefined) record(match.index, end);
+      continue;
+    }
+    let end = expression;
+    while (end < code.length && !";\r\n}".includes(code[end])) {
+      end = (ends.get(end) ?? end) + 1;
+    }
+    record(match.index, end);
+  }
+}
+
 export function findSymbolRanges(source: string, language: string, symbolName: string): SymbolRange[] {
   const lang = languageNames.get(language.toLowerCase());
   if (!lang || !symbolName) return [];
   const name = symbolName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const { text, literals } = stripComments(source, lang);
   // Keep one placeholder per literal so expression boundaries and Python indentation survive.
-  const code = text.split("").map((char, index) => {
-    if (!literals[index] || char === "\n" || char === "\r") return char;
-    return literals[index - 1] ? " " : "~";
-  }).join("");
+  const code = maskLiterals(text, literals);
   if (lang === "Python") return pythonRanges(code, symbolName, name);
 
   const { ends, parents } = delimiters(code);
@@ -117,63 +184,16 @@ export function findSymbolRanges(source: string, language: string, symbolName: s
     if (end !== undefined) record(start, end);
   }
 
-  if (js || lang === "Java") {
-    const classBodies = new Set<number>();
-    for (const match of code.matchAll(classPattern)) {
-      const open = bodyStart(match.index + match[0].length);
-      if (!ends.has(open)) continue;
-      classBodies.add(open);
-      if (match[1] === symbolName) recordBody(match.index, open);
-    }
-    const method = new RegExp(`(?<![\\w$.])${symbol}\\s*\\(`, "g");
-    for (const match of code.matchAll(method)) {
-      const open = match.index + match[0].length - 1;
-      const parent = parents.get(open);
-      if (parent === undefined || !classBodies.has(parent)) continue;
-      const close = ends.get(open);
-      if (close === undefined) continue;
-      const suffix = js ? /^\s*(?:\{|:)/ : /^\s*(?:\{|throws\b)/;
-      if (suffix.test(code.slice(close + 1))) recordBody(match.index, bodyStart(close + 1));
-    }
-  }
+  collectClassMethods(code, js, lang, symbolName, symbol, ends, parents, classPattern, bodyStart, record);
 
-  const declarations = js
-    ? `\\b(?:async\\s+)?function\\s+${symbol}\\s*(?=[(<])`
-    : lang === "Go"
-      ? `\\b(?:func\\s*(?:\\([^)]*\\)\\s*)?${symbol}\\s*(?=\\()|type\\s+${symbol}\\s+(?:struct|interface)\\b)`
-      : lang === "Rust"
-        ? `\\b(?:(?:pub(?:\\([^)]*\\))?\\s+)?(?:(?:async\\s+)?fn\\s+${symbol}|(?:struct|enum|trait)\\s+${symbol})|impl\\b(?=[^{;]*(?<![\\w$])${symbol}))`
-        : null;
+  const declarations = declarationPattern(lang, js, symbol);
   if (declarations) {
     for (const match of code.matchAll(new RegExp(declarations, "g"))) {
       recordBody(match.index, bodyStart(match.index + match[0].length));
     }
   }
 
-  if (js) {
-    const binding = new RegExp(`\\b(?:const|let|var)\\s+${symbol}\\s*=\\s*(?:async\\s+)?`, "g");
-    for (const match of code.matchAll(binding)) {
-      const from = match.index + match[0].length;
-      if (/^function\b/.test(code.slice(from))) {
-        recordBody(match.index, bodyStart(from));
-        continue;
-      }
-      const paramsEnd = code[from] === "(" ? ends.get(from) : undefined;
-      const arrow = (paramsEnd === undefined ? /^[\w$]+\s*=>\s*/ : /^\s*=>\s*/)
-        .exec(code.slice(paramsEnd === undefined ? from : paramsEnd + 1));
-      if (!arrow) continue;
-      const expression = (paramsEnd === undefined ? from : paramsEnd + 1) + arrow[0].length;
-      if (code[expression] === "{") {
-        recordBody(match.index, expression);
-        continue;
-      }
-      let end = expression;
-      while (end < code.length && !";\r\n}".includes(code[end])) {
-        end = (ends.get(end) ?? end) + 1;
-      }
-      record(match.index, end);
-    }
-  }
+  collectArrowBindings(code, js, symbol, ends, bodyStart, record);
   return [...ranges.values()].sort((a, b) => a.startLine - b.startLine);
 }
 
@@ -186,54 +206,72 @@ function diffPath(header: string): string {
     value.length === 3 ? String.fromCharCode(parseInt(value, 8)) : escapes.get(value) ?? value), "latin1").toString("utf8");
 }
 
-export function parseUnifiedDiffChangedLines(diffText: string): Map<string, number[]> {
-  const changed = new Map<string, Set<number>>();
-  let file: string | undefined;
-  let oldPath: string | undefined;
-  let oldRemaining = 0;
-  let newRemaining = 0;
-  for (const line of diffText.split(/\r?\n/)) {
-    if (oldRemaining || newRemaining) {
-      const prefix = line[0];
-      if (prefix === "-" || prefix === "+" || prefix === " ") {
-        if (prefix !== "+") oldRemaining--;
-        if (prefix !== "-") newRemaining--;
-        continue;
-      }
-      if (prefix === "\\") continue;
-      oldRemaining = 0;
-      newRemaining = 0;
-    }
-    if (line.startsWith("diff --git ")) {
-      file = undefined;
-      oldPath = undefined;
-    } else if (line.startsWith("--- ")) {
-      const previous = diffPath(line.slice(4));
-      oldPath = previous.startsWith("a/") ? previous.slice(2) : undefined;
-    } else if (line.startsWith("+++ ")) {
-      const current = diffPath(line.slice(4));
-      file = current.startsWith("b/") ? current.slice(2) : current === "/dev/null" ? oldPath : undefined;
-    } else if (file) {
-      const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (!hunk) continue;
-      oldRemaining = Number(hunk[1] ?? 1);
-      const start = Number(hunk[2]);
-      newRemaining = Number(hunk[3] ?? 1);
-      const lines = changed.get(file) ?? new Set<number>();
-      if (newRemaining === 0) lines.add(Math.max(1, start));
-      for (let i = 0; i < newRemaining; i++) lines.add(start + i);
-      changed.set(file, lines);
-    }
+interface DiffParseState {
+  changed: Map<string, Set<number>>;
+  file: string | undefined;
+  oldPath: string | undefined;
+  oldRemaining: number;
+  newRemaining: number;
+}
+
+function consumeHunkLine(line: string, state: DiffParseState): boolean {
+  if (!state.oldRemaining && !state.newRemaining) return false;
+  const prefix = line[0];
+  if (prefix === "-" || prefix === "+" || prefix === " ") {
+    if (prefix !== "+") state.oldRemaining--;
+    if (prefix !== "-") state.newRemaining--;
+    return true;
   }
-  return new Map([...changed].map(([file, lines]) => [file, [...lines].sort((a, b) => a - b)]));
+  if (prefix === "\\") return true;
+  state.oldRemaining = 0;
+  state.newRemaining = 0;
+  return false;
+}
+
+function recordHunk(lines: Set<number>, start: number, count: number): void {
+  if (count === 0) lines.add(Math.max(1, start));
+  for (let i = 0; i < count; i++) lines.add(start + i);
+}
+
+function applyHeaderLine(line: string, state: DiffParseState): void {
+  if (line.startsWith("diff --git ")) {
+    state.file = undefined;
+    state.oldPath = undefined;
+  } else if (line.startsWith("--- ")) {
+    const previous = diffPath(line.slice(4));
+    state.oldPath = previous.startsWith("a/") ? previous.slice(2) : undefined;
+  } else if (line.startsWith("+++ ")) {
+    const current = diffPath(line.slice(4));
+    state.file = current.startsWith("b/") ? current.slice(2) : current === "/dev/null" ? state.oldPath : undefined;
+  }
+}
+
+export function parseUnifiedDiffChangedLines(diffText: string): Map<string, number[]> {
+  const state: DiffParseState = { changed: new Map(), file: undefined, oldPath: undefined, oldRemaining: 0, newRemaining: 0 };
+  for (const line of diffText.split(/\r?\n/)) {
+    if (consumeHunkLine(line, state)) continue;
+    if (line.startsWith("diff --git ") || line.startsWith("--- ") || line.startsWith("+++ ")) {
+      applyHeaderLine(line, state);
+      continue;
+    }
+    if (!state.file) continue;
+    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!hunk) continue;
+    state.oldRemaining = Number(hunk[1] ?? 1);
+    state.newRemaining = Number(hunk[3] ?? 1);
+    const lines = state.changed.get(state.file) ?? new Set<number>();
+    recordHunk(lines, Number(hunk[2]), state.newRemaining);
+    state.changed.set(state.file, lines);
+  }
+  return new Map([...state.changed].map(([file, lines]) => [file, [...lines].sort((a, b) => a - b)]));
 }
 
 export async function checkSymbolScopeViolations(
   root: string,
-  diffText: string,
+  diffText: string | Map<string, number[]>,
   allowedByFile: Map<string, string[]>,
 ): Promise<SymbolScopeViolation[]> {
-  const changed = parseUnifiedDiffChangedLines(diffText);
+  const changed = typeof diffText === "string" ? parseUnifiedDiffChangedLines(diffText) : diffText;
   const violations: SymbolScopeViolation[] = [];
   for (const [file, allowedSymbols] of allowedByFile) {
     const lines = changed.get(file);

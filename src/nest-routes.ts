@@ -68,13 +68,38 @@ function regexAllowed(previous: string): boolean {
  * keeping every offset and newline. Braces and parentheses inside those regions
  * therefore never affect structural matching.
  */
+function blankChars(chars: string[], from: number, to: number): void {
+  for (let i = from; i < to; i++) {
+    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+  }
+}
+
+function quotedEnd(source: string, start: number, quote: string): number {
+  let i = start + 1;
+  while (i < source.length) {
+    if (source[i] === "\\") { i += 2; continue; }
+    if (source[i] === quote) return i + 1;
+    i++;
+  }
+  return i;
+}
+
+function regexEnd(source: string, start: number): number {
+  let i = start + 1;
+  let inClass = false;
+  while (i < source.length) {
+    if (source[i] === "\\") { i += 2; continue; }
+    if (source[i] === "[") inClass = true;
+    else if (source[i] === "]") inClass = false;
+    else if (source[i] === "/" && !inClass) return i + 1;
+    else if (source[i] === "\n") break;
+    i++;
+  }
+  return i;
+}
+
 function maskTypeScript(source: string): string {
   const chars = source.split("");
-  const blank = (from: number, to: number) => {
-    for (let i = from; i < to; i++) {
-      if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
-    }
-  };
   let previous = "";
   let i = 0;
   while (i < source.length) {
@@ -82,55 +107,28 @@ function maskTypeScript(source: string): string {
     if (char === "/" && source[i + 1] === "/") {
       let stop = source.indexOf("\n", i);
       if (stop < 0) stop = source.length;
-      blank(i, stop);
+      blankChars(chars, i, stop);
       i = stop;
       continue;
     }
     if (char === "/" && source[i + 1] === "*") {
       const close = source.indexOf("*/", i + 2);
       const stop = close < 0 ? source.length : close + 2;
-      blank(i, stop);
+      blankChars(chars, i, stop);
       i = stop;
       continue;
     }
-    if (char === '"' || char === "'" || char === "`") {
+    if (char === '"' || char === "'" || char === "\u0060") {
       const start = i;
-      i++;
-      while (i < source.length) {
-        if (source[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (source[i] === char) {
-          i++;
-          break;
-        }
-        i++;
-      }
-      blank(start, i);
+      i = quotedEnd(source, start, char);
+      blankChars(chars, start, i);
       previous = char;
       continue;
     }
     if (char === "/" && regexAllowed(previous)) {
       const start = i;
-      let inClass = false;
-      i++;
-      while (i < source.length) {
-        if (source[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (source[i] === "[") inClass = true;
-        else if (source[i] === "]") inClass = false;
-        else if (source[i] === "/" && !inClass) {
-          i++;
-          break;
-        } else if (source[i] === "\n") {
-          break;
-        }
-        i++;
-      }
-      blank(start, i);
+      i = regexEnd(source, i);
+      blankChars(chars, start, i);
       previous = "/";
       continue;
     }

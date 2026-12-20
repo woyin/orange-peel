@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   formatAblationMarkdown,
   gradeExpectations,
@@ -105,4 +110,206 @@ test("formatAblationMarkdown sums cases per repo and across repos in arm order",
     "| repo-b | 2 → 3 → 4 | 4 → 6 → 8 | 6 → 9 → 12 | 8 → 12 → 16 | 10 → 15 → 20 | 0.20 → 0.30 → 0.40 |",
     "| Total | 6 → 9 → 12 | 12 → 18 → 24 | 18 → 27 → 36 | 24 → 36 → 48 | 30 → 45 → 60 | 0.60 → 0.90 → 1.20 |",
   ].join("\n"));
+});
+
+const RUNNER = fileURLToPath(new URL("../docs/benchmarks/run-ablation.mjs", import.meta.url));
+
+const FAKE_PI_SOURCE = String.raw`#!/usr/bin/env node
+const { appendFileSync, existsSync, readFileSync, readdirSync } = require("node:fs");
+const path = require("node:path");
+const args = process.argv.slice(2);
+const outputPath = process.env.FAKE_PI_OUTPUT;
+const partialPath = process.env.FAKE_PI_PARTIAL;
+const outputDir = outputPath ? path.dirname(outputPath) : "";
+const files = outputDir && existsSync(outputDir) ? readdirSync(outputDir).sort() : [];
+const partialExists = Boolean(partialPath && existsSync(partialPath));
+const record = {
+  args,
+  cwd: process.cwd(),
+  files,
+  finalExists: Boolean(outputPath && existsSync(outputPath)),
+  partialExists,
+  partial: partialExists ? JSON.parse(readFileSync(partialPath, "utf8")) : null,
+};
+appendFileSync(process.env.FAKE_PI_LOG, JSON.stringify(record) + "\n");
+const invocation = readFileSync(process.env.FAKE_PI_LOG, "utf8").trim().split("\n").filter(Boolean).length;
+if (process.env.FAKE_PI_KILL_ON === String(invocation)) {
+  process.kill(process.ppid, "SIGKILL");
+  process.exit(0);
+}
+const answer = process.env.FAKE_PI_ANSWER || JSON.stringify({ answer: "ok" });
+process.stdout.write(JSON.stringify({
+  type: "message_end",
+  message: {
+    role: "assistant",
+    stopReason: "stop",
+    usage: { input: 2, output: 1, cacheRead: 0, cacheWrite: 0 },
+    content: [{ type: "text", text: answer }],
+  },
+}) + "\n");
+`;
+
+async function makeFixture(t: test.TestContext) {
+  const root = await mkdtemp(path.join(tmpdir(), "orange-peel-ablation-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const bin = path.join(root, "bin");
+  const repoA = path.join(root, "repo-a");
+  const repoB = path.join(root, "repo-b");
+  await Promise.all([
+    mkdir(bin, { recursive: true }),
+    mkdir(repoA, { recursive: true }),
+    mkdir(repoB, { recursive: true }),
+  ]);
+  const fakePi = path.join(bin, "pi");
+  await writeFile(fakePi, FAKE_PI_SOURCE, { mode: 0o755 });
+  await chmod(fakePi, 0o755);
+  const baseExt = path.join(root, "base-ext.ts");
+  const baselineExt = path.join(root, "baseline-ext.ts");
+  const candidateExt = path.join(root, "candidate-ext.ts");
+  await Promise.all([baseExt, baselineExt, candidateExt].map(file => writeFile(file, "// fake extension\n")));
+  const outputPath = path.join(root, "out", "results.json");
+  const partialPath = `${outputPath}.partial`;
+  const logPath = path.join(root, "pi-calls.jsonl");
+  const config = {
+    model: "fake/test-model",
+    baselineExt,
+    candidateExt,
+    baseExtensions: [baseExt],
+    thinking: "low",
+    outputPath,
+    cases: [
+      { id: "case-a", repo: "repo-a", cwd: repoA, prompt: "Return only one JSON object.", expected: { answer: { type: "exact", value: "ok" } } },
+      { id: "case-b", repo: "repo-b", cwd: repoB, prompt: "Return only one JSON object.", expected: { answer: { type: "exact", value: "ok" } } },
+    ],
+  };
+  const env = () => ({
+    ...process.env,
+    PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+    FAKE_PI_LOG: logPath,
+    FAKE_PI_OUTPUT: outputPath,
+    FAKE_PI_PARTIAL: partialPath,
+  });
+  const writeConfig = async (value: unknown) => {
+    const file = path.join(root, "config.json");
+    await writeFile(file, JSON.stringify(value, null, 2) + "\n");
+    return file;
+  };
+  return { root, outputPath, partialPath, logPath, config, env, writeConfig };
+}
+
+function runNode(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) {
+  return new Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }>(resolve => {
+    const child = spawn(process.execPath, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", chunk => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+    const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
+    child.once("error", error => {
+      clearTimeout(timer);
+      resolve({ code: null, signal: null, stdout, stderr: stderr + String(error) });
+    });
+    child.once("close", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal, stdout, stderr });
+    });
+  });
+}
+
+async function readCalls(logPath: string) {
+  try {
+    return (await readFile(logPath, "utf8")).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+test("run-ablation validates the complete config and grading before spawning pi", async t => {
+  const fixture = await makeFixture(t);
+  const variants: Array<[string, (config: any) => void]> = [
+    ["missing repo", config => { delete config.cases[1].repo; }],
+    ["missing repo directory", config => { config.cases[1].cwd = path.join(fixture.root, "missing-repo"); }],
+    ["invalid expectation", config => { config.cases[0].expected.answer = { type: "unknown" }; }],
+    ["missing exact value", config => { delete config.cases[1].expected.answer.value; }],
+    ["invalid set", config => { config.cases[1].expected.answer = { type: "set", values: [1] }; }],
+    ["invalid output", config => { config.outputPath = fixture.root; }],
+    ["missing extension", config => { config.baselineExt = path.join(fixture.root, "missing.ts"); }],
+  ];
+  for (const [name, mutate] of variants) {
+    await rm(path.dirname(fixture.outputPath), { recursive: true, force: true });
+    await rm(fixture.logPath, { force: true });
+    const config = structuredClone(fixture.config);
+    mutate(config);
+    const result = await runNode([RUNNER, await fixture.writeConfig(config)], { cwd: fixture.root, env: fixture.env() });
+    assert.notEqual(result.code, 0, name);
+    assert.deepEqual(await readCalls(fixture.logPath), [], `${name}: no pi invocation is allowed`);
+    await assert.rejects(readFile(fixture.outputPath, "utf8"), undefined, `${name}: final output must not exist`);
+    await assert.rejects(readFile(fixture.partialPath, "utf8"), undefined, `${name}: partial output must not exist`);
+  }
+});
+
+test("run-ablation persists {config, results} per arm and removes the partial on success", async t => {
+  const fixture = await makeFixture(t);
+  const result = await runNode([RUNNER, await fixture.writeConfig(fixture.config)], { cwd: fixture.root, env: fixture.env() });
+  assert.equal(result.code, 0, result.stderr);
+  const calls = await readCalls(fixture.logPath);
+  assert.equal(calls.length, 6);
+  for (const [index, call] of calls.entries()) {
+    assert.equal(call.finalExists, false, `call ${index + 1}: final output must wait for every arm`);
+    if (index === 0) {
+      assert.equal(call.partialExists, false, "no partial exists before the first arm finishes");
+      continue;
+    }
+    assert.equal(call.partialExists, true, `call ${index + 1}: the previous arm must be persisted`);
+    assert.deepEqual(call.partial.config, fixture.config, `call ${index + 1}: partial config`);
+    assert.ok(Array.isArray(call.partial.results), `call ${index + 1}: partial results array`);
+  }
+  const beforeSecondCase = calls[3].partial;
+  assert.ok(beforeSecondCase.results.length >= 1, "the first case must be present before the second case starts");
+  assert.match(JSON.stringify(beforeSecondCase.results), /"noExt"/);
+  assert.ok(calls[0].args.includes("read,grep,find,ls"), "the native tool arm must stay comparable");
+  assert.ok(!calls[0].args.includes(fixture.config.baselineExt));
+  assert.ok(!calls[0].args.includes(fixture.config.candidateExt));
+  assert.ok(calls[1].args.includes(fixture.config.baselineExt));
+  assert.ok(calls[2].args.includes(fixture.config.candidateExt));
+  const finalText = await readFile(fixture.outputPath, "utf8");
+  assert.ok(finalText.endsWith("\n"));
+  const final = JSON.parse(finalText);
+  assert.deepEqual(Object.keys(final), ["config", "results"]);
+  assert.deepEqual(final.config, fixture.config);
+  assert.equal(final.results.length, 2);
+  for (const [index, caseConfig] of fixture.config.cases.entries()) {
+    const row = final.results[index];
+    assert.equal(row.id, caseConfig.id);
+    assert.equal(row.repo, caseConfig.repo);
+    assert.deepEqual(row.expected, caseConfig.expected);
+    for (const arm of ["noExt", "baseline", "candidate"]) {
+      assert.equal(row[arm].score, 1, `${caseConfig.id} ${arm} score`);
+      assert.equal(row[arm].code, 0, `${caseConfig.id} ${arm} exit code`);
+      assert.equal(row[arm].grade.passed, 1, `${caseConfig.id} ${arm} grade`);
+      assert.equal(row[arm].answer.answer, "ok", `${caseConfig.id} ${arm} answer`);
+    }
+  }
+  assert.equal(result.stdout, formatAblationMarkdown(final.results) + "\n");
+  await assert.rejects(readFile(fixture.partialPath, "utf8"), undefined, "the partial is removed after success");
+  assert.deepEqual(await readdir(path.dirname(fixture.outputPath)), ["results.json"]);
+});
+
+test("run-ablation keeps the per-arm partial when the run is interrupted", async t => {
+  const fixture = await makeFixture(t);
+  const result = await runNode([RUNNER, await fixture.writeConfig(fixture.config)], {
+    cwd: fixture.root,
+    env: { ...fixture.env(), FAKE_PI_KILL_ON: "2" },
+  });
+  assert.notEqual(result.code, 0);
+  const partial = JSON.parse(await readFile(fixture.partialPath, "utf8"));
+  assert.deepEqual(partial.config, fixture.config);
+  assert.equal(partial.results.length, 1);
+  assert.equal(partial.results[0].noExt.score, 1);
+  assert.equal(Object.hasOwn(partial.results[0], "baseline"), false);
+  const retry = await runNode([RUNNER, await fixture.writeConfig(fixture.config)], { cwd: fixture.root, env: fixture.env() });
+  assert.notEqual(retry.code, 0);
+  assert.deepEqual(JSON.parse(await readFile(fixture.partialPath, "utf8")), partial);
+  await assert.rejects(readFile(fixture.outputPath, "utf8"), undefined, "the final output must not exist after an interruption");
 });

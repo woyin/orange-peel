@@ -172,72 +172,85 @@ function toolResult(text: string, isError = false) {
   return isError ? { content, isError: true } : { content };
 }
 
-async function runTool(indexer: ProjectIndexer, name: string, args: Record<string, unknown>): Promise<ReturnType<typeof toolResult>> {
-  if (name === "index_refresh") {
-    const stats = await indexer.refresh(Boolean(args.force));
-    return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
-  }
+type ToolArgs = Record<string, unknown>;
+const stringArg = (args: ToolArgs, key: string, fallback = "") => typeof args[key] === "string" ? args[key] as string : fallback;
+const optionalString = (args: ToolArgs, key: string) => typeof args[key] === "string" ? args[key] as string : undefined;
+const numberArg = (args: ToolArgs, key: string) => typeof args[key] === "number" ? args[key] as number : undefined;
+const booleanArg = (args: ToolArgs, key: string) => typeof args[key] === "boolean" ? args[key] as boolean : undefined;
 
-  if (name === "index_change_scope") {
-    return toolResult(JSON.stringify(await suggestChangeScope(indexer, args), null, 2));
-  }
+function healthArgs(args: ToolArgs) {
+  return {
+    maxLines: numberArg(args, "maxLines"),
+    topFanIn: numberArg(args, "topFanIn"),
+    includeTests: booleanArg(args, "includeTests"),
+    maxCycles: numberArg(args, "maxCycles"),
+  };
+}
 
-  // Route queries and flow tracing refresh the index themselves.
-  if (name !== "index_routes" && name !== "index_flow") await indexer.refresh(false);
+function folderArgs(args: ToolArgs) {
+  return {
+    offset: numberArg(args, "offset"),
+    limit: numberArg(args, "limit"),
+    maxChars: numberArg(args, "maxChars"),
+    includeTests: booleanArg(args, "includeTests"),
+  };
+}
+
+function flowArgs(args: ToolArgs) {
+  return {
+    from: stringArg(args, "from"),
+    to: stringArg(args, "to"),
+    maxPaths: numberArg(args, "maxPaths"),
+    maxDepth: numberArg(args, "maxDepth"),
+  };
+}
+
+function refsArgs(args: ToolArgs) {
+  return {
+    kind: args.kind === "implementations" ? "implementations" as const : "references" as const,
+    receiver: optionalString(args, "receiver"),
+  };
+}
+
+async function routeTool(indexer: ProjectIndexer, name: string, args: ToolArgs): Promise<ReturnType<typeof toolResult>> {
   switch (name) {
-    case "index_health": {
-      const report = await analyzeHealth(indexer, {
-        maxLines: typeof args.maxLines === "number" ? args.maxLines : undefined,
-        topFanIn: typeof args.topFanIn === "number" ? args.topFanIn : undefined,
-        includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
-        maxCycles: typeof args.maxCycles === "number" ? args.maxCycles : undefined,
-      });
-      return toolResult(formatHealth(report));
-    }
-    case "index_overview": {
-      const maxChars = typeof args.maxChars === "number" ? args.maxChars : undefined;
-      return toolResult(formatOverview(indexer, maxChars));
-    }
-    case "index_folder": {
-      const folderPath = typeof args.path === "string" ? args.path : ".";
-      const options = {
-        offset: typeof args.offset === "number" ? args.offset : undefined,
-        limit: typeof args.limit === "number" ? args.limit : undefined,
-        maxChars: typeof args.maxChars === "number" ? args.maxChars : undefined,
-        includeTests: typeof args.includeTests === "boolean" ? args.includeTests : undefined,
-      };
-      return toolResult(formatFolder(indexer, folderPath, options));
-    }
+    case "index_health":
+      return toolResult(formatHealth(await analyzeHealth(indexer, healthArgs(args))));
+    case "index_overview":
+      return toolResult(formatOverview(indexer, numberArg(args, "maxChars")));
+    case "index_folder":
+      return toolResult(formatFolder(indexer, stringArg(args, "path", "."), folderArgs(args)));
     case "index_deps": {
-      const targetPath = typeof args.path === "string" ? args.path : "";
       const dir = args.direction === "imports" || args.direction === "importedBy" ? args.direction : "both";
-      return toolResult(formatDeps(indexer, targetPath, dir));
+      return toolResult(formatDeps(indexer, stringArg(args, "path"), dir));
     }
-    case "index_flow": {
-      return toolResult(formatFlow(await traceFlow(indexer, {
-        from: typeof args.from === "string" ? args.from : "",
-        to: typeof args.to === "string" ? args.to : "",
-        maxPaths: typeof args.maxPaths === "number" ? args.maxPaths : undefined,
-        maxDepth: typeof args.maxDepth === "number" ? args.maxDepth : undefined,
-      })));
-    }
+    case "index_flow":
+      return toolResult(formatFlow(await traceFlow(indexer, flowArgs(args))));
     case "index_routes": {
-      const target = typeof args.path === "string" ? args.path : "";
-      const method = typeof args.method === "string" ? args.method : undefined;
+      const target = stringArg(args, "path");
+      const method = optionalString(args, "method");
       const routes = await indexer.getRoutes(target, method);
       const clients = await findRouteClients(indexer, target, method);
       return toolResult(formatRoutes(target, routes, clients));
     }
-    case "index_refs": {
-      const result = await indexer.getReferences(typeof args.path === "string" ? args.path : "", typeof args.symbol === "string" ? args.symbol : "", {
-        kind: args.kind === "implementations" ? "implementations" : "references",
-        receiver: typeof args.receiver === "string" ? args.receiver : undefined,
-      });
-      return toolResult(formatRefs(result));
-    }
+    case "index_refs":
+      return toolResult(formatRefs(await indexer.getReferences(stringArg(args, "path"), stringArg(args, "symbol"), refsArgs(args))));
     default:
       return toolResult(`Unknown tool: ${name}`, true);
   }
+}
+
+async function runTool(indexer: ProjectIndexer, name: string, args: ToolArgs): Promise<ReturnType<typeof toolResult>> {
+  if (name === "index_refresh") {
+    const stats = await indexer.refresh(Boolean(args.force));
+    return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
+  }
+  if (name === "index_change_scope") {
+    return toolResult(JSON.stringify(await suggestChangeScope(indexer, args), null, 2));
+  }
+  // Route queries and flow tracing refresh the index themselves.
+  if (name !== "index_routes" && name !== "index_flow") await indexer.refresh(false);
+  return routeTool(indexer, name, args);
 }
 
 export function createMcpHandler(defaultCwd = process.cwd()) {

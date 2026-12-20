@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { access, constants, lstat, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -160,18 +161,83 @@ async function runArm(config, benchmarkCase, arm) {
   return { ...stats, elapsedSec, code, signal, error, stderr, answer, grade, score: grade.passed };
 }
 
+const text = value => typeof value === "string" && value.trim() !== "" && !value.includes("\0");
+const scalar = value => value === null || ["boolean", "string", "number"].includes(typeof value);
+const record = value => value && typeof value === "object" && !Array.isArray(value);
+
+function validExpectation(spec) {
+  if (!record(spec) || (spec.normalizePath !== undefined && typeof spec.normalizePath !== "boolean")) return false;
+  if (spec.type === "exact") return scalar(spec.value);
+  if (!Array.isArray(spec.values)) return false;
+  if (spec.type === "set") return spec.values.every(value => typeof value === "string");
+  return spec.type === "oneOf" && spec.values.length > 0 && spec.values.every(scalar);
+}
+
+async function preflight(config) {
+  for (const key of ["model", "outputPath", "baselineExt", "candidateExt"]) {
+    if (!text(config?.[key])) throw new Error(`Expected non-empty ${key}`);
+  }
+  for (const key of ["baselineTools", "candidateTools", "baseExtensions"]) {
+    const value = config[key];
+    if (value === undefined || (key !== "baseExtensions" && text(value))) continue;
+    if (!Array.isArray(value) || !value.every(text)) throw new Error(`Invalid ${key}`);
+  }
+  for (const key of ["thinking", "gatewaysExt"]) {
+    if (config[key] !== undefined && !text(config[key])) throw new Error(`Invalid ${key}`);
+  }
+  for (const ext of [...resolveBaseExtensions(config), config.baselineExt, config.candidateExt]) {
+    await stat(ext);
+  }
+  if (!Array.isArray(config.cases) || !config.cases.length) throw new Error("Expected at least one case");
+  for (const [i, item] of config.cases.entries()) {
+    for (const key of ["repo", "cwd", "prompt"]) {
+      if (!text(item?.[key])) throw new Error(`Invalid cases[${i}].${key}`);
+    }
+    if (!(await stat(item.cwd)).isDirectory()) throw new Error(`Invalid cases[${i}].cwd`);
+    if (!record(item.expected) || !Object.keys(item.expected).length) throw new Error(`Invalid cases[${i}].expected`);
+    for (const [key, spec] of Object.entries(item.expected)) {
+      if (!validExpectation(spec)) throw new Error(`Invalid cases[${i}].expected.${key}`);
+    }
+  }
+}
+
+async function checkpoint(file, data) {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, JSON.stringify(data, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    await rename(temp, file);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
 async function main(configFile) {
   const config = JSON.parse(await readFile(configFile, "utf8"));
+  await preflight(config);
+  const outputPath = path.resolve(config.outputPath);
+  const partial = `${outputPath}.partial`;
+  const directory = path.dirname(outputPath);
+  await mkdir(directory, { recursive: true });
+  await access(directory, constants.W_OK);
+  for (const file of [partial, outputPath]) {
+    const existing = await lstat(file).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (existing && (file === partial || !existing.isFile())) {
+      throw new Error(`Cannot replace ${file}. Preserve existing results and choose a new outputPath.`);
+    }
+  }
   const results = [];
   for (const benchmarkCase of config.cases) {
     const result = { ...benchmarkCase };
-    for (const arm of armNames) result[arm] = await runArm(config, benchmarkCase, arm);
     results.push(result);
+    for (const arm of armNames) {
+      result[arm] = await runArm(config, benchmarkCase, arm);
+      await checkpoint(partial, { config, results });
+    }
   }
   const markdown = formatAblationMarkdown(results);
-  const outputPath = path.resolve(config.outputPath);
-  await mkdir(path.dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, JSON.stringify({ config, results }, null, 2) + "\n");
+  await rename(partial, outputPath);
   console.log(markdown);
   if (results.some(result => armNames.some(arm => result[arm].code !== 0))) process.exitCode = 1;
 }

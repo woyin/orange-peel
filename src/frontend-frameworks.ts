@@ -194,6 +194,9 @@ function stripExtension(name: string): string {
   return index > 0 ? name.slice(0, index) : name;
 }
 
+// Route discovery treats only filename-marked tests and `__tests__` as tests. Unlike the
+// impact classifier in `health.ts`, it must not skip `/test` or `/tests` URL segments: a Next.js
+// page at `app/test/page.tsx` is a real route.
 function isTestFile(relative: string): boolean {
   const base = posix.basename(relative);
   return /\.(?:test|spec)\.[^.]+$/i.test(base) || relative.split("/").includes("__tests__");
@@ -543,26 +546,40 @@ async function nuxtServerRoutes(discovery: Discovery, projectRoot: string, files
   return routes;
 }
 
-async function svelteKitRoutes(discovery: Discovery, dir: string, files: string[], entries: Map<string, FileEntry>): Promise<FrameworkRoute[]> {
+function sveltePageKind(base: string): { kind: "page" | "api"; suffix: string } | undefined {
+  const head = base.split(".")[0];
+  const suffix = base.slice(head.length);
+  const page = head === "+page" || head.startsWith("+page@");
+  // A route page needs +page.svelte; +page.ts and +page.server.ts only load data for it.
+  const kind = page ? (suffix === ".svelte" ? "page" : undefined) : head === "+server" ? "api" : undefined;
+  return kind ? { kind, suffix } : undefined;
+}
+
+function sveltePriority(kind: "page" | "api", suffix: string): number {
+  return kind === "page" || suffix === ".ts" ? 0 : suffix === ".js" ? 1 : 9;
+}
+
+function collectSvelteRoutes(files: string[], dir: string): Map<string, { file: string; segments: string[]; kind: "page" | "api"; priority: number }> {
   const best = new Map<string, { file: string; segments: string[]; kind: "page" | "api"; priority: number }>();
   for (const file of files) {
     const relative = file.slice(dir.length + 1);
     const segments = relative.split("/");
     const base = segments.pop()!;
     if (!base.startsWith("+") || isDeclaration(relative)) continue;
-    const head = base.split(".")[0];
-    const suffix = base.slice(head.length);
-    const page = head === "+page" || head.startsWith("+page@");
-    // A route page needs +page.svelte; +page.ts and +page.server.ts only load data for it.
-    const kind = page ? (suffix === ".svelte" ? "page" : undefined) : head === "+server" ? "api" : undefined;
-    if (!kind) continue;
-    const priority = kind === "page" || suffix === ".ts" ? 0 : suffix === ".js" ? 1 : 9;
+    const parsed = sveltePageKind(base);
+    if (!parsed) continue;
+    const priority = sveltePriority(parsed.kind, parsed.suffix);
     if (priority > 1) continue;
     if (!segments.every(segment => routableSegment(segment, "sveltekit"))) continue;
-    const key = segments.join("/") + "|" + kind;
+    const key = segments.join("/") + "|" + parsed.kind;
     const current = best.get(key);
-    if (!current || priority < current.priority) best.set(key, { file, segments, kind, priority });
+    if (!current || priority < current.priority) best.set(key, { file, segments, kind: parsed.kind, priority });
   }
+  return best;
+}
+
+async function svelteKitRoutes(discovery: Discovery, dir: string, files: string[], entries: Map<string, FileEntry>): Promise<FrameworkRoute[]> {
+  const best = collectSvelteRoutes(files, dir);
   const routes: FrameworkRoute[] = [];
   for (const entry of best.values()) {
     const source = await discovery.source(entry.file);

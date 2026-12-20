@@ -38,12 +38,12 @@ export async function analyzeDiffImpact(
 export async function analyzeDiffSnapshot(
   indexer: ProjectIndexer,
   files: string[],
-  options?: { depth?: number; limit?: number; explain?: boolean },
+  options?: { depth?: number; limit?: number; explain?: boolean; baselineFiles?: ImpactGraph["files"] },
 ) {
   await indexer.refresh(false);
   const graph = createImpactGraph(indexer);
   const report = analyzeDiffImpactWithGraph(graph, files, options);
-  if (options?.explain) report.evidence = await explainImpact(indexer, graph, report);
+  if (options?.explain) report.evidence = await explainImpact(indexer, graph, report, options.baselineFiles);
   return { report, cyclicFiles: graph.cyclicFiles, cyclicFolders: graph.cyclicFolders };
 }
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -49,6 +49,20 @@ test("scope retries once and returns updated declaration and caller evidence", a
   assert.deepEqual(result.verify, [{ path: "caller.go", evidence: "Go reference candidate for target at line 4: func updated() { target() }" }]);
   assertFresh(result);
   assert.deepEqual(indexer.refreshCalls, [false, false]);
+});
+
+test("scope retries an equal-size rewrite after refresh even when mtime is restored", async t => {
+  const indexer = await fixture(t, async (root, attempt) => {
+    if (attempt !== 1) return;
+    const file = path.join(root, "caller.go");
+    await writeFile(file, "package scope\nfunc next() { target() }\n");
+    await utimes(file, 1700000000, 1700000000);
+  });
+  await utimes(path.join(indexer.root, "caller.go"), 1700000000, 1700000000);
+  const result = await suggestChangeScope(indexer, query);
+  assert.deepEqual(indexer.refreshCalls, [false, false]);
+  assertFresh(result);
+  assert.match(result.verify[0].evidence, /func next/);
 });
 
 test("scope warns when a caller disappears before Go reference extraction", async t => {

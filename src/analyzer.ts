@@ -9,6 +9,11 @@ const languages = new Map(Object.entries({
   ".rb": "Ruby", ".php": "PHP", ".swift": "Swift",
 }));
 
+/** JavaScript/TypeScript relative specifiers, including the parent shorthands `..` and `../`. */
+export function isRelativeModuleSpecifier(specifier: string): boolean {
+  return specifier === "." || specifier === ".." || specifier.startsWith("./") || specifier.startsWith("../");
+}
+
 export function languageForPath(filePath: string): string | undefined {
   return languages.get(extname(filePath).toLowerCase());
 }
@@ -44,31 +49,53 @@ function quotedLiteralEnd(source: string, start: number, language: string): numb
   return source.startsWith(quote, end) ? end + quote.length : end;
 }
 
-export function stripComments(source: string, language: string) {
+function blankRange(chars: string[], start: number, end: number): void {
+  for (let i = start; i < end; i++) {
+    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+  }
+}
+
+function isRustLifetime(source: string, index: number): boolean {
+  return /^'[A-Za-z_]\w*(?![\w'])/.test(source.slice(index));
+}
+
+function isDigitSeparator(source: string, index: number): boolean {
+  return /\d/.test(source[index - 1] ?? "") && /\d/.test(source[index + 1] ?? "");
+}
+
+function commentStart(source: string, i: number, language: string, nestedBlocks: boolean): { end: number } | undefined {
+  const char = source[i];
+  const next = source[i + 1];
   const hash = ["Python", "Ruby", "PHP"].includes(language);
   const slash = language !== "Python" && language !== "Ruby";
+  const line = slash && char === "/" && next === "/" || hash && char === "#" && !(language === "PHP" && next === "[");
+  const block = slash && char === "/" && next === "*";
+  if (!line && !block) return;
+  const end = block ? blockCommentEnd(source, i, nestedBlocks) : source.indexOf("\n", i);
+  return { end: end < 0 ? source.length : end };
+}
+
+function isQuoteStart(source: string, i: number, language: string): boolean {
+  const char = source[i];
+  if (char !== '"' && char !== "'" && char !== "`") return false;
+  // Rust lifetimes and numeric separators can also contain apostrophes.
+  if (char === "'" && language === "Rust" && isRustLifetime(source, i)) return false;
+  return !(char === "'" && isDigitSeparator(source, i));
+}
+
+export function stripComments(source: string, language: string) {
   const nestedBlocks = ["Rust", "Kotlin", "Swift"].includes(language);
   const literals = new Uint8Array(source.length);
   const chars = source.split("");
   let i = 0;
   while (i < source.length) {
-    const char = source[i];
-    const next = source[i + 1];
-    const line = slash && char === "/" && next === "/" ||
-      hash && char === "#" && !(language === "PHP" && next === "[");
-    const block = slash && char === "/" && next === "*";
-    if (line || block) {
-      const end = block ? blockCommentEnd(source, i, nestedBlocks) : source.indexOf("\n", i);
-      const stop = end < 0 ? source.length : end;
-      for (; i < stop; i++) {
-        if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
-      }
+    const comment = commentStart(source, i, language, nestedBlocks);
+    if (comment) {
+      blankRange(chars, i, comment.end);
+      i = comment.end;
       continue;
     }
-    // Rust lifetimes and numeric separators can also contain apostrophes.
-    const rustLifetime = language === "Rust" && char === "'" && /^'[A-Za-z_]\w*(?![\w'])/.test(source.slice(i));
-    const separator = char === "'" && /\d/.test(source[i - 1] ?? "") && /\d/.test(next ?? "");
-    if ((char === '"' || char === "'" || char === "`") && !rustLifetime && !separator) {
+    if (isQuoteStart(source, i, language)) {
       const start = i;
       i = quotedLiteralEnd(source, start, language);
       literals.fill(1, start, i);
@@ -122,102 +149,158 @@ function collectPythonFromImports(matches: (pattern: RegExp) => RegExpMatchArray
   }
 }
 
+type LanguageMatcher = (pattern: RegExp) => RegExpMatchArray[];
+
+type Collect = (target: Set<string>, pattern: RegExp) => void;
+
+interface AnalysisState {
+  imports: Set<string>;
+  exports: Set<string>;
+  scriptCandidates: Set<string>;
+  matches: LanguageMatcher;
+  collect: Collect;
+}
+
+function analyzeScriptLanguages(state: AnalysisState, text: string, literals: Uint8Array): void {
+  const { imports, exports, scriptCandidates, matches, collect } = state;
+  collect(imports, /\bimport\s*(?:(?:[^\s'"`;{}]+|\{[^}]*\})\s+)*?from\s*['"]([^'"\r\n]+)['"]/g);
+  collect(imports, /\bexport\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?)\s*from\s*['"]([^'"\r\n]+)['"]/g);
+  collect(imports, /\bimport\s*['"]([^'"\r\n]+)['"]/g);
+  collect(imports, /\b(?:import|require)\s*\(\s*['"]([^'"\r\n]+)['"]/g);
+  // Literal script references may launch another process or select a source fallback.
+  // Keep them separate from confirmed imports and architecture cycle analysis.
+  collect(scriptCandidates, /\bnew\s+URL\s*\(\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*,\s*import\.meta\.url\s*,?\s*\)/g);
+  collect(scriptCandidates, /\bimport\s*\(\s*[^?;\n]+\?[^:;\n]+:\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*\)/g);
+  collect(exports, /\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\s*\*?|class|interface|type|enum|const|let|var)\s+([\w$]+)/g);
+  collect(exports, /\bexport\s*\*\s+as\s+([\w$]+)/g);
+  for (const [, list] of matches(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) {
+    for (const item of list.split(",")) {
+      const name = item.trim().match(/^(?:type\s+)?([\w$]+)(?:\s+as\s+([\w$]+))?$/);
+      if (name) exports.add(name[2] ?? name[1]);
+    }
+  }
+  for (const [, name] of matches(/\bexport\s+default\b(?:\s+(?:async\s+|abstract\s+)?(?:function\s*\*?|class)\s+([\w$]+))?/g)) {
+    exports.add("default");
+    if (name) exports.add(name);
+  }
+  collect(exports, /(?<![\w$.])(?:module\s*\.\s*)?exports\s*\.\s*([\w$]+)\s*=(?!=|>)/g);
+  for (const match of matches(/(?<![\w$.])module\s*\.\s*exports\s*=\s*\{/g)) {
+    collectObjectKeys(text, literals, (match.index ?? 0) + match[0].length, exports);
+  }
+}
+
+function analyzePython(state: AnalysisState, pythonFrom?: Map<string, Set<string>>): void {
+  const { imports, exports, matches, collect } = state;
+  collectPythonFromImports(matches, imports, pythonFrom);
+  for (const [, list] of matches(/^[ \t]*import[ \t]+([^\r\n;]+)/gm)) {
+    for (const item of list.split(",")) {
+      const name = item.trim().match(/^[\w.]+/);
+      if (name) imports.add(name[0]);
+    }
+  }
+  collect(exports, /^(?:async[ \t]+)?(?:def|class)[ \t]+([^\W_]\w*)\b/gm);
+  for (const [, container, values, end] of matches(/^__all__[ \t]*=[ \t]*([[(])((?:\s*(?:'\w+'|"\w+")\s*,)*\s*(?:(?:'\w+'|"\w+")\s*)?)([\])])[ \t\r]*(?=$|;)/gm)) {
+    const assignment = values.matchAll(/(['"])(\w+)\1/g);
+    const names = [...assignment].map(match => match[2]);
+    if (end !== (container === "(" ? ")" : "]") ||
+        (container === "(" && names.length === 1 && !values.includes(","))) continue;
+    exports.clear();
+    for (const name of names) exports.add(name);
+  }
+}
+
+function collectGoModule(state: AnalysisState): void {
+  const { imports, exports, matches, collect } = state;
+  collect(imports, /^[ \t]*import[ \t]+(?:[\w.]+[ \t]+)?["`]([^"`\n]+)["`]/gm);
+  for (const [, block] of matches(/^[ \t]*import\s*\(([^)]*)\)/gm)) {
+    for (const [, name] of block.matchAll(/["`]([^"`\n]+)["`]/g)) imports.add(name);
+  }
+  collect(exports, /^[ \t]*(?:func(?:[ \t]+\([^\n)]*\))?|type|var|const)[ \t]+(\p{Lu}\w*)/gmu);
+  for (const [, block] of matches(/^[ \t]*(?:type|var|const)\s*\(([^)]*)\)/gm)) {
+    for (const [, name] of block.matchAll(/^[ \t]*(\p{Lu}\w*)/gmu)) exports.add(name);
+  }
+}
+
+function analyzeRust(state: AnalysisState): void {
+  const { imports, exports, collect } = state;
+  collect(imports, /\buse\s+([^;]+);/g);
+  collect(imports, /\bmod\s+(\w+)\s*;/g);
+  collect(exports, /\bpub\s+(?:async\s+)?(?:fn|struct|enum|trait|type|const|mod)\s+(\w+)/g);
+}
+
+function analyzeJavaFamily(state: AnalysisState, language: string): void {
+  const { exports, collect } = state;
+  collect(exports, /\b(?:public|open)\s+(?:(?:static|final|abstract|sealed|data|suspend|readonly|async|partial|override)\s+)*(?:class|interface|record|enum|struct|protocol|object|func|fun|typealias|val|var|let|event)\s+(\w+)/g);
+  collect(exports, /\bpublic\s+(?:(?:static|final|virtual|abstract|async|override|readonly)\s+)*[\w.<>,?\[\]]+\s+(\w+)\s*(?=[(={;])/g);
+  if (language === "Kotlin") collect(exports, /^(?:data[ \t]+|suspend[ \t]+)?(?:class|interface|object|fun|typealias|val|var)[ \t]+(\w+)/gm);
+}
+
+function analyzeCFamily(state: AnalysisState): void {
+  const { imports, exports, collect } = state;
+  collect(imports, /^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]/gm);
+  collect(exports, /^(?:extern[ \t]+)?(?:class|struct|enum(?:[ \t]+class)?|union|namespace)[ \t]+(\w+)/gm);
+  collect(exports, /^(?!static\b)(?:[\w:*&<>]+[ \t]+)+([A-Za-z_]\w*)[ \t]*\([^;{}]*\)[ \t]*(?=[;{])/gm);
+}
+
+function analyzePhp(state: AnalysisState): void {
+  const { imports, exports, collect } = state;
+  collect(imports, /\buse\s+(?:function\s+|const\s+)?([\w\\]+)/g);
+  collect(imports, /\b(?:require|include)(?:_once)?\s*\(?\s*['"]([^'"\n]+)['"]/g);
+  collect(exports, /^[ \t]*(?:public\s+)?(?:(?:abstract|final|static|readonly)\s+)*(?:class|interface|trait|enum|function|const)\s+(\w+)/gm);
+}
+
+function analyzeRuby(state: AnalysisState): void {
+  const { imports, exports, collect } = state;
+  collect(imports, /\b(?:require(?:_relative)?|load)\s*\(?\s*['"]([^'"\n]+)['"]/g);
+  collect(exports, /^[ \t]*(?:class|module)\s+([A-Z]\w*(?:::\w+)*)/gm);
+  collect(exports, /^def\s+(?:self\.)?([a-zA-Z]\w*[!?=]?)/gm);
+}
+
+function analyzeJavaImport(state: AnalysisState): void {
+  state.collect(state.imports, /^[ \t]*(?:import|(?:global\s+)?using)\s+(?:static\s+|\w+\s*=\s*|(?:class|struct|func|enum|protocol|typealias|let|var)\s+)?([\w.*]+)\s*(?=;|\bas\b|$)/gm);
+}
+
 export function analyzeSource(source: string, language: string, pythonFrom?: Map<string, Set<string>>): { imports: string[]; exports: string[]; scriptCandidates?: string[] } {
   const scriptCandidates = new Set<string>();
   const { text, literals } = stripComments(source, language);
   const imports = new Set<string>();
   const exports = new Set<string>();
-  const matches = (pattern: RegExp) => [...text.matchAll(pattern)].filter(match => !literals[match.index]);
-  const collect = (target: Set<string>, pattern: RegExp) => {
+  const matches: LanguageMatcher = (pattern) => [...text.matchAll(pattern)].filter(match => !literals[match.index]);
+  const collect: Collect = (target, pattern) => {
     for (const match of matches(pattern)) target.add(match[1]);
   };
+  const state: AnalysisState = { imports, exports, scriptCandidates, matches, collect };
 
   switch (language) {
     case "TypeScript":
-    case "JavaScript": {
-      collect(imports, /\bimport\s*(?:(?:[^\s'"`;{}]+|\{[^}]*\})\s+)*?from\s*['"]([^'"\r\n]+)['"]/g);
-      collect(imports, /\bexport\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?)\s*from\s*['"]([^'"\r\n]+)['"]/g);
-      collect(imports, /\bimport\s*['"]([^'"\r\n]+)['"]/g);
-      collect(imports, /\b(?:import|require)\s*\(\s*['"]([^'"\r\n]+)['"]/g);
-      // Literal script references may launch another process or select a source fallback.
-      // Keep them separate from confirmed imports and architecture cycle analysis.
-      collect(scriptCandidates, /\bnew\s+URL\s*\(\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*,\s*import\.meta\.url\s*,?\s*\)/g);
-      collect(scriptCandidates, /\bimport\s*\(\s*[^?;\n]+\?[^:;\n]+:\s*['"](\.{1,2}\/[^'"\r\n]+\.[cm]?[jt]sx?)['"]\s*\)/g);
-      collect(exports, /\bexport\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\s*\*?|class|interface|type|enum|const|let|var)\s+([\w$]+)/g);
-      collect(exports, /\bexport\s*\*\s+as\s+([\w$]+)/g);
-      for (const [, list] of matches(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)) {
-        for (const item of list.split(",")) {
-          const name = item.trim().match(/^(?:type\s+)?([\w$]+)(?:\s+as\s+([\w$]+))?$/);
-          if (name) exports.add(name[2] ?? name[1]);
-        }
-      }
-      for (const [, name] of matches(/\bexport\s+default\b(?:\s+(?:async\s+|abstract\s+)?(?:function\s*\*?|class)\s+([\w$]+))?/g)) {
-        exports.add("default");
-        if (name) exports.add(name);
-      }
-      collect(exports, /(?<![\w$.])(?:module\s*\.\s*)?exports\s*\.\s*([\w$]+)\s*=(?!=|>)/g);
-      for (const match of matches(/(?<![\w$.])module\s*\.\s*exports\s*=\s*\{/g)) {
-        collectObjectKeys(text, literals, match.index + match[0].length, exports);
-      }
+    case "JavaScript":
+      analyzeScriptLanguages(state, text, literals);
       break;
-    }
     case "Python":
-      collectPythonFromImports(matches, imports, pythonFrom);
-      for (const [, list] of matches(/^[ \t]*import[ \t]+([^\r\n;]+)/gm)) {
-        for (const item of list.split(",")) {
-          const name = item.trim().match(/^[\w.]+/);
-          if (name) imports.add(name[0]);
-        }
-      }
-      collect(exports, /^(?:async[ \t]+)?(?:def|class)[ \t]+([^\W_]\w*)\b/gm);
-      for (const [, container, values, end] of matches(/^__all__[ \t]*=[ \t]*([[(])((?:\s*(?:'\w+'|"\w+")\s*,)*\s*(?:(?:'\w+'|"\w+")\s*)?)([\])])[ \t\r]*(?=$|;)/gm)) {
-        const assignment = values.matchAll(/(['"])(\w+)\1/g);
-        const names = [...assignment].map(match => match[2]);
-        if (end !== (container === "(" ? ")" : "]") ||
-            (container === "(" && names.length === 1 && !values.includes(","))) continue;
-        exports.clear();
-        for (const name of names) exports.add(name);
-      }
+      analyzePython(state, pythonFrom);
       break;
     case "Go":
-      collect(imports, /^[ \t]*import[ \t]+(?:[\w.]+[ \t]+)?["`]([^"`\n]+)["`]/gm);
-      for (const [, block] of matches(/^[ \t]*import\s*\(([^)]*)\)/gm)) {
-        for (const [, name] of block.matchAll(/["`]([^"`\n]+)["`]/g)) imports.add(name);
-      }
-      collect(exports, /^[ \t]*(?:func(?:[ \t]+\([^\n)]*\))?|type|var|const)[ \t]+(\p{Lu}\w*)/gmu);
-      for (const [, block] of matches(/^[ \t]*(?:type|var|const)\s*\(([^)]*)\)/gm)) {
-        for (const [, name] of block.matchAll(/^[ \t]*(\p{Lu}\w*)/gmu)) exports.add(name);
-      }
+      collectGoModule(state);
       break;
     case "Rust":
-      collect(imports, /\buse\s+([^;]+);/g);
-      collect(imports, /\bmod\s+(\w+)\s*;/g);
-      collect(exports, /\bpub\s+(?:async\s+)?(?:fn|struct|enum|trait|type|const|mod)\s+(\w+)/g);
+      analyzeRust(state);
       break;
     case "Java":
     case "Kotlin":
     case "C#":
     case "Swift":
-      collect(imports, /^[ \t]*(?:import|(?:global\s+)?using)\s+(?:static\s+|\w+\s*=\s*|(?:class|struct|func|enum|protocol|typealias|let|var)\s+)?([\w.*]+)\s*(?=;|\bas\b|$)/gm);
-      collect(exports, /\b(?:public|open)\s+(?:(?:static|final|abstract|sealed|data|suspend|readonly|async|partial|override)\s+)*(?:class|interface|record|enum|struct|protocol|object|func|fun|typealias|val|var|let|event)\s+(\w+)/g);
-      collect(exports, /\bpublic\s+(?:(?:static|final|virtual|abstract|async|override|readonly)\s+)*[\w.<>,?\[\]]+\s+(\w+)\s*(?=[(={;])/g);
-      if (language === "Kotlin") collect(exports, /^(?:data[ \t]+|suspend[ \t]+)?(?:class|interface|object|fun|typealias|val|var)[ \t]+(\w+)/gm);
+      analyzeJavaImport(state);
+      analyzeJavaFamily(state, language);
       break;
     case "C":
     case "C++":
-      collect(imports, /^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]/gm);
-      collect(exports, /^(?:extern[ \t]+)?(?:class|struct|enum(?:[ \t]+class)?|union|namespace)[ \t]+(\w+)/gm);
-      collect(exports, /^(?!static\b)(?:[\w:*&<>]+[ \t]+)+([A-Za-z_]\w*)[ \t]*\([^;{}]*\)[ \t]*(?=[;{])/gm);
+      analyzeCFamily(state);
       break;
     case "PHP":
-      collect(imports, /\buse\s+(?:function\s+|const\s+)?([\w\\]+)/g);
-      collect(imports, /\b(?:require|include)(?:_once)?\s*\(?\s*['"]([^'"\n]+)['"]/g);
-      collect(exports, /^[ \t]*(?:public\s+)?(?:(?:abstract|final|static|readonly)\s+)*(?:class|interface|trait|enum|function|const)\s+(\w+)/gm);
+      analyzePhp(state);
       break;
     case "Ruby":
-      collect(imports, /\b(?:require(?:_relative)?|load)\s*\(?\s*['"]([^'"\n]+)['"]/g);
-      collect(exports, /^[ \t]*(?:class|module)\s+([A-Z]\w*(?:::\w+)*)/gm);
-      collect(exports, /^def\s+(?:self\.)?([a-zA-Z]\w*[!?=]?)/gm);
+      analyzeRuby(state);
       break;
   }
   return { imports: [...imports].sort(), exports: [...exports].sort(),

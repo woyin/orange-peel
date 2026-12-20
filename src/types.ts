@@ -5,6 +5,8 @@ export interface FileEntry {
   folder: string;
   language: string;
   mtimeMs: number;
+  /** Metadata change time. Older cache entries are re-read on the next refresh. */
+  ctimeMs?: number;
   size: number;
   imports: string[];
   resolvedImports: string[];

@@ -161,61 +161,76 @@ function regexLiteralEnd(source: string, start: number): number {
 }
 
 /** Replace comments and the bodies of strings with spaces, keeping offsets and newlines. */
+function blankJsRange(chars: string[], start: number, end: number): void {
+  for (let k = start; k < end; k++) {
+    if (chars[k] !== "\n" && chars[k] !== "\r") chars[k] = " ";
+  }
+}
+
+function wordEnd(source: string, start: number): number {
+  let stop = start + 1;
+  while (stop < source.length && /[\w$]/.test(source[stop])) stop++;
+  return stop;
+}
+
+function numberEnd(source: string, start: number): number {
+  let stop = start + 1;
+  while (stop < source.length && /[\w.]/.test(source[stop])) stop++;
+  return stop;
+}
+
+function regexAfterPunctuation(char: string, canStartRegex: boolean): boolean {
+  if (")]}.".includes(char)) return false;
+  if (/[([{,;:?=!&|+\-*%<>~^]/.test(char)) return true;
+  return canStartRegex;
+}
+
 function maskJavaScript(source: string): string {
   const chars = source.split("");
   let canStartRegex = true;
   let i = 0;
-  const blank = (start: number, end: number) => {
-    for (let k = start; k < end; k++) {
-      if (chars[k] !== "\n" && chars[k] !== "\r") chars[k] = " ";
-    }
-  };
   while (i < source.length) {
     const char = source[i];
     if (char === "/" && source[i + 1] === "/") {
       let stop = source.indexOf("\n", i + 2);
       if (stop < 0) stop = source.length;
-      blank(i, stop);
+      blankJsRange(chars, i, stop);
       i = stop;
       continue;
     }
     if (char === "/" && source[i + 1] === "*") {
       const found = source.indexOf("*/", i + 2);
       const stop = found < 0 ? source.length : found + 2;
-      blank(i, stop);
+      blankJsRange(chars, i, stop);
       i = stop;
       continue;
     }
     if (char === '"' || char === "'" || char === "`") {
       const stop = quotedJavaScriptBodyEnd(source, i, char);
-      blank(i + 1, stop);
+      blankJsRange(chars, i + 1, stop);
       i = source[stop] === char ? stop + 1 : stop;
       canStartRegex = false;
       continue;
     }
     if (char === "/" && canStartRegex) {
       const stop = regexLiteralEnd(source, i);
-      blank(i, stop);
+      blankJsRange(chars, i, stop);
       i = stop;
       canStartRegex = false;
       continue;
     }
     if (/[A-Za-z_$]/.test(char)) {
-      let stop = i + 1;
-      while (stop < source.length && /[\w$]/.test(source[stop])) stop++;
+      const stop = wordEnd(source, i);
       canStartRegex = regexKeywords.has(source.slice(i, stop));
       i = stop;
       continue;
     }
     if (/[0-9]/.test(char)) {
-      let stop = i + 1;
-      while (stop < source.length && /[\w.]/.test(source[stop])) stop++;
       canStartRegex = false;
-      i = stop;
+      i = numberEnd(source, i);
       continue;
     }
-    if (")]}.".includes(char)) canStartRegex = false;
-    else if (/[([{,;:?=!&|+\-*%<>~^]/.test(char)) canStartRegex = true;
+    canStartRegex = regexAfterPunctuation(char, canStartRegex);
     i++;
   }
   return chars.join("");
@@ -452,42 +467,50 @@ function collectEsmImportClause(clause: string, specifier: string, { bindings, a
   }
 }
 
-function collectCommonJsImports(scan: SourceScan, { bindings, aliases, routerAliases }: ImportBindings): void {
-  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*require[ \t]*\(/g)) {
-    const open = match.index + match[0].length - 1;
-    const call = callAt(scan, open);
-    if (!call) continue;
-    const specifier = moduleSpecifier(scan, call);
-    if (specifier === undefined) continue;
-    let index = call.close + 1;
-    while (index < scan.code.length && /\s/.test(scan.code[index])) index++;
-    let member: string | undefined;
-    if (scan.code[index] === ".") {
-      const property = scan.code.slice(index + 1).match(/^\s*([A-Za-z_$][\w$]*)/);
-      if (property) member = property[1];
-    }
-    const expressLike = isExpressSpecifier(specifier);
-    bindings.set(match[1], member === undefined
-      ? { specifier, namespace: true }
-      : { specifier, member, default: member === "default" });
-    if (expressLike && member === undefined) aliases.add(match[1]);
-    if (expressLike && member === "Router") routerAliases.add(match[1]);
+function recordRequireBinding(scan: SourceScan, match: RegExpMatchArray, imports: ImportBindings): void {
+  const open = (match.index ?? 0) + match[0].length - 1;
+  const call = callAt(scan, open);
+  if (!call) return;
+  const specifier = moduleSpecifier(scan, call);
+  if (specifier === undefined) return;
+  let index = call.close + 1;
+  while (index < scan.code.length && /\s/.test(scan.code[index])) index++;
+  let member: string | undefined;
+  if (scan.code[index] === ".") {
+    const property = scan.code.slice(index + 1).match(/^\s*([A-Za-z_$][\w$]*)/);
+    if (property) member = property[1];
   }
+  const { bindings, aliases, routerAliases } = imports;
+  const expressLike = isExpressSpecifier(specifier);
+  bindings.set(match[1], member === undefined
+    ? { specifier, namespace: true }
+    : { specifier, member, default: member === "default" });
+  if (expressLike && member === undefined) aliases.add(match[1]);
+  if (expressLike && member === "Router") routerAliases.add(match[1]);
+}
 
+function recordDestructuredRequire(scan: SourceScan, match: RegExpMatchArray, imports: ImportBindings): void {
+  const open = (match.index ?? 0) + match[0].length - 1;
+  const call = callAt(scan, open);
+  if (!call) return;
+  const specifier = moduleSpecifier(scan, call);
+  if (specifier === undefined) return;
+  const expressLike = isExpressSpecifier(specifier);
+  for (const item of match[1].split(",")) {
+    const names = item.trim().match(/^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/);
+    if (!names) continue;
+    const local = names[2] ?? names[1];
+    imports.bindings.set(local, { specifier, member: names[1], default: names[1] === "default" });
+    if (expressLike && names[1] === "Router") imports.routerAliases.add(local);
+  }
+}
+
+function collectCommonJsImports(scan: SourceScan, imports: ImportBindings): void {
+  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*require[ \t]*\(/g)) {
+    recordRequireBinding(scan, match, imports);
+  }
   for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]*\{([^}]*)\}[ \t]*=[ \t]*require[ \t]*\(/g)) {
-    const open = match.index + match[0].length - 1;
-    const call = callAt(scan, open);
-    if (!call) continue;
-    const specifier = moduleSpecifier(scan, call);
-    if (specifier === undefined) continue;
-    const expressLike = isExpressSpecifier(specifier);
-    for (const item of match[1].split(",")) {
-      const names = item.trim().match(/^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?$/);
-      if (!names) continue;
-      const local = names[2] ?? names[1];
-      bindings.set(local, { specifier, member: names[1], default: names[1] === "default" });
-      if (expressLike && names[1] === "Router") routerAliases.add(local);
-    }
+    recordDestructuredRequire(scan, match, imports);
   }
 }
 
@@ -835,56 +858,63 @@ function resolveRouterExpression(owner: JsFile, expression: string, files: Map<s
   return routerExport(files.get(target ?? ""), name);
 }
 
-function resolveHandler(owner: JsFile, expression: string | undefined, files: Map<string, JsFile>, fallbackLine?: number): { file: string; line?: number } {
-  const fallback = { file: owner.scan.entry.path, ...(fallbackLine !== undefined ? { line: fallbackLine } : {}) };
-  if (!expression) return fallback;
-  let target: string | undefined;
-  let exportedName: string | undefined;
-  let defaultHandler = false;
+function resolveRequireHandler(owner: JsFile, expression: string, files: Map<string, JsFile>): { target?: string; exportedName?: string; defaultHandler: boolean } {
+  const open = expression.indexOf("(");
+  const close = matchClose(expression, open);
+  if (close < 0) return { defaultHandler: false };
+  const args = splitArgs(expression, expression, open + 1, close);
+  const specifier = args.length ? staticString(args[0].raw) : undefined;
+  if (specifier === undefined) return { defaultHandler: false };
+  const target = resolveModule(owner.scan, specifier, files);
+  const rest = expression.slice(close + 1).replace(/^\./, "");
+  return { target, exportedName: rest || undefined, defaultHandler: !rest };
+}
 
-  if (expression.startsWith("require")) {
-    const open = expression.indexOf("(");
-    const close = matchClose(expression, open);
-    if (close < 0) return fallback;
-    const args = splitArgs(expression, expression, open + 1, close);
-    const specifier = args.length ? staticString(args[0].raw) : undefined;
-    if (specifier === undefined) return fallback;
-    target = resolveModule(owner.scan, specifier, files);
-    const rest = expression.slice(close + 1).replace(/^\./, "");
-    exportedName = rest || undefined;
-    defaultHandler = !exportedName;
-  } else {
-    const segments = expression.split(".").filter(Boolean);
-    if (!segments.length) return fallback;
-    if (segments.length === 1) {
-      const localLine = owner.functions.get(segments[0]);
-      if (localLine !== undefined) return { file: owner.scan.entry.path, line: localLine };
-      const binding = owner.bindings.get(segments[0]);
-      if (!binding) return fallback;
-      target = resolveModule(owner.scan, binding.specifier, files);
-      exportedName = binding.member;
-      defaultHandler = binding.member === undefined;
-    } else {
-      const root = segments[0];
-      const binding = owner.bindings.get(root);
-      if (!binding) return fallback;
-      target = resolveModule(owner.scan, binding.specifier, files);
-      exportedName = binding.member ?? segments[1];
-    }
+function resolveMemberHandler(owner: JsFile, segments: string[], files: Map<string, JsFile>): { target?: string; exportedName?: string; defaultHandler: boolean; localLine?: number } | undefined {
+  if (segments.length === 1) {
+    const localLine = owner.functions.get(segments[0]);
+    if (localLine !== undefined) return { defaultHandler: false, localLine };
+    const binding = owner.bindings.get(segments[0]);
+    if (!binding) return undefined;
+    return {
+      target: resolveModule(owner.scan, binding.specifier, files),
+      exportedName: binding.member,
+      defaultHandler: binding.member === undefined,
+    };
   }
+  const binding = owner.bindings.get(segments[0]);
+  if (!binding) return undefined;
+  return {
+    target: resolveModule(owner.scan, binding.specifier, files),
+    exportedName: binding.member ?? segments[1],
+    defaultHandler: false,
+  };
+}
 
-  const file = files.get(target ?? "");
-  if (!file) return fallback;
-  if (defaultHandler) {
-    const ref = file.defaultExport;
-    if (!ref) return { file: file.scan.entry.path };
-    const line = ref.local ? file.functions.get(ref.local) ?? ref.line : ref.line;
-    return { file: file.scan.entry.path, ...(line !== undefined ? { line } : {}) };
-  }
-  const ref = exportedRef(file, exportedName ?? "");
+function handlerResult(file: JsFile, ref: { local?: string; line?: number } | undefined): { file: string; line?: number } {
   if (!ref) return { file: file.scan.entry.path };
   const line = ref.local ? file.functions.get(ref.local) ?? ref.line : ref.line;
   return { file: file.scan.entry.path, ...(line !== undefined ? { line } : {}) };
+}
+
+function resolveHandler(owner: JsFile, expression: string | undefined, files: Map<string, JsFile>, fallbackLine?: number): { file: string; line?: number } {
+  const fallback = { file: owner.scan.entry.path, ...(fallbackLine !== undefined ? { line: fallbackLine } : {}) };
+  if (!expression) return fallback;
+  let resolved: { target?: string; exportedName?: string; defaultHandler: boolean; localLine?: number };
+  if (expression.startsWith("require")) {
+    resolved = resolveRequireHandler(owner, expression, files);
+  } else {
+    const segments = expression.split(".").filter(Boolean);
+    if (!segments.length) return fallback;
+    const member = resolveMemberHandler(owner, segments, files);
+    if (!member) return fallback;
+    resolved = member;
+  }
+  if (resolved.localLine !== undefined) return { file: owner.scan.entry.path, line: resolved.localLine };
+  const file = files.get(resolved.target ?? "");
+  if (!file) return fallback;
+  if (resolved.defaultHandler) return handlerResult(file, file.defaultExport);
+  return handlerResult(file, exportedRef(file, resolved.exportedName ?? ""));
 }
 
 /**

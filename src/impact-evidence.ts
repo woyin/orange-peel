@@ -15,8 +15,10 @@ export interface ImpactEvidence {
   truncated: boolean;
 }
 
-/** Explain only the displayed candidates. Every edge points from importer to dependency. */
-export async function explainImpact(indexer: ProjectIndexer, graph: ImpactGraph, report: DiffImpactReport): Promise<ImpactEvidence> {
+/** Explain displayed paths and newly broken imports. Edges point from importer to dependency. */
+export async function explainImpact(
+  indexer: ProjectIndexer, graph: ImpactGraph, report: DiffImpactReport, baselineFiles?: ImpactGraph["files"],
+): Promise<ImpactEvidence> {
   const resolve = importEvidenceResolver(indexer);
   const paths: ImpactEvidence["paths"] = [];
   const unresolved: ImpactEvidence["unresolved"] = [];
@@ -50,11 +52,24 @@ export async function explainImpact(indexer: ProjectIndexer, graph: ImpactGraph,
     }
     paths.push({ target, chain, edges });
   }
-  for (const file of inspected) {
+  // Deleted dependencies leave no edge in the new graph. Check unchanged callers
+  // after visible paths, and only surface imports that resolved in the baseline.
+  function* importers() {
+    yield* inspected;
+    if (!baselineFiles) return;
+    for (const file of Object.keys(graph.files).sort()) {
+      if (!inspected.has(file) && baselineFiles[file]?.resolvedSpecifiers?.length) yield file;
+    }
+  }
+  for (const file of importers()) {
     const entry = graph.files[file];
+    const outsidePaths = !inspected.has(file);
+    if (outsidePaths && entry.imports.length === entry.resolvedSpecifiers?.length) continue;
     const resolved = new Set(entry.resolvedSpecifiers);
+    const previouslyResolved = outsidePaths ? new Set(baselineFiles?.[file]?.resolvedSpecifiers) : undefined;
     for (const specifier of entry.imports) {
       if (!specifier.startsWith(".") || resolved.has(specifier)) continue;
+      if (previouslyResolved && !previouslyResolved.has(specifier)) continue;
       if (unresolved.length === 50) return { paths, skipped, unresolved, truncated: true };
       unresolved.push({ file, specifier });
     }

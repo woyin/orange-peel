@@ -447,56 +447,9 @@ function joinPath(prefix: string, route: string): string {
   return "/" + joined;
 }
 
-function routesInSource(source: string, file: string): FrameworkRoute[] {
-  const { text, literals } = maskJava(source);
-  const lineStarts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) lineStarts.push(i + 1);
-  const lineAt = (index: number): number => {
-    let low = 0;
-    let high = lineStarts.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >>> 1;
-      if (lineStarts[mid] <= index) low = mid;
-      else high = mid - 1;
-    }
-    return low + 1;
-  };
-
-  const declarations = typeDeclarations(text, literals);
-  const byKeyword = new Map(declarations.map(item => [item.keywordIndex, item]));
-  const members = new Map<TypeDeclaration, Annotation[]>();
-  const routeAnnotations: Annotation[] = [];
-  for (const annotation of annotationsIn(text, literals)) {
-    if (annotation.name === "interface") continue;
-    const keyword = nextTypeKeyword(text, literals, annotation.end);
-    const declaration = keyword === undefined ? undefined : byKeyword.get(keyword);
-    if (declaration) {
-      members.set(declaration, [...members.get(declaration) ?? [], annotation]);
-    } else if (annotation.name === "RequestMapping" || httpMappings.has(annotation.name)) {
-      routeAnnotations.push(annotation);
-    }
-  }
-
-  const controllers = new Map<TypeDeclaration, ControllerInfo | null>();
-  const controllerOf = (declaration: TypeDeclaration): ControllerInfo | undefined => {
-    if (controllers.has(declaration)) return controllers.get(declaration) ?? undefined;
-    const annotations = members.get(declaration) ?? [];
-    const names = new Set(annotations.map(annotation => annotation.name));
-    const kind: FrameworkRoute["kind"] | undefined = names.has("RestController") ? "api" :
-      names.has("Controller") ? (names.has("ResponseBody") ? "api" : "page") : undefined;
-    let info: ControllerInfo | undefined;
-    if (kind) {
-      const mapping = annotations.find(annotation => annotation.name === "RequestMapping");
-      info = {
-        kind,
-        paths: mapping ? annotationPaths(text, literals, mapping) : [],
-        methods: mapping ? annotationMethods(text, literals, mapping) : [],
-      };
-    }
-    controllers.set(declaration, info ?? null);
-    return info;
-  };
-
+function buildSpringRoutes(text: string, literals: Uint8Array, declarations: TypeDeclaration[], members: Map<TypeDeclaration, Annotation[]>,
+  routeAnnotations: Annotation[], controllerOf: (declaration: TypeDeclaration) => ControllerInfo | undefined,
+  file: string, lineAt: (index: number) => number): FrameworkRoute[] {
   const routes: FrameworkRoute[] = [];
   for (const annotation of routeAnnotations) {
     const declaration = innermost(declarations, annotation.index);
@@ -521,7 +474,6 @@ function routesInSource(source: string, file: string): FrameworkRoute[] {
       }
     }
   }
-
   const seen = new Set<string>();
   return routes.filter(item => {
     const key = [item.file, item.line ?? 0, item.route, item.kind, item.methods?.join(",") ?? ""].join("\u0000");
@@ -529,6 +481,61 @@ function routesInSource(source: string, file: string): FrameworkRoute[] {
     seen.add(key);
     return true;
   });
+}
+
+function collectJavaAnnotations(text: string, literals: Uint8Array, declarations: TypeDeclaration[]) {
+  const byKeyword = new Map(declarations.map(item => [item.keywordIndex, item]));
+  const members = new Map<TypeDeclaration, Annotation[]>();
+  const routeAnnotations: Annotation[] = [];
+  for (const annotation of annotationsIn(text, literals)) {
+    if (annotation.name === "interface") continue;
+    const keyword = nextTypeKeyword(text, literals, annotation.end);
+    const declaration = keyword === undefined ? undefined : byKeyword.get(keyword);
+    if (declaration) {
+      members.set(declaration, [...members.get(declaration) ?? [], annotation]);
+    } else if (annotation.name === "RequestMapping" || httpMappings.has(annotation.name)) {
+      routeAnnotations.push(annotation);
+    }
+  }
+  return { members, routeAnnotations };
+}
+
+function routesInSource(source: string, file: string): FrameworkRoute[] {
+  const { text, literals } = maskJava(source);
+  const lineStarts = [0];
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) lineStarts.push(i + 1);
+  const lineAt = (index: number): number => {
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >>> 1;
+      if (lineStarts[mid] <= index) low = mid;
+      else high = mid - 1;
+    }
+    return low + 1;
+  };
+  const declarations = typeDeclarations(text, literals);
+  const { members, routeAnnotations } = collectJavaAnnotations(text, literals, declarations);
+  const controllers = new Map<TypeDeclaration, ControllerInfo | null>();
+  const controllerOf = (declaration: TypeDeclaration): ControllerInfo | undefined => {
+    if (controllers.has(declaration)) return controllers.get(declaration) ?? undefined;
+    const annotations = members.get(declaration) ?? [];
+    const names = new Set(annotations.map(annotation => annotation.name));
+    const kind: FrameworkRoute["kind"] | undefined = names.has("RestController") ? "api" :
+      names.has("Controller") ? (names.has("ResponseBody") ? "api" : "page") : undefined;
+    let info: ControllerInfo | undefined;
+    if (kind) {
+      const mapping = annotations.find(annotation => annotation.name === "RequestMapping");
+      info = {
+        kind,
+        paths: mapping ? annotationPaths(text, literals, mapping) : [],
+        methods: mapping ? annotationMethods(text, literals, mapping) : [],
+      };
+    }
+    controllers.set(declaration, info ?? null);
+    return info;
+  };
+  return buildSpringRoutes(text, literals, declarations, members, routeAnnotations, controllerOf, file, lineAt);
 }
 
 function missing(error: unknown): boolean {

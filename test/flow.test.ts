@@ -5,6 +5,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { formatFlow, traceFlow } from "../src/flow.ts";
 import { ProjectIndexer } from "../src/indexer.ts";
+import type { FileEntry } from "../src/types.ts";
 
 async function fixture(t: TestContext, files: Record<string, string>): Promise<ProjectIndexer> {
   const root = await mkdtemp(path.join(tmpdir(), "orange-flow-"));
@@ -15,6 +16,28 @@ async function fixture(t: TestContext, files: Record<string, string>): Promise<P
     await writeFile(location, source);
   }));
   return new ProjectIndexer(root);
+}
+
+async function watchFileEntries(indexer: ProjectIndexer, watched: string[]) {
+  await indexer.refresh(false);
+  const cache = indexer.getCache();
+  const watchedSet = new Set(watched);
+  const edgeReads = new Map(watched.map(file => [file, 0]));
+  const touches = new Map(watched.map(file => [file, 0]));
+  const files = Object.create(null) as Record<string, FileEntry>;
+  for (const [file, entry] of Object.entries(cache.files)) {
+    files[file] = watchedSet.has(file)
+      ? new Proxy(entry, {
+          get(target, property, receiver) {
+            touches.set(file, touches.get(file)! + 1);
+            if (property === "resolvedImports") edgeReads.set(file, edgeReads.get(file)! + 1);
+            return Reflect.get(target, property, receiver);
+          },
+        })
+      : entry;
+  }
+  indexer.getCache = () => ({ ...cache, files });
+  return { edgeReads, touches };
 }
 
 test("traces a direct file edge with the actual import line", async t => {
@@ -105,6 +128,59 @@ test("expands a Go package edge to each Go file in the package folder", async t 
     assert.deepEqual(result.paths[0].hops, [{ file: "cmd/main.go" }, { file, via: 'r "example.org/flow/lib"' }]);
   }
   assert.equal((await traceFlow(indexer, { from: "cmd/main.go", to: "Other" })).found, false);
+});
+
+test("builds adjacency only for BFS-visited files and shares it across directions", async t => {
+  const indexer = await fixture(t, {
+    "from.ts": 'import "./through";\n',
+    "through.ts": 'import "./from";\n',
+    "to.ts": 'import "./through";\n',
+    "unrelated.ts": 'import "./to";\n',
+  });
+  const { edgeReads, touches } = await watchFileEntries(indexer, ["from.ts", "through.ts", "to.ts", "unrelated.ts"]);
+  const result = await traceFlow(indexer, { from: "from.ts", to: "to.ts" });
+  assert.equal(result.direction, "reverse");
+  assert.deepEqual(result.paths.map(({ hops }) => hops.map(hop => hop.file)), [
+    ["to.ts", "through.ts", "from.ts"],
+  ]);
+  assert.equal(edgeReads.get("through.ts"), 1);
+  assert.equal(edgeReads.get("unrelated.ts"), 0);
+  assert.equal(touches.get("unrelated.ts"), 0);
+});
+
+test("resolves Go package members on demand without touching unrelated folders", async t => {
+  const indexer = await fixture(t, {
+    "go.mod": "module example.org/flow\n",
+    "cmd/main.go": 'package main\nimport "example.org/flow/lib"\nfunc main() { _ = lib.Alpha() }\n',
+    "lib/alpha.go": "package lib\nfunc Alpha() int { return 1 }\n",
+    "lib/beta.go": "package lib\nfunc Beta() int { return 2 }\n",
+    "other/gamma.go": "package other\nfunc Gamma() int { return 3 }\n",
+  });
+  const { edgeReads, touches } = await watchFileEntries(indexer, ["lib/alpha.go", "lib/beta.go", "other/gamma.go"]);
+  const result = await traceFlow(indexer, { from: "cmd/main.go", to: "lib/alpha.go" });
+  assert.equal(result.shortestHops, 1);
+  assert.equal(result.paths[0].hops[1].file, "lib/alpha.go");
+  assert.equal(result.paths[0].hops[1].via, 'import "example.org/flow/lib"');
+  assert.equal(edgeReads.get("other/gamma.go"), 0);
+  assert.equal(touches.get("other/gamma.go"), 0);
+  assert.equal(edgeReads.get("lib/beta.go"), 0);
+});
+
+test("a Go traversal enumerates the project at most once across packages", async t => {
+  const indexer = await fixture(t, {
+    "go.mod": "module example.org/flow\n",
+    "cmd/main.go": 'package main\nimport "example.org/flow/first"\n',
+    "first/a.go": 'package first\nimport "example.org/flow/second"\n',
+    "second/b.go": "package second\n",
+  });
+  await indexer.refresh();
+  const cache = indexer.getCache();
+  let scans = 0;
+  const files = new Proxy(cache.files, { ownKeys(target) { scans++; return Reflect.ownKeys(target); } });
+  indexer.getCache = () => ({ ...cache, files });
+  const result = await traceFlow(indexer, { from: "cmd/main.go", to: "second/b.go" });
+  assert.equal(result.shortestHops, 2);
+  assert.ok(scans <= 1, `enumerated the whole index ${scans} times`);
 });
 
 test("caps the number of paths and snippet length", async t => {

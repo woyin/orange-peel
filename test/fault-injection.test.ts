@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   applyBlobs,
   compareWave,
+  compareChangedTests,
   materializeHistoricalRepo,
   recommendAffected,
   scoreCase,
@@ -108,6 +109,17 @@ test("historical T1 replay isolates the complete commit tree and keeps the recor
   assert.equal(git("status", "--porcelain=v1", "--untracked-files=all"), statusBefore);
 });
 
+test("indexed benchmark scripts select their importer while manifests require fallback", async () => {
+  const cases = JSON.parse(await readFile(casesFile, "utf8"));
+  const script = cases.faults.find(item => item.id.startsWith("F4-"));
+  const result = await recommendAffected(repoRoot, script.changedFiles, affectedCli);
+  assert.equal(result.inputStatus, "indexed");
+  assert.ok(result.affectedTests.includes("test/ablation-runner.test.ts"));
+  const control = await recommendAffected(repoRoot, ["package.json"], affectedCli);
+  assert.equal(control.inputStatus, "partial");
+  assert.deepEqual(control.missingFiles, ["package.json"]);
+});
+
 test("first wave exposes false greens and keeps the full-suite denominator", () => {
   const full = { total: 30, failedFiles: ["test/cli.test.ts"] };
   const first = { code: 0, inputStatus: "indexed", fallback: false, suite: { total: 4, failedFiles: [] as string[] } };
@@ -118,6 +130,17 @@ test("first wave exposes false greens and keeps the full-suite denominator", () 
   assert.equal(fallback.reduction, 0);
   assert.deepEqual(fallback.missed, []);
   assert.equal(fallback.fallback, true);
+});
+
+test("same-change baseline separates extra failure coverage from already edited tests", () => {
+  const files = ["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts"];
+  const report = compareChangedTests(files, ["src.ts", "a.test.ts", "gone.test.ts"],
+    ["a.test.ts", "b.test.ts", "helper.ts"], ["a.test.ts", "b.test.ts", "c.test.ts"]);
+  assert.deepEqual(report, {
+    changedTests: ["a.test.ts"], changedHits: ["a.test.ts"],
+    additionalTests: ["b.test.ts"], additionalHits: ["b.test.ts"], missedByBoth: ["c.test.ts"],
+  });
+  assert.deepEqual(compareChangedTests(files, [], ["d.test.ts"], []).additionalHits, []);
 });
 
 test("scoreCase reports recall, reduction, missed files and fallback need", () => {

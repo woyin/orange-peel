@@ -215,6 +215,30 @@ async function firstWave(root, changed, files) {
   return { code, inputStatus, fallback, suite };
 }
 
+// Both strategies are scored against the same observed full-suite failures.
+export function compareChangedTests(files, changed, recommended, failures) {
+  const edited = new Set(changed);
+  const candidates = new Set(recommended);
+  const failed = new Set(failures);
+  const changedTests = files.filter(file => edited.has(file));
+  const additionalTests = files.filter(file => !edited.has(file) && candidates.has(file));
+  return {
+    changedTests,
+    changedHits: changedTests.filter(file => failed.has(file)),
+    additionalTests,
+    additionalHits: additionalTests.filter(file => failed.has(file)),
+    missedByBoth: failures.filter(file => !edited.has(file) && !candidates.has(file)),
+  };
+}
+
+async function historicalChanges(task) {
+  if (!task.baseCommit || !task.fixCommit) throw new Error("Pilot comparison requires baseCommit and fixCommit");
+  const diff = await run("git", ["diff", "--name-only", "--no-renames", "-z", "--end-of-options",
+    task.baseCommit, task.fixCommit, "--", "test"], repoRoot);
+  if (diff.code !== 0) throw new Error(`Cannot identify changed tests: ${diff.stderr}`);
+  return diff.stdout.split("\0").filter(Boolean);
+}
+
 export function compareWave(first, full) {
   const { code, inputStatus, fallback, suite } = first;
   const missed = full.failedFiles.filter(file => !suite.failedFiles.includes(file));
@@ -256,7 +280,10 @@ async function runFault(fault, totalTestFiles, pilot) {
       fullSuite: { total: suite.total, passed: suite.passed, failedFiles: suite.failedFiles },
       affectedTests: [...(recommendation.affectedTests ?? [])].sort(),
       ...score,
-      ...(pilot && { firstWave: compareWave(first, suite) }),
+      ...(pilot && {
+        firstWave: compareWave(first, suite),
+        changedTestBaseline: compareChangedTests(files, fault.edits.map(edit => edit.file), recommendation.affectedTests ?? [], suite.failedFiles),
+      }),
       verdict,
     };
   } finally {
@@ -296,7 +323,10 @@ async function runCodingTask(task, pilot) {
       id: task.id,
       summary: task.summary,
       changedFiles: task.changedFiles,
-      ...(pilot && { firstWave: compareWave(first, before) }),
+      ...(pilot && {
+        firstWave: compareWave(first, before),
+        changedTestBaseline: compareChangedTests(historicalTests, await historicalChanges(task), subset, before.failedFiles),
+      }),
       testedRepo: { ref, source: "git archive", testFiles: totalTestFiles },
       analyzer: "latest",
       inputStatus: recommendation.inputStatus ?? "error",
@@ -387,7 +417,13 @@ async function main() {
   if (values.pilot) results.unindexedControl = control;
   await writeFile(values.out, `${JSON.stringify(results, null, 2)}\n`);
   process.stdout.write(formatMarkdown(results));
-  if (values.pilot) console.table([...faults, codingTask].filter(Boolean).map(item => ({ id: item.id, ...item.firstWave })));
+  if (values.pilot) {
+    const items = [...faults, codingTask].filter(Boolean);
+    console.table(items.map(item => ({ id: item.id, ...item.firstWave })));
+    console.table(items.map(({ id, changedTestBaseline: baseline }) => ({ id,
+      ...Object.fromEntries(Object.entries(baseline).map(([key, files]) => [key, files.length])),
+    })));
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -39,28 +39,39 @@ function resolveEndpoint(files: IndexCache["files"], query: string): string {
   throw new Error(`File or exported symbol not found: ${JSON.stringify(query)}`);
 }
 
-function buildEdges(files: IndexCache["files"]): Map<string, string[]> {
-  const goByFolder = new Map<string, string[]>();
-  for (const entry of Object.values(files)) {
-    if (entry.language !== "Go") continue;
-    const members = goByFolder.get(entry.folder) ?? [];
-    members.push(entry.path);
-    goByFolder.set(entry.folder, members);
-  }
+function createAdjacency(files: IndexCache["files"]): (file: string) => string[] {
   const edges = new Map<string, string[]>();
-  for (const entry of Object.values(files)) {
-    const targets = new Set<string>();
-    for (const target of entry.resolvedImports) {
-      if (Object.hasOwn(files, target)) targets.add(target);
-      else for (const member of goByFolder.get(target) ?? []) targets.add(member);
+  // Most flows never enter a Go package. Build the directory lookup at most once per query.
+  let goMembers: Map<string, string[]> | undefined;
+  function goPackageMembers(folder: string): string[] {
+    if (!goMembers) {
+      goMembers = new Map();
+      for (const candidate of Object.keys(files)) {
+        if (!/\.go$/i.test(candidate)) continue;
+        const dir = path.posix.dirname(candidate);
+        const members = goMembers.get(dir) ?? [];
+        members.push(candidate);
+        goMembers.set(dir, members);
+      }
     }
-    targets.delete(entry.path);
-    edges.set(entry.path, [...targets].sort());
+    return goMembers.get(folder) ?? [];
   }
-  return edges;
+  return file => {
+    const cached = edges.get(file);
+    if (cached) return cached;
+    const targets = new Set<string>();
+    for (const target of files[file].resolvedImports) {
+      if (Object.hasOwn(files, target)) targets.add(target);
+      else for (const member of goPackageMembers(target)) targets.add(member);
+    }
+    targets.delete(file);
+    const adjacent = [...targets].sort();
+    edges.set(file, adjacent);
+    return adjacent;
+  };
 }
 
-function shortestPaths(edges: Map<string, string[]>, start: string, end: string, maxDepth: number, maxPaths: number): string[][] {
+function shortestPaths(adjacent: (file: string) => string[], start: string, end: string, maxDepth: number, maxPaths: number): string[][] {
   const queue = [start];
   const depths = new Map([[start, 0]]);
   const predecessors = new Map<string, string[]>();
@@ -68,7 +79,7 @@ function shortestPaths(edges: Map<string, string[]>, start: string, end: string,
     const current = queue[head];
     const depth = depths.get(current)!;
     if (depth >= maxDepth || depth >= (depths.get(end) ?? Infinity)) break;
-    for (const next of edges.get(current) ?? []) {
+    for (const next of adjacent(current)) {
       if (!depths.has(next)) {
         depths.set(next, depth + 1);
         predecessors.set(next, [current]);
@@ -170,12 +181,12 @@ export async function traceFlow(
   const to = resolveEndpoint(files, args.to);
   const maxPaths = bounded(args.maxPaths, 3, 1, 10);
   const maxDepth = bounded(args.maxDepth, 10, 0, 20);
-  const edges = buildEdges(files);
+  const adjacent = createAdjacency(files);
   let direction: FlowResult["direction"] = "forward";
-  let paths = shortestPaths(edges, from, to, maxDepth, maxPaths);
+  let paths = shortestPaths(adjacent, from, to, maxDepth, maxPaths);
   let note: string | undefined;
   if (!paths.length) {
-    paths = shortestPaths(edges, to, from, maxDepth, maxPaths);
+    paths = shortestPaths(adjacent, to, from, maxDepth, maxPaths);
     if (!paths.length) {
       return { from, to, direction: "none", found: false, shortestHops: 0, paths: [], note: `No import path in either direction within ${maxDepth} hops.` };
     }

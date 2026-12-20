@@ -1,6 +1,6 @@
 {
   "name": "pi-orange-peel",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Local change impact analysis, test recommendations and dependency maps for Pi, MCP and the command line.",
   "type": "module",
   "author": "Francis Chen",
@@ -26,8 +26,12 @@
     "typebox": "*"
   },
   "peerDependenciesMeta": {
-    "@earendil-works/pi-coding-agent": { "optional": true },
-    "typebox": { "optional": true }
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
   },
   "bin": {
     "orange-peel": "scripts/orange-peel-cli.mjs",

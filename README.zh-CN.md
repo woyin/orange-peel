@@ -4,7 +4,7 @@
 
 `orange-peel` 给编程 Agent 一张项目地图，让它少翻目录，按需查依赖、路由和改动影响范围。它以 [Pi](https://github.com/badlogic/pi-mono) 扩展运行，也内置零运行时依赖的标准 stdio MCP 服务 `orange-peel-mcp`，可供 Cursor、TRAE、Qoder、WorkBuddy、Claude Code、Codex CLI、OpenCode 等任意支持 MCP 的 Coding Agent 共用；确定性索引只读源码，建索引和更新均消耗 0 Token。
 
-[管理层试点建议](docs/pilot-brief.zh-CN.md) · [测试推荐的实测与边界](docs/benchmarks/first-wave.zh-CN.md)
+[管理层试点建议](docs/pilot-brief.zh-CN.md) · [试点执行方案](docs/pilot-plan.zh-CN.md) · [测试推荐的实测与边界](docs/benchmarks/first-wave.zh-CN.md)
 
 ## 装完后，Agent 能看到什么
 
@@ -141,7 +141,7 @@ orange-peel-scope impact --baseline --base "$base" --explain --json
 
 `--baseline` 在临时目录重建旧索引，同时分析当前已暂存、未暂存和未跟踪的非忽略文件。删除文件时先查 `baseline.impactedTests`，再查 `worktree.impactedTests`。已删除或改名的测试可能只有旧路径。`changeSet` 记录路径变化，`changes` 列出导出、依赖边与新增循环成员。Git 能识别的改名按新旧路径配对。此模式不能与文件参数或 `--stdin` 混用，基线不可用时返回 2。默认 `impact` 仍只按当前索引分析。
 
-`--explain` 给两个版本分别增加 `evidence`。`paths` 从引用方指向改动文件，`resolved` 表示可解析的静态导入，`candidate` 包括 Go 包级关系、相对脚本 URL 和条件导入的回退路径。`unresolved` 只列出检查路径中未解析的相对导入，`skipped` 给出输入未索引的原因。解释最多展示 500 个路径节点和 50 个未解析引用，超限时 `truncated` 为真。`--limit` 默认每组 30 项，最多 500 项。`--depth` 限制生产文件和测试列表，目录及风险仍按完整图统计。
+`--explain` 给两个版本分别增加 `evidence`。`paths` 从引用方指向改动文件，`resolved` 表示可解析的静态导入，`candidate` 包括 Go 包级关系、相对脚本 URL 和条件导入的回退路径。`unresolved` 列出检查路径中未解析的相对导入。双快照模式还会列出其他文件中原先可解析、现在失效的相对导入，便于定位删除或改名后未更新的调用方。`skipped` 给出输入未索引的原因。解释最多展示 500 个路径节点和 50 个未解析引用，超限时 `truncated` 为真。`--limit` 默认每组 30 项，最多 500 项。`--depth` 限制生产文件和测试列表，目录及风险仍按完整图统计。
 
 升级到 1.0 后，首次刷新自动重建旧缓存。CLI 和 MCP 可单独安装，Pi 扩展由宿主提供 TypeBox。索引无需调用模型，返回给模型的内容仍占用上下文。请保留全量测试作为发布验收，特别是涉及动态加载、改名或配置变化时。
 
@@ -178,7 +178,19 @@ git diff --no-renames --name-only HEAD | orange-peel-scope affected --stdin --qu
 orange-peel-scope impact --base HEAD --markdown
 ```
 
-`affected --json` 的 `inputStatus` 为 `indexed`（输入均已索引）、`partial`（存在未索引路径，见 `missingFiles`）或 `empty`（无输入）。`--strict` 遇到未索引路径时仍输出已知候选，并以状态码 1 退出，建议回退到全量测试。命令执行错误返回 2。`--no-renames` 保留旧路径，以便发现删除和重命名。Git 示例不含未跟踪文件。已索引仅表示输入存在，动态引用仍可能漏选，测试目录中的辅助模块也可能列为候选。
+`affected --json --test-list tests.json` 接受测试框架发现的文件清单，格式为非空 JSON 数组，每一项为已索引的项目相对路径。依赖遍历完成后，`runnableTests` 列出清单中的候选，`unlistedCandidates` 列出未在清单中的候选。清单遗漏的真实测试也可能出现在后者中。
+
+在可信基线目录运行 `node "$OP/scripts/refresh-coverage.mjs" tests.json snapshot.json -- node --test`，`OP` 为安装目录。采集成功后，使用 `affected --json --test-list tests.json --coverage-map snapshot.json --coverage-function 函数名 文件路径` 优先运行命中该函数的测试。过期时 `coverageOrder` 回退到完整清单。
+
+加上 `--coverage-map map.json` 可补充动态依赖。`coverageOrder` 合并改动测试、运行时命中和静态可运行候选，与 `firstWave` 独立。输入不完整时返回整个测试清单。请保留全量验证。详见 [V8 采集示例和 Express 实测](docs/benchmarks/runtime-coverage.zh-CN.md)。
+
+确认测试和构建都不依赖指定文档后，可用 `affected --strict --json --ignore-doc readme.md`。每个 `--ignore-doc` 指定一个区分大小写的 `.md` 相对路径，不支持通配符。`ignoredDocs` 列出实际排除项，`inputFiles` 和 `inputStatus` 仅描述剩余输入。全部排除时状态为 `empty`，退出码为 0。其他未索引文件仍触发严格回退。请单独保留文档检查。
+
+`affected --json --symbol-wave` 另列 `firstWave` 路径，完整的 `affectedTests` 仍保留。仅对直接导入纯具名重导出模块的 JS/TS 测试尝试延后无关符号，支持简单别名和以分号结尾的语句。遇到通配导出、运行时代码、无法解析的关系或部分输入未索引时保留候选。不能与 `--depth` 同用。模块副作用仍可能影响测试，请继续运行完整测试，首轮仅用于安排执行顺序。
+
+`affected --explain` 为每个候选附加最短依赖链（`via`，从改动文件到测试），默认输出保持不变。`affected --json` 的 `inputStatus` 为 `indexed`（输入均已索引）、`partial`（存在未索引路径，见 `missingFiles`）或 `empty`（无输入）。`--strict` 遇到未索引路径时仍输出已知候选，并以状态码 1 退出，建议回退到全量测试。命令执行错误返回 2。`--no-renames` 保留旧路径，以便发现删除和重命名。Git 示例不含未跟踪文件。已索引仅表示输入存在，动态引用仍可能漏选，测试目录中的辅助模块也可能列为候选。
+
+使用 `file#symbol` 时，检查以任务快照中的工作树内容为基准。快照会为已有改动的可识别源码保存逐行 SHA-256 摘要，不保存源码正文。请将快照保存在仓库外并在检查后删除。新建的未跟踪文件按全部行检查。删除文件、符号链接、只有暂存状态变化而无可比文本、旧快照缺少必要摘要等情况会返回 `2`。逐行摘要仅覆盖不含 NUL、至多 512 KiB 且不超过 20,000 行的文件。文件级审批仍可用于这些路径。符号边界按当前源码静态推断，建议同时审阅 Git 差异。
 
 检查在同一 worktree 和同一 `HEAD` 上比较已暂存、未暂存及未跟踪的改动。任务开始前已有且保持原样的改动会被排除。重命名按新旧两个路径检查。退出码 `1` 表示存在越界路径，`2` 表示无法执行检查。检查覆盖 Git 可见的文件变化，要求路径使用 UTF-8，且 worktree 中没有未合并冲突、变动的子模块或未跟踪的嵌套 Git 仓库。
 
@@ -204,10 +216,13 @@ orange-peel-scope impact --base HEAD --markdown
 | Web 路由 | Next.js、Nuxt、SvelteKit、React Router、Express、NestJS、FastAPI、Django、Spring MVC、Go `net/http` | 按静态声明和文件约定查候选。运行时动态拼接、自定义框架配置、中间件和重写超出范围。 |
 | Go 符号 | `index_refs` 查声明、引用和接口实现候选，返回源码位置 | 基于源码语法。接口实现按方法名匹配，构建标签、签名匹配和跨包内嵌超出范围。 |
 | 安全跳过规则 | 扫描支持语言的常规文件 | 跳过 `node_modules`、`.git`、`dist`、`build`、`.next`、`target`、`vendor`、`.pi` 等目录、符号链接及 >512 KiB 的文件。 |
+| 静态分析边界 | 基于源码语法与静态导入关系推断影响范围 | 子进程测试（如启动编译后二进制的集成测试）、运行时动态拼接路径、反射与依赖注入、条件编译裁剪、符号级重导出后的别名调用不在静态图内。推荐集合可能包含测试夹具等辅助模块，建议结合 `affected --explain` 核对依赖链后再决定是否跳过全量测试。 |
 
 ## 公开开源仓库实测结果
 
 为保持 README 精简，各阶段完整分仓、分模型数据均归档在 `docs/` 下，可按需查阅。所有评测均基于公开开源仓库与通用 [三臂消融评测脚本](docs/benchmarks/run-ablation.mjs)。
+
+消融评测脚本会在调用 Pi 前检查全部用例，并将每组完成的结果保存到 `<outputPath>.partial`。中断后请保留该文件，另选输出路径重新运行。成功汇总后，中间文件会改名为指定的 JSON 文件。并发评测请使用不同的输出路径。
 
 | 评测专题 | 覆盖范围 | 核心结果 | 完整报告与用例 |
 |---|---|---|---|

@@ -92,6 +92,38 @@ function stringValue(raw: string): string | undefined {
   return match?.[1] ?? match?.[2];
 }
 
+function manifestField(text: string): { key: string; value: string } | undefined {
+  const field = text.match(/^(?:([\w-]+)|"([\w-]+)"|'([\w-]+)')\s*=\s*(.+)$/);
+  if (!field) return undefined;
+  const [, bare, quoted, single, value] = field;
+  return { key: bare ?? quoted ?? single, value };
+}
+
+function applyManifestField(manifest: Manifest, section: string, key: string, value: string): void {
+  const string = stringValue(value);
+  if (section === "package" && key === "name") manifest.name = string;
+  if (section === "lib" && key === "path") manifest.libPath = string;
+  if (section === "lib" && key === "name") manifest.libName = string;
+  if (section === "bin" && key === "path" && string) manifest.bins.push(string);
+}
+
+function applyDependencyField(target: Map<string, Dependency>, section: string, key: string, value: string): void {
+  const table = section.match(/(?:^|\.)(?:dev-|build-)?dependencies(?:\.([\w-]+))?$/);
+  if (!table) return;
+  if (table[1]) {
+    const mapKey = `${section}:${table[1]}`;
+    const dep = target.get(mapKey) ?? { name: table[1] };
+    if (key === "path") dep.path = stringValue(value);
+    if (key === "workspace") dep.workspace = /^true\b/.test(value);
+    target.set(mapKey, dep);
+    return;
+  }
+  if (!value.startsWith("{")) return;
+  const match = value.match(/(?:^\{|,)\s*path\s*=\s*([^,}]+)/);
+  const dep = { name: key, path: match ? stringValue(match[1]) : undefined, workspace: /(?:^\{|,)\s*workspace\s*=\s*true\b/.test(value) };
+  target.set(`${section}:${key}`, dep);
+}
+
 function parseManifest(dir: string, source: string): Manifest {
   const manifest: Manifest = { dir, bins: [], deps: [], shared: [] };
   let section = "";
@@ -102,29 +134,10 @@ function parseManifest(dir: string, source: string): Manifest {
     if (!text || text.startsWith("#")) continue;
     const heading = text.match(/^\[\[?([^\]]+)\]\]?\s*(?:#.*)?$/);
     if (heading) { section = heading[1]; continue; }
-    const field = text.match(/^(?:([\w-]+)|"([\w-]+)"|'([\w-]+)')\s*=\s*(.+)$/);
+    const field = manifestField(text);
     if (!field) continue;
-    const [, bare, quoted, single, value] = field;
-    const key = bare ?? quoted ?? single;
-    const string = stringValue(value);
-    if (section === "package" && key === "name") manifest.name = string;
-    if (section === "lib" && key === "path") manifest.libPath = string;
-    if (section === "lib" && key === "name") manifest.libName = string;
-    if (section === "bin" && key === "path" && string) manifest.bins.push(string);
-    const table = section.match(/(?:^|\.)(?:dev-|build-)?dependencies(?:\.([\w-]+))?$/);
-    if (!table) continue;
-    const target = section.startsWith("workspace.") ? shared : dependencies;
-    if (table[1]) {
-      const mapKey = `${section}:${table[1]}`;
-      const dep = target.get(mapKey) ?? { name: table[1] };
-      if (key === "path") dep.path = string;
-      if (key === "workspace") dep.workspace = /^true\b/.test(value);
-      target.set(mapKey, dep);
-    } else if (value.startsWith("{")) {
-      const match = value.match(/(?:^\{|,)\s*path\s*=\s*([^,}]+)/);
-      const dep = { name: key, path: match ? stringValue(match[1]) : undefined, workspace: /(?:^\{|,)\s*workspace\s*=\s*true\b/.test(value) };
-      target.set(`${section}:${key}`, dep);
-    }
+    applyManifestField(manifest, section, field.key, field.value);
+    applyDependencyField(section.startsWith("workspace.") ? shared : dependencies, section, field.key, field.value);
   }
   manifest.deps = [...dependencies.values()];
   manifest.shared = [...shared.values()];
@@ -132,6 +145,115 @@ function parseManifest(dir: string, source: string): Manifest {
 }
 
 type Location = { root: string; names: string[] };
+
+function buildCrateModules(entries: Map<string, FileEntry>, rootOwners: Map<string, Manifest>) {
+  const crateModules = new Map<string, Map<string, string>>();
+  const locations = new Map<string, Location[]>();
+  const modEdges = new Map<string, Map<string, string>>();
+  function indexModules(moduleRoot: string) {
+    const modules = new Map<string, string>();
+    const queue: Array<{ file: string; names: string[] }> = [{ file: moduleRoot, names: [] }];
+    const seen = new Set<string>();
+    for (const { file, names } of queue) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      modules.set(names.join("::"), file);
+      const previous = locations.get(file) ?? [];
+      previous.push({ root: moduleRoot, names });
+      locations.set(file, previous);
+      const dir = file === moduleRoot || posix.basename(file) === "mod.rs" ? posix.dirname(file) : file.slice(0, -3);
+      for (const specifier of entries.get(file)?.imports ?? []) {
+        if (!specifier.startsWith("mod ")) continue;
+        const name = specifier.slice(4);
+        const base = posix.join(dir, name);
+        const matches = [`${base}.rs`, posix.join(base, "mod.rs")].filter(item => entries.has(item));
+        if (matches.length !== 1) continue;
+        const edge = modEdges.get(file) ?? new Map<string, string>();
+        edge.set(specifier, matches[0]);
+        modEdges.set(file, edge);
+        queue.push({ file: matches[0], names: [...names, name] });
+      }
+    }
+    crateModules.set(moduleRoot, modules);
+  }
+  for (const file of rootOwners.keys()) indexModules(file);
+  for (const file of entries.keys()) {
+    if (!locations.has(file) && sourceNames.test(posix.basename(file))) indexModules(file);
+  }
+  return { crateModules, locations, modEdges };
+}
+
+function resolveDependencyRoot(manifest: Manifest, name: string, manifests: Map<string, Manifest>,
+  libraryPaths: Map<string, string>, ancestors: (dir: string) => Generator<string>): string | undefined {
+  const targets = new Set<string>();
+  for (const dependency of manifest.deps.filter(dep => dep.name.replaceAll("-", "_") === name)) {
+    let paths: Array<string | undefined> = [];
+    if (dependency.workspace) {
+      for (const dir of ancestors(manifest.dir)) {
+        const shared = manifests.get(dir)?.shared.filter(item => item.name === dependency.name && item.path);
+        if (!shared?.length) continue;
+        paths = shared.map(item => localPath(dir, item.path!));
+        break;
+      }
+    } else if (dependency.path) paths = [localPath(manifest.dir, dependency.path)];
+    for (const dir of paths) {
+      const file = dir && libraryPaths.get(dir);
+      if (file) targets.add(file);
+    }
+  }
+  if (targets.size === 1) return targets.values().next().value;
+  const localLib = libraryPaths.get(manifest.dir);
+  if (!targets.size && localLib && (manifest.libName ?? manifest.name)?.replaceAll("-", "_") === name) return localLib;
+}
+
+function splitSpecifierPrefix(specifier: string, location: Location, moduleRoot: string): { parts: string[]; names: string[]; root: string } | undefined {
+  const parts = specifier.split("::");
+  if (parts[0] === "crate") return { parts: parts.slice(1), names: [], root: moduleRoot };
+  if (parts[0] === "self") return { parts: parts.slice(1), names: location.names, root: moduleRoot };
+  if (parts[0] !== "super") return { parts, names: [], root: moduleRoot };
+  let level = 0;
+  while (parts[level] === "super") level++;
+  if (level > location.names.length) return undefined;
+  return {
+    parts: parts.slice(level),
+    names: location.names.slice(0, location.names.length - level),
+    root: moduleRoot,
+  };
+}
+
+function matchModule(modules: Map<string, string> | undefined, names: string[], parts: string[], location: Location, root: string, entries: Map<string, FileEntry>): string | undefined {
+  const module = modules?.get([...names, ...parts].join("::"));
+  if (module) return module;
+  const member = parts.at(-1);
+  const parent = member && modules?.get([...names, ...parts.slice(0, -1)].join("::"));
+  if (parent && (names.length || parts.length > 1 || root !== location.root || entries.get(parent)?.exports.includes(member))) return parent;
+}
+
+function resolveSpecifier(entry: FileEntry, specifier: string, locations: Map<string, Location[]>,
+  crateModules: Map<string, Map<string, string>>, modEdges: Map<string, Map<string, string>>,
+  rootOwners: Map<string, Manifest>, manifests: Map<string, Manifest>, libraryPaths: Map<string, string>,
+  ancestors: (dir: string) => Generator<string>, entries: Map<string, FileEntry>): string[] {
+  if (specifier.startsWith("mod ")) {
+    const module = modEdges.get(entry.path)?.get(specifier);
+    return module ? [module] : [];
+  }
+  const resolved = new Set<string>();
+  for (const location of locations.get(entry.path) ?? []) {
+    const prefixed = splitSpecifierPrefix(specifier, location, location.root);
+    if (!prefixed) continue;
+    let { parts, root } = prefixed;
+    const { names } = prefixed;
+    if (specifier.split("::")[0] !== "crate" && specifier.split("::")[0] !== "self" && specifier.split("::")[0] !== "super") {
+      const owner = rootOwners.get(root);
+      const dependency = owner && resolveDependencyRoot(owner, parts[0], manifests, libraryPaths, ancestors);
+      if (dependency) { root = dependency; parts = parts.slice(1); }
+    }
+    if (parts.at(-1) === "*") parts = parts.slice(0, -1);
+    const module = matchModule(crateModules.get(root), names, parts, location, root, entries);
+    if (module) resolved.add(module);
+  }
+  return resolved.size === 1 ? [...resolved] : [];
+}
 
 export async function rustResolver(
   root: string, files: FileEntry[], manifestPaths?: readonly string[],
@@ -171,94 +293,6 @@ export async function rustResolver(
       rootOwners.set(file, owner);
     }
   }
-  const crateModules = new Map<string, Map<string, string>>();
-  const locations = new Map<string, Location[]>();
-  const modEdges = new Map<string, Map<string, string>>();
-  function indexModules(moduleRoot: string) {
-    const modules = new Map<string, string>();
-    const queue: Array<{ file: string; names: string[] }> = [{ file: moduleRoot, names: [] }];
-    const seen = new Set<string>();
-    for (const { file, names } of queue) {
-      if (seen.has(file)) continue;
-      seen.add(file);
-      modules.set(names.join("::"), file);
-      const previous = locations.get(file) ?? [];
-      previous.push({ root: moduleRoot, names });
-      locations.set(file, previous);
-      const dir = file === moduleRoot || posix.basename(file) === "mod.rs" ? posix.dirname(file) : file.slice(0, -3);
-      for (const specifier of entries.get(file)?.imports ?? []) {
-        if (!specifier.startsWith("mod ")) continue;
-        const name = specifier.slice(4);
-        const base = posix.join(dir, name);
-        const matches = [`${base}.rs`, posix.join(base, "mod.rs")].filter(item => entries.has(item));
-        if (matches.length !== 1) continue;
-        const edge = modEdges.get(file) ?? new Map<string, string>();
-        edge.set(specifier, matches[0]);
-        modEdges.set(file, edge);
-        queue.push({ file: matches[0], names: [...names, name] });
-      }
-    }
-    crateModules.set(moduleRoot, modules);
-  }
-  for (const file of rootOwners.keys()) indexModules(file);
-  for (const file of entries.keys()) {
-    if (!locations.has(file) && sourceNames.test(posix.basename(file))) indexModules(file);
-  }
-
-  function dependencyRoot(manifest: Manifest, name: string): string | undefined {
-    const targets = new Set<string>();
-    for (const dependency of manifest.deps.filter(dep => dep.name.replaceAll("-", "_") === name)) {
-      let paths: Array<string | undefined> = [];
-      if (dependency.workspace) {
-        for (const dir of ancestors(manifest.dir)) {
-          const shared = manifests.get(dir)?.shared.filter(item => item.name === dependency.name && item.path);
-          if (!shared?.length) continue;
-          paths = shared.map(item => localPath(dir, item.path!));
-          break;
-        }
-      } else if (dependency.path) paths = [localPath(manifest.dir, dependency.path)];
-      for (const dir of paths) {
-        const file = dir && libraryPaths.get(dir);
-        if (file) targets.add(file);
-      }
-    }
-    if (targets.size === 1) return targets.values().next().value;
-    const localLib = libraryPaths.get(manifest.dir);
-    if (!targets.size && localLib && (manifest.libName ?? manifest.name)?.replaceAll("-", "_") === name) return localLib;
-  }
-
-  return (entry, specifier) => {
-    if (specifier.startsWith("mod ")) {
-      const module = modEdges.get(entry.path)?.get(specifier);
-      return module ? [module] : [];
-    }
-    const resolved = new Set<string>();
-    for (const location of locations.get(entry.path) ?? []) {
-      const parts = specifier.split("::");
-      let moduleRoot = location.root;
-      let names: string[] = [];
-      if (parts[0] === "crate") parts.shift();
-      else if (parts[0] === "self") { parts.shift(); names = location.names; }
-      else if (parts[0] === "super") {
-        let level = 0;
-        while (parts[0] === "super") { parts.shift(); level++; }
-        if (level > location.names.length) continue;
-        names = location.names.slice(0, location.names.length - level);
-      } else {
-        const owner = rootOwners.get(moduleRoot);
-        const dependency = owner && dependencyRoot(owner, parts[0]);
-        if (dependency) { moduleRoot = dependency; parts.shift(); }
-      }
-      if (parts.at(-1) === "*") parts.pop();
-      const modules = crateModules.get(moduleRoot);
-      const module = modules?.get([...names, ...parts].join("::"));
-      if (module) { resolved.add(module); continue; }
-      const member = parts.pop();
-      const parent = member && modules?.get([...names, ...parts].join("::"));
-      if (parent && (names.length || parts.length || moduleRoot !== location.root || entries.get(parent)?.exports.includes(member))) {
-        resolved.add(parent);
-      }
-    }
-    return resolved.size === 1 ? [...resolved] : [];
-  };
+  const { crateModules, locations, modEdges } = buildCrateModules(entries, rootOwners);
+  return (entry, specifier) => resolveSpecifier(entry, specifier, locations, crateModules, modEdges, rootOwners, manifests, libraryPaths, ancestors, entries);
 }

@@ -109,20 +109,27 @@ function pythonBindings(text: string, specifiers: Set<string>, member: string) {
   return bindings;
 }
 
-function javascriptBindings(text: string, specifiers: Set<string>, member: string, defaultBinding: boolean) {
+function requireBindings(text: string, specifiers: Set<string>, member: string, defaultBinding: boolean): Binding[] {
   const bindings: Binding[] = [];
   const requireBinding = /\b(?:const|let|var)\s+(\{[^}]*\}|[\w$]+)\s*=\s*require\(\s*(['"])([^'"\n]+)\2\s*\)(?:[ \t]*\.[ \t]*([\w$]+))?/g;
   for (const match of text.matchAll(requireBinding)) {
     if (!specifiers.has(match[3])) continue;
     const [, binding, , , property] = match;
-    const alias = binding.startsWith("{") ? namedBinding(binding, member, ":") : property === member ? binding : undefined;
-    const defaultAlias = !property && !binding.startsWith("{") && defaultBinding ? binding : undefined;
-    const expression = alias ? escape(alias) : !property && !binding.startsWith("{")
+    const isObject = binding.startsWith("{");
+    const alias = isObject ? namedBinding(binding, member, ":") : property === member ? binding : undefined;
+    const defaultAlias = !property && !isObject && defaultBinding ? binding : undefined;
+    const expression = alias ? escape(alias) : !property && !isObject
       ? defaultBinding ? `${escape(binding)}|${memberReference(binding, member)}` : memberReference(binding, member)
       : undefined;
     const local = alias ?? defaultAlias;
-    if (expression) bindings.push({ expression, alias: local && local !== member ? local : undefined, start: match.index, end: match.index + match[0].length });
+    if (!expression) continue;
+    bindings.push({ expression, alias: local && local !== member ? local : undefined, start: match.index, end: match.index + match[0].length });
   }
+  return bindings;
+}
+
+function importBindings(text: string, specifiers: Set<string>, member: string, defaultBinding: boolean): Binding[] {
+  const bindings: Binding[] = [];
   const importBinding = /\bimport\s+(?:type\s+)?(\{[^}]*\}|\*\s+as\s+[\w$]+|[\w$]+(?:\s*,\s*\{[^}]*\})?)\s+from\s+(['"])([^'"\n]+)\2/g;
   for (const match of text.matchAll(importBinding)) {
     if (!specifiers.has(match[3])) continue;
@@ -133,9 +140,14 @@ function javascriptBindings(text: string, specifiers: Set<string>, member: strin
     const defaultAlias = defaultBinding ? binding.match(/^[\w$]+/)?.[0] : undefined;
     const expressions = [alias && escape(alias), namespace && memberReference(namespace, member), defaultAlias && escape(defaultAlias)].filter(Boolean);
     const local = alias ?? defaultAlias;
-    if (expressions.length) bindings.push({ expression: expressions.join("|"), alias: local && local !== member ? local : undefined, start: match.index, end: match.index + match[0].length });
+    if (!expressions.length) continue;
+    bindings.push({ expression: expressions.join("|"), alias: local && local !== member ? local : undefined, start: match.index, end: match.index + match[0].length });
   }
   return bindings;
+}
+
+function javascriptBindings(text: string, specifiers: Set<string>, member: string, defaultBinding: boolean): Binding[] {
+  return [...requireBindings(text, specifiers, member, defaultBinding), ...importBindings(text, specifiers, member, defaultBinding)];
 }
 
 function scanJavaOrRustReference(raw: string, language: "Java" | "Rust", name: string): { line: number; kind: "call" | "reference"; alias?: string; snippet: string } | undefined {
@@ -171,35 +183,56 @@ function scanJavaOrRustReference(raw: string, language: "Java" | "Rust", name: s
   return { line, kind: call ? "call" : "reference", alias: chosen.alias, snippet: snippetAt(raw, line) };
 }
 
-export async function scopeReferences(indexer: ProjectIndexer, target: FileEntry, name: string,
-  importers: string[], read: ReadSource): Promise<Map<string, string>> {
-  const kind = languageKind(target.language);
-  const references = new Map<string, string>();
-  if (!kind) return references;
-  const files = indexer.getCache().files;
-  if (kind === "java" || kind === "rust") {
-    const candidates = new Set(importers);
-    if (kind === "java" && target.package) {
-      for (const entry of Object.values(files)) {
-        if (entry.language === "Java" && entry.package === target.package && entry.path !== target.path) {
-          candidates.add(entry.path);
-        }
-      }
+function findReferenceSite(text: string, literals: ArrayLike<number | boolean>, bindings: Binding[]) {
+  let first: { index: number; alias?: string } | undefined;
+  let call: { index: number; alias?: string } | undefined;
+  for (const binding of bindings) {
+    const pattern = new RegExp(`${fromScope}(?:${binding.expression})(?![\\w$])([ \\t]*\\()?`, "g");
+    for (const match of text.matchAll(pattern)) {
+      if (literals[match.index] || match.index < binding.end) continue;
+      if (bindings.some(other => match.index >= other.start && match.index < other.end)) continue;
+      if (first === undefined || match.index < first.index) first = { index: match.index, alias: binding.alias };
+      if (match[1] && (call === undefined || match.index < call.index)) call = { index: match.index, alias: binding.alias };
     }
-    for (const file of [...candidates].sort()) {
-      const entry = files[file];
-      if (!entry || languageKind(entry.language) !== kind) continue;
-      const raw = await read(entry);
-      if (!raw) continue;
-      const hit = scanJavaOrRustReference(raw, entry.language as "Java" | "Rust", name);
-      if (hit) {
-        const asAlias = hit.alias ? ` (as ${hit.alias})` : "";
-        references.set(file, `${hit.kind} to ${name}${asAlias} at line ${hit.line}: ${hit.snippet}`);
-      }
-    }
-    return references;
   }
+  const chosen = call ?? first;
+  if (chosen === undefined) return;
+  return { line: lineAt(text, chosen.index), isCall: call !== undefined, alias: chosen.alias };
+}
 
+function referenceCandidates(files: Record<string, FileEntry>, target: FileEntry, importers: string[], kind: "java" | "rust") {
+  const candidates = new Set(importers);
+  if (kind === "java" && target.package) {
+    for (const entry of Object.values(files)) {
+      if (entry.language === "Java" && entry.package === target.package && entry.path !== target.path) {
+        candidates.add(entry.path);
+      }
+    }
+  }
+  return [...candidates].sort();
+}
+
+async function javaOrRustReferences(indexer: ProjectIndexer, target: FileEntry, name: string,
+  importers: string[], read: ReadSource, kind: "java" | "rust") {
+  const files = indexer.getCache().files;
+  const references = new Map<string, string>();
+  for (const file of referenceCandidates(files, target, importers, kind)) {
+    const entry = files[file];
+    if (!entry || languageKind(entry.language) !== kind) continue;
+    const raw = await read(entry);
+    if (!raw) continue;
+    const hit = scanJavaOrRustReference(raw, entry.language as "Java" | "Rust", name);
+    if (!hit) continue;
+    const asAlias = hit.alias ? ` (as ${hit.alias})` : "";
+    references.set(file, `${hit.kind} to ${name}${asAlias} at line ${hit.line}: ${hit.snippet}`);
+  }
+  return references;
+}
+
+async function scriptReferences(indexer: ProjectIndexer, target: FileEntry, name: string,
+  importers: string[], read: ReadSource, kind: "python" | "javascript") {
+  const files = indexer.getCache().files;
+  const references = new Map<string, string>();
   const targetRaw = await read(target);
   const defaultExport = new RegExp(`(?:module\\.exports\\s*=\\s*(?:(?:async\\s+)?function\\s*\\*?\\s*|class\\s+)?${escape(name)}(?![\\w$.])|export\\s+default\\s+(?:(?:async\\s+)?function\\s*\\*?\\s*|class\\s+)?${escape(name)}(?![\\w$.]))`, "g");
   const targetText = targetRaw && stripComments(targetRaw, target.language);
@@ -214,22 +247,18 @@ export async function scopeReferences(indexer: ProjectIndexer, target: FileEntry
     const { text, literals } = stripComments(raw, entry.language);
     const bindings = (kind === "python" ? pythonBindings(text, specifiers, name)
       : javascriptBindings(text, specifiers, name, defaultBinding)).filter(binding => !literals[binding.start]);
-    let first: { index: number; alias?: string } | undefined;
-    let call: { index: number; alias?: string } | undefined;
-    for (const binding of bindings) {
-      const pattern = new RegExp(`${fromScope}(?:${binding.expression})(?![\\w$])([ \\t]*\\()?`, "g");
-      for (const match of text.matchAll(pattern)) {
-        if (literals[match.index] || match.index < binding.end || bindings.some(other => match.index >= other.start && match.index < other.end)) continue;
-        if (first === undefined || match.index < first.index) first = { index: match.index, alias: binding.alias };
-        if (match[1] && (call === undefined || match.index < call.index)) call = { index: match.index, alias: binding.alias };
-      }
-    }
-    const chosen = call ?? first;
-    if (chosen !== undefined) {
-      const line = lineAt(text, chosen.index);
-      const asAlias = chosen.alias ? ` (as ${chosen.alias})` : "";
-      references.set(file, `${call !== undefined ? "call" : "reference"} to ${name}${asAlias} at line ${line}: ${snippetAt(raw, line)}`);
-    }
+    const site = findReferenceSite(text, literals, bindings);
+    if (!site) continue;
+    const asAlias = site.alias ? ` (as ${site.alias})` : "";
+    references.set(file, `${site.isCall ? "call" : "reference"} to ${name}${asAlias} at line ${site.line}: ${snippetAt(raw, site.line)}`);
   }
   return references;
+}
+
+export async function scopeReferences(indexer: ProjectIndexer, target: FileEntry, name: string,
+  importers: string[], read: ReadSource): Promise<Map<string, string>> {
+  const kind = languageKind(target.language);
+  if (!kind) return new Map();
+  if (kind === "java" || kind === "rust") return javaOrRustReferences(indexer, target, name, importers, read, kind);
+  return scriptReferences(indexer, target, name, importers, read, kind);
 }

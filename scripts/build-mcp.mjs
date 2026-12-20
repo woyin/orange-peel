@@ -7,7 +7,7 @@ for (const file of [
   "mcp", "src/indexer", "src/analyzer", "src/formatter", "src/health", "src/project-layout",
   "src/framework-routes", "src/frontend-frameworks", "src/python-routes", "src/rust-layout", "src/java-layout",
   "src/express-routes", "src/go-routes", "src/nest-routes", "src/route-source",
-  "src/react-router-routes", "src/react-router-config", "src/change-scope", "src/change-impact", "src/scope-symbols", "src/affected-tests", "src/installer",
+  "src/react-router-routes", "src/react-router-config", "src/change-scope", "src/change-impact", "src/scope-symbols", "src/affected-tests", "src/symbol-wave", "src/installer",
   "src/impact-evidence", "src/api-clients", "src/symbol-ranges", "src/flow", "src/diff-impact", "src/tool-specs",
 ]) {
   const source = await readFile(new URL(`${file}.ts`, root), "utf8");

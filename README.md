@@ -134,7 +134,7 @@ orange-peel-scope impact --baseline --base "$base" --explain --json
 
 `--baseline` indexes a temporary copy of the old tree and the current worktree. It includes staged, unstaged and non-ignored untracked changes. Check both `baseline.impactedTests` and `worktree.impactedTests` for deletions. Old test paths may have changed or disappeared. `changeSet` lists path changes and `changes` reports export, dependency and cycle membership deltas. Git-detected renames are paired. An unavailable base or combining this mode with paths or `--stdin` exits with 2. Plain `impact` retains worktree-only analysis.
 
-`--explain` adds `evidence` to each report. `paths` run from importer to changed file. `resolved` identifies a static import and `candidate` includes package-level Go matches, relative script URLs and conditional import fallbacks. `unresolved` covers relative imports in inspected files. `skipped` explains unindexed inputs. Evidence is capped at 500 path nodes and 50 unresolved references. Check `truncated`. `--limit` defaults to 30 per list and caps at 500. `--depth` filters production and test lists. Folder and risk metrics cover all depths.
+`--explain` adds `evidence` to each report. `paths` run from importer to changed file. `resolved` identifies a static import and `candidate` includes package-level Go matches, relative script URLs and conditional import fallbacks. `unresolved` covers relative imports in inspected files. With `--baseline`, the worktree report also includes relative imports in other files that resolved in the baseline but no longer resolve, including stale callers after deletions and renames. `skipped` explains unindexed inputs. Evidence is capped at 500 path nodes and 50 unresolved references. Check `truncated`. `--limit` defaults to 30 per list and caps at 500. `--depth` filters production and test lists. Folder and risk metrics cover all depths.
 
 Version 1 rebuilds older caches on the next refresh. CLI and MCP install without Pi. The extension uses TypeBox supplied by Pi. Keep full-suite release checks, particularly for dynamic loading, renames and configuration changes.
 
@@ -171,7 +171,19 @@ git diff --no-renames --name-only HEAD | orange-peel-scope affected --stdin --qu
 orange-peel-scope impact --base HEAD --markdown
 ```
 
-`affected --json` reports `inputStatus` as `indexed` (all inputs indexed), `partial` (see `missingFiles`), or `empty` (no inputs). With `--strict`, missing inputs still yield known candidates and exit code 1. Fall back to the full suite in that case. Command errors exit with 2. `--no-renames` exposes old paths for deletions and renames. This Git example excludes untracked files. Indexed inputs do not guarantee full coverage. Dynamic references may be missed and test helpers may appear as candidates.
+`affected --json --test-list tests.json` accepts a non-empty JSON array of indexed project-relative test paths from your runner. It partitions `affectedTests` into `runnableTests` and `unlistedCandidates` after graph traversal. Keep the full list current. Missing entries may be real tests.
+
+From a trusted baseline, run `node "$OP/scripts/refresh-coverage.mjs" tests.json snapshot.json -- node --test` with `OP` set to the installation directory. Use `affected --json --test-list tests.json --coverage-map snapshot.json --coverage-function name file` to prioritize function hits. Stale snapshots return the full runner list in `coverageOrder`.
+
+Add `--coverage-map map.json` to include runtime consumers. The map associates each test path with an array of project-relative files loaded in a baseline run. `coverageOrder` combines changed tests, `coverageHits` and static runnable candidates. It is independent of `firstWave`. For partial input it returns the runner list. `unmeasuredTests` identifies missing measurements. Keep the full suite for validation. See the [V8 collection example and Express results (Chinese)](docs/benchmarks/runtime-coverage.zh-CN.md).
+
+Use `affected --strict --json --ignore-doc readme.md` only after checking that tests and builds do not consume that document. Repeat `--ignore-doc` for each exact, case-sensitive relative `.md` path. JSON lists matched paths in `ignoredDocs`. `inputFiles` and `inputStatus` describe the remaining inputs. If all inputs were excluded, the status is `empty` and the command exits 0. Other unindexed paths still trigger strict fallback. Keep documentation checks running separately.
+
+`affected --json --symbol-wave` adds a `firstWave` list of paths alongside the complete `affectedTests`. It may defer JS/TS tests that directly import unrelated names through a pure named re-export module. It recognizes simple aliases and semicolon-terminated statements. Wildcard exports, executable barrel code, unknown relationships and partial input keep candidates in the wave. Incompatible with `--depth`. Module side effects can still affect deferred tests. Use this for scheduling and keep the full suite.
+
+`affected --explain` adds the shortest dependency chain (`via`, from the changed file to the test) to each candidate while leaving the default output unchanged. `affected --json` reports `inputStatus` as `indexed` (all inputs indexed), `partial` (see `missingFiles`), or `empty` (no inputs). With `--strict`, missing inputs still yield known candidates and exit code 1. Fall back to the full suite in that case. Command errors exit with 2. `--no-renames` exposes old paths for deletions and renames. This Git example excludes untracked files. Indexed inputs do not guarantee full coverage. Dynamic references may be missed and test helpers may appear as candidates.
+
+For `file#symbol`, the baseline is the working tree at snapshot time. Snapshots include per-line SHA-256 digests for already modified source files, without source text. Keep snapshots outside the repository and delete them after checking. New untracked files are checked line by line. Deleted files, symlinks, staging-only changes without comparable text, and older snapshots missing required digests return `2`. Line digests cover recognized sources up to 512 KiB and 20,000 lines without NUL bytes. File-level approvals remain available. Review the Git diff as well, since symbol boundaries are inferred from the current source.
 
 The check compares staged, unstaged, and untracked changes against the snapshot in the same worktree at the same `HEAD`. Unchanged pre-existing edits are excluded. Renames count as two paths. Exit status `1` means the check found paths outside the approved list, and `2` means the check could not run. It covers Git-visible file changes and currently requires a checkout with UTF-8 paths, no unresolved conflicts or changed submodules, and no untracked nested Git repositories. Run it after editing to review the file scope.
 
@@ -196,10 +208,13 @@ Small, flat repositories (<45 files, ≤4 folders, and ≤3 cross-folder edges) 
 | Web routes | Next.js, Nuxt, SvelteKit, React Router, Express, NestJS, FastAPI, Django, Spring MVC, Go `net/http` | Filesystem and literal declarations. Runtime-assembled routes, middleware, and rewrites are out of scope. |
 | Go symbols | `index_refs` finds declarations, references, and interface implementation candidates. | Syntax-based. Build tags, signatures, and cross-package embeds are out of scope. |
 | Safety skips | Scans eligible regular source files. | Skips `node_modules`, `.git`, `dist`, `build`, `.next`, `target`, `vendor`, `.pi`, symlinks, and files >512 KiB. |
+| Static analysis limits | Infers impact from syntax and static imports. | Subprocess tests (for example integration tests that run a built binary), runtime-constructed paths, reflection and dependency injection, conditional compilation, and aliased re-exports are outside the static graph. Candidate sets may include test fixtures; review `affected --explain` chains before skipping the full suite. |
 
 ## Public Open-Source Benchmarks
 
 Detailed per-repo and per-agent tables live in `docs/` to keep this README concise. All benchmarks use public repositories and the reusable [ablation runner](docs/benchmarks/run-ablation.mjs).
+
+The ablation runner checks all cases before invoking Pi and saves each completed arm to `<outputPath>.partial`. After interruption, keep that file and choose a new output path. Successful completion promotes the partial file to the requested JSON path. Use a separate path for each concurrent run.
 
 | Benchmark | Scope | Headline Result | Full Report & Cases |
 |---|---|---|---|

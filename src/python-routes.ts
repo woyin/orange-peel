@@ -478,6 +478,54 @@ async function readSources(root: string, files: FileEntry[]): Promise<SourceScan
   return scans;
 }
 
+function resolveNodes(nodes: Map<string, PrefixSource | undefined>, scans: SourceScan[], resolvePrefix: (scan: SourceScan, source: PrefixSource | undefined) => string | null) {
+  const scanFor = new Map(scans.map(scan => [scan.entry.path, scan]));
+  const resolved = new Map<string, string | null>();
+  for (const [key, source] of nodes) {
+    const scan = scanFor.get(key.split("\u0000")[1]);
+    resolved.set(key, scan ? resolvePrefix(scan, source) : null);
+  }
+  return { scanFor, resolved };
+}
+
+function resolveEdges(edges: Discovered["edges"], scanFor: Map<string, SourceScan>, resolvePrefix: (scan: SourceScan, source: PrefixSource | undefined) => string | null): Edge[] {
+  const resolved: Edge[] = [];
+  for (const edge of edges) {
+    const scan = scanFor.get(edge.from.split("\u0000")[1]);
+    const prefix = scan ? resolvePrefix(scan, edge.prefix) : null;
+    if (prefix !== null) resolved.push({ from: edge.from, to: edge.to, prefix });
+  }
+  return resolved;
+}
+
+function buildRoutes(items: Discovered["routes"], prefixes: Map<string, string[]>): FrameworkRoute[] {
+  const routes: FrameworkRoute[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const framework = item.route.key.startsWith(FASTAPI + "\u0000") ? "FastAPI" : "Django";
+    for (const prefix of prefixes.get(item.route.key) ?? []) {
+      const route = joinRoute([prefix, item.route.route]);
+      const methods = item.route.methods;
+      const key = [framework, item.file, route, item.route.kind, (methods ?? []).join(",")].join("\u0000");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      routes.push({
+        framework,
+        route,
+        file: item.file,
+        line: item.route.line,
+        ...(methods ? { methods } : {}),
+        kind: item.route.kind,
+      });
+    }
+  }
+  routes.sort((left, right) =>
+    left.file.localeCompare(right.file) ||
+    (left.line ?? 0) - (right.line ?? 0) ||
+    left.route.localeCompare(right.route));
+  return routes;
+}
+
 export async function pythonRoutes(root: string, files: FileEntry[]): Promise<FrameworkRoute[]> {
   const scans = await readSources(root, files);
   const fastapi = new Map<string, FastApiFile>();
@@ -598,44 +646,8 @@ export async function pythonRoutes(root: string, files: FileEntry[]): Promise<Fr
     for (const mount of data.mounts) result.edges.push({ from: key, to: djangoKey(mount.target), prefix: { literal: mount.prefix } });
   }
 
-  const scanFor = new Map(scans.map(scan => [scan.entry.path, scan]));
-  const resolvedNodes = new Map<string, string | null>();
-  for (const [key, source] of result.nodes) {
-    const scan = scanFor.get(key.split("\u0000")[1]);
-    resolvedNodes.set(key, scan ? resolvePrefix(scan, source) : null);
-  }
-  const resolvedEdges: Edge[] = [];
-  for (const edge of result.edges) {
-    const scan = scanFor.get(edge.from.split("\u0000")[1]);
-    const prefix = scan ? resolvePrefix(scan, edge.prefix) : null;
-    if (prefix !== null) resolvedEdges.push({ from: edge.from, to: edge.to, prefix });
-  }
-
-  const prefixes = effectivePrefixes(resolvedNodes, resolvedEdges);
-  const routes: FrameworkRoute[] = [];
-  const seen = new Set<string>();
-  for (const item of result.routes) {
-    const framework = item.route.key.startsWith(FASTAPI + "\u0000") ? "FastAPI" : "Django";
-    for (const prefix of prefixes.get(item.route.key) ?? []) {
-      const route = joinRoute([prefix, item.route.route]);
-      const methods = item.route.methods;
-      const key = [framework, item.file, route, item.route.kind, (methods ?? []).join(",")].join("\u0000");
-      if (seen.has(key)) continue;
-      seen.add(key);
-      routes.push({
-        framework,
-        route,
-        file: item.file,
-        line: item.route.line,
-        ...(methods ? { methods } : {}),
-        kind: item.route.kind,
-      });
-    }
-  }
-
-  routes.sort((left, right) =>
-    left.file.localeCompare(right.file) ||
-    (left.line ?? 0) - (right.line ?? 0) ||
-    left.route.localeCompare(right.route));
-  return routes;
+  const { scanFor, resolved } = resolveNodes(result.nodes, scans, resolvePrefix);
+  const resolvedEdges = resolveEdges(result.edges, scanFor, resolvePrefix);
+  const prefixes = effectivePrefixes(resolved, resolvedEdges);
+  return buildRoutes(result.routes, prefixes);
 }

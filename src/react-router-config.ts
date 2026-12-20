@@ -48,77 +48,95 @@ function decodeEscape(source: string, index: number): { text: string; next: numb
   return { text: char, next: index + 1 };
 }
 
+function readQuoted(source: string, index: number, line: number): { token: Token; next: number; lines: number } {
+  const quote = source[index];
+  const startLine = line;
+  let cursor = index + 1;
+  let value = "";
+  let interpolated = false;
+  while (cursor < source.length) {
+    const current = source[cursor];
+    if (current === "\\") {
+      const decoded = decodeEscape(source, cursor + 1);
+      value += decoded.text;
+      cursor = decoded.next;
+      continue;
+    }
+    if (current === quote) {
+      cursor++;
+      break;
+    }
+    if (quote === "`" && current === "$" && source[cursor + 1] === "{") interpolated = true;
+    value += current;
+    cursor++;
+  }
+  let lines = 0;
+  for (const item of source.slice(index, cursor)) if (item === "\n") lines++;
+  return {
+    token: { value: interpolated ? "" : value, kind: quote === "`" ? "template" : "string", line: startLine },
+    next: cursor,
+    lines,
+  };
+}
+
+function skipTrivia(source: string, index: number): number {
+  const char = source[index];
+  if (/\s/.test(char)) return index + 1;
+  if (index === 0 && char === "#" && source[1] === "!") {
+    const end = source.indexOf("\n", index);
+    return end < 0 ? source.length : end;
+  }
+  if (char === "/" && source[index + 1] === "/") {
+    const end = source.indexOf("\n", index);
+    return end < 0 ? source.length : end;
+  }
+  if (char === "/" && source[index + 1] === "*") {
+    const end = source.indexOf("*/", index + 2);
+    return end < 0 ? source.length : end + 2;
+  }
+  return -1;
+}
+
+function readWord(source: string, index: number, pattern: RegExp): number {
+  let cursor = index;
+  while (cursor < source.length && pattern.test(source[cursor])) cursor++;
+  return cursor;
+}
+
+const punctuation = ["...", "=>", "?.", "??", "==", "!=", "&&", "||", "++", "--", "+=", "-="];
+
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   let index = 0;
   let line = 1;
-  const advance = (text: string) => {
-    for (const char of text) if (char === "\n") line++;
-    index += text.length;
-  };
   while (index < source.length) {
+    const trivia = skipTrivia(source, index);
+    if (trivia >= 0) {
+      for (const char of source.slice(index, trivia)) if (char === "\n") line++;
+      index = trivia;
+      continue;
+    }
     const char = source[index];
-    if (/\s/.test(char)) {
-      advance(char);
-      continue;
-    }
-    if (index === 0 && char === "#" && source[1] === "!") {
-      const end = source.indexOf("\n", index);
-      advance(source.slice(index, end < 0 ? source.length : end));
-      continue;
-    }
-    if (char === "/" && source[index + 1] === "/") {
-      const end = source.indexOf("\n", index);
-      advance(source.slice(index, end < 0 ? source.length : end));
-      continue;
-    }
-    if (char === "/" && source[index + 1] === "*") {
-      const end = source.indexOf("*/", index + 2);
-      advance(source.slice(index, end < 0 ? source.length : end + 2));
-      continue;
-    }
     if (char === '"' || char === "'" || char === "`") {
-      const quote = char;
-      const startLine = line;
-      const start = index;
-      let cursor = index + 1;
-      let value = "";
-      let interpolated = false;
-      while (cursor < source.length) {
-        const current = source[cursor];
-        if (current === "\\") {
-          const decoded = decodeEscape(source, cursor + 1);
-          value += decoded.text;
-          cursor = decoded.next;
-          continue;
-        }
-        if (current === quote) {
-          cursor++;
-          break;
-        }
-        if (quote === "`" && current === "$" && source[cursor + 1] === "{") interpolated = true;
-        value += current;
-        cursor++;
-      }
-      const raw = source.slice(start, cursor);
-      for (const item of raw) if (item === "\n") line++;
-      tokens.push({ value: interpolated ? "" : value, kind: quote === "`" ? "template" : "string", line: startLine });
-      index = cursor;
+      const quoted = readQuoted(source, index, line);
+      tokens.push(quoted.token);
+      line += quoted.lines;
+      index = quoted.next;
       continue;
     }
     if (/[A-Za-z_$]/.test(char)) {
-      const start = index;
-      while (index < source.length && /[\w$]/.test(source[index])) index++;
-      tokens.push({ value: source.slice(start, index), kind: "id", line });
+      const end = readWord(source, index, /[\w$]/);
+      tokens.push({ value: source.slice(index, end), kind: "id", line });
+      index = end;
       continue;
     }
     if (/\d/.test(char)) {
-      const start = index;
-      while (index < source.length && /[\w.]/.test(source[index])) index++;
-      tokens.push({ value: source.slice(start, index), kind: "number", line });
+      const end = readWord(source, index, /[\w.]/);
+      tokens.push({ value: source.slice(index, end), kind: "number", line });
+      index = end;
       continue;
     }
-    const punct = ["...", "=>", "?.", "??", "==", "!=", "&&", "||", "++", "--", "+=", "-="].find(item => source.startsWith(item, index));
+    const punct = punctuation.find(item => source.startsWith(item, index));
     if (punct) {
       tokens.push({ value: punct, kind: "punct", line });
       index += punct.length;
@@ -541,32 +559,33 @@ function skipDeclarationEnd(parser: Parser): void {
   }
 }
 
+function parseVariableEntry(parser: Parser, module: ModuleInfo, name: string): void {
+  while (parser.pos < parser.tokens.length && !parser.at("=") && !parser.at(",") && !parser.at(";")) parser.take();
+  if (!parser.at("=")) return;
+  parser.take();
+  const value = parser.parseExpression();
+  const required = requireModule(value);
+  if (required === helperModule) module.bindings.set(name, { module: required, imported: "*" });
+  else module.variables.set(name, value);
+}
+
+function parseDestructuredEntry(parser: Parser, module: ModuleInfo): void {
+  const pattern = parsePattern(parser);
+  while (parser.pos < parser.tokens.length && !parser.at("=") && !parser.at(",") && !parser.at(";")) parser.take();
+  if (!parser.at("=")) return;
+  parser.take();
+  const value = parser.parseExpression();
+  const required = requireModule(value);
+  if (required !== helperModule) return;
+  for (const [local, imported] of pattern) module.bindings.set(local, { module: required, imported });
+}
+
 function parseVariableDeclaration(parser: Parser, module: ModuleInfo): void {
   for (;;) {
     const token = parser.peek();
     if (!token || token.kind !== "id" && !parser.at("{") && !parser.at("[")) break;
-    if (parser.at("{") || parser.at("[")) {
-      const pattern = parsePattern(parser);
-      while (parser.pos < parser.tokens.length && !parser.at("=") && !parser.at(",") && !parser.at(";")) parser.take();
-      if (parser.at("=")) {
-        parser.take();
-        const value = parser.parseExpression();
-        const required = requireModule(value);
-        if (required === helperModule) {
-          for (const [local, imported] of pattern) module.bindings.set(local, { module: required, imported });
-        }
-      }
-    } else {
-      const name = parser.take()!.value;
-      while (parser.pos < parser.tokens.length && !parser.at("=") && !parser.at(",") && !parser.at(";")) parser.take();
-      if (parser.at("=")) {
-        parser.take();
-        const value = parser.parseExpression();
-        const required = requireModule(value);
-        if (required === helperModule) module.bindings.set(name, { module: required, imported: "*" });
-        else module.variables.set(name, value);
-      }
-    }
+    if (parser.at("{") || parser.at("[")) parseDestructuredEntry(parser, module);
+    else parseVariableEntry(parser, module, parser.take()!.value);
     skipDeclarationEnd(parser);
     if (parser.at(",")) {
       parser.take();

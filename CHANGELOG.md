@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.1.0] - 2026-12-20
+
+### Added
+
+- Add `affected --test-list` to distinguish runnable tests from helper modules while retaining complete dependency candidates.
+- Add optional `--coverage-map` and `--coverage-function` support for runtime consumers and function-prioritized test ordering.
+- Add `refresh-coverage.mjs` for isolated V8 collection, SHA-256 drift detection, atomic snapshot publication, and failed-run preservation.
+- Add explicit Markdown exclusions with `--ignore-doc` while keeping strict fallback for other unindexed inputs.
+- Add `--symbol-wave` for conservative named-re-export scheduling.
+
+### Verification
+
+- 240 automated tests pass.
+- Typecheck, build, offline package installation, CLI and MCP verification pass.
+- Express runtime coverage collection now forces localhost proxy bypass for test subprocesses. The three previously observed failures passed 20/20 independent collection runs after the fix.
+
+### Release status
+
+This is the stable 1.1.0 release. Runtime coverage options require a trusted baseline snapshot and remain optional.
+
 ## [1.0.1] - 2026-12-15
 
 - Include `docs/` in the published npm package so the README Report and Cases relative links resolve on npm/CDN. No runtime changes.

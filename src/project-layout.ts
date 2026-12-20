@@ -125,27 +125,136 @@ function pythonRoots(directory: string, source: string): string[] {
   return [...new Set(preferred ? [preferred, directory] : [directory])];
 }
 
+function manifestFolders(entries: Iterable<FileEntry>): Map<string, Set<string>> {
+  const folders = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    const names = isJavaScript(entry) ? mainConfigs.slice(0, 4) : entry.language === "Python" ? ["pyproject.toml"] : [];
+    if (!names.length) continue;
+    for (const folder of ancestors(entry.folder)) {
+      const set = folders.get(folder) ?? new Set<string>();
+      if (set.size >= names.length && names.every(name => set.has(name))) continue;
+      for (const name of names) set.add(name);
+      folders.set(folder, set);
+    }
+  }
+  return folders;
+}
+
+async function collectManifests(layout: ProjectLayout, root: string, canonicalRoot: string,
+  folders: Map<string, Set<string>>, manifests?: string[]) {
+  const read = async (file: string) => {
+    layout.watched.add(file);
+    try {
+      const absolute = path.join(canonicalRoot, file);
+      const resolved = await realpath(absolute);
+      if (absolute !== resolved) return;
+      const source = await readFile(absolute, "utf8");
+      layout.manifests.set(file, source);
+      return source;
+    } catch (error) {
+      if (!optional(error)) throw error;
+    }
+  };
+  if (manifests) {
+    for (let offset = 0; offset < manifests.length; offset += 24) {
+      await Promise.all(manifests.slice(offset, offset + 24).filter(ProjectLayout.isManifest).map(read));
+    }
+    return;
+  }
+  const scopes = [...folders];
+  for (let offset = 0; offset < scopes.length; offset += 24) {
+    await Promise.all(scopes.slice(offset, offset + 24).map(async ([folder, names]) => {
+      try {
+        const files = await readdir(path.join(root, folder), { withFileTypes: true });
+        await Promise.all(files.filter(entry => entry.isFile() && names.has(entry.name))
+          .map(entry => read(posix.join(folder, entry.name))));
+      } catch (error) {
+        if (!optional(error)) throw error;
+      }
+    }));
+  }
+}
+
+function indexManifests(layout: ProjectLayout) {
+  const directories = new Set([...layout.manifests.keys()].map(file => posix.dirname(file)));
+  for (const folder of directories) {
+    const manifest = layout.manifests.get(posix.join(folder, "package.json"));
+    if (manifest !== undefined) layout.packages.set(folder, { directory: folder, manifest: json(manifest) });
+    const pyproject = layout.manifests.get(posix.join(folder, "pyproject.toml"));
+    if (pyproject !== undefined) layout.python.set(folder, pythonRoots(folder, pyproject));
+  }
+  return directories;
+}
+
+function workspaceMembers(layout: ProjectLayout, folder: string, patterns: string[]): Map<string, Package[]> {
+  const members = new Map<string, Package[]>();
+  for (const [directory, pkg] of layout.packages) {
+    const relative = posix.relative(folder, directory);
+    const name = pkg.manifest.name;
+    if (!relative || !inside(relative) || typeof name !== "string" || !workspaceMatches(patterns, relative)) continue;
+    members.set(name, [...members.get(name) ?? [], pkg]);
+  }
+  return members;
+}
+
+function indexWorkspaces(layout: ProjectLayout, directories: Set<string>) {
+  for (const folder of directories) {
+    const workspaces = layout.packages.get(folder)?.manifest.workspaces;
+    const patterns = [...strings(workspaces), ...strings(record(workspaces)?.packages),
+      ...pnpmPatterns(layout.manifests.get(posix.join(folder, "pnpm-workspace.yaml")) ?? "")];
+    if (!patterns.length) continue;
+    layout.workspaces.set(folder, workspaceMembers(layout, folder, patterns));
+  }
+}
+
+async function compilerPaths(layout: ProjectLayout, read: (file: string) => Promise<string | undefined>,
+  file: string, seen: Set<string>): Promise<CompilerPaths> {
+  if (seen.has(file)) return {};
+  const source = layout.manifests.get(file) ?? await read(file);
+  if (source === undefined) return {};
+  const directory = posix.dirname(file);
+  const config = json(source, true);
+  const opts = record(config.compilerOptions);
+  let inherited: CompilerPaths = {};
+  const bases = typeof config.extends === "string" ? [config.extends] : strings(config.extends);
+  for (const base of bases) {
+    const local = base.startsWith("./") || base.startsWith("../");
+    const specifier = base.endsWith(".json") ? base : base + ".json";
+    const match = local ? localPath(directory, specifier) : undefined;
+    const targets = local ? (match ? [match] : []) : layout.workspaceTargets(directory, specifier).paths;
+    if (targets.length === 1) {
+      inherited = { ...inherited, ...await compilerPaths(layout, read, targets[0], new Set([...seen, file])) };
+    }
+  }
+  const base = typeof opts?.baseUrl === "string" ? localPath(directory, opts.baseUrl) : inherited.base;
+  const paths = record(opts?.paths);
+  const aliases = paths ? { directory, rules: Object.entries(paths).map(([pattern, values]) => ({ pattern, values: strings(values) })) }
+    : inherited.aliases;
+  return { ...(base === undefined ? {} : { base }), ...(aliases ? { aliases } : {}) };
+}
+
+async function loadCompilerConfigs(layout: ProjectLayout, directories: Set<string>, read: (file: string) => Promise<string | undefined>) {
+  for (const folder of directories) {
+    const ts = posix.join(folder, "tsconfig.json");
+    const js = posix.join(folder, "jsconfig.json");
+    const config = layout.manifests.has(ts) ? ts : js;
+    if (layout.manifests.has(config)) layout.configs.set(folder, await compilerPaths(layout, read, config, new Set()));
+  }
+}
+
+
+/** Internal maps are package-visible so module-level loaders can fill them. */
 export class ProjectLayout {
-  private configs = new Map<string, CompilerPaths>();
-  private packages = new Map<string, Package>();
-  private workspaces = new Map<string, Map<string, Package[]>>();
-  private python = new Map<string, string[]>();
-  private manifests = new Map<string, string>();
-  private watched = new Set<string>();
+  configs = new Map<string, CompilerPaths>();
+  packages = new Map<string, Package>();
+  workspaces = new Map<string, Map<string, Package[]>>();
+  python = new Map<string, string[]>();
+  manifests = new Map<string, string>();
+  watched = new Set<string>();
 
   static async load(root: string, entries: Iterable<FileEntry>, manifests?: string[]): Promise<ProjectLayout> {
     const layout = new ProjectLayout();
-    const folders = new Map<string, Set<string>>();
-    for (const entry of manifests === undefined ? entries : []) {
-      const names = isJavaScript(entry) ? mainConfigs.slice(0, 4) : entry.language === "Python" ? ["pyproject.toml"] : [];
-      if (!names.length) continue;
-      for (const folder of ancestors(entry.folder)) {
-        const set = folders.get(folder) ?? new Set<string>();
-        if (set.size >= names.length && names.every(name => set.has(name))) continue;
-        for (const name of names) set.add(name);
-        folders.set(folder, set);
-      }
-    }
+    const folders = manifestFolders(manifests === undefined ? entries : []);
     const canonicalRoot = await realpath(root);
     const read = async (file: string) => {
       layout.watched.add(file);
@@ -160,75 +269,10 @@ export class ProjectLayout {
         if (!optional(error)) throw error;
       }
     };
-    if (manifests) {
-      for (let offset = 0; offset < manifests.length; offset += 24) {
-        await Promise.all(manifests.slice(offset, offset + 24).filter(ProjectLayout.isManifest).map(read));
-      }
-    } else {
-      const scopes = [...folders];
-      for (let offset = 0; offset < scopes.length; offset += 24) {
-        await Promise.all(scopes.slice(offset, offset + 24).map(async ([folder, names]) => {
-          try {
-            const files = await readdir(path.join(root, folder), { withFileTypes: true });
-            await Promise.all(files.filter(entry => entry.isFile() && names.has(entry.name))
-              .map(entry => read(posix.join(folder, entry.name))));
-          } catch (error) {
-            if (!optional(error)) throw error;
-          }
-        }));
-      }
-    }
-    const directories = new Set([...layout.manifests.keys()].map(file => posix.dirname(file)));
-    for (const folder of directories) {
-      const manifest = layout.manifests.get(posix.join(folder, "package.json"));
-      if (manifest !== undefined) layout.packages.set(folder, { directory: folder, manifest: json(manifest) });
-      const pyproject = layout.manifests.get(posix.join(folder, "pyproject.toml"));
-      if (pyproject !== undefined) layout.python.set(folder, pythonRoots(folder, pyproject));
-    }
-    for (const folder of directories) {
-      const workspaces = layout.packages.get(folder)?.manifest.workspaces;
-      const patterns = [...strings(workspaces), ...strings(record(workspaces)?.packages),
-        ...pnpmPatterns(layout.manifests.get(posix.join(folder, "pnpm-workspace.yaml")) ?? "")];
-      if (!patterns.length) continue;
-      const members = new Map<string, Package[]>();
-      for (const [directory, pkg] of layout.packages) {
-        const relative = posix.relative(folder, directory);
-        const name = pkg.manifest.name;
-        if (!relative || !inside(relative) || typeof name !== "string" || !workspaceMatches(patterns, relative)) continue;
-        members.set(name, [...members.get(name) ?? [], pkg]);
-      }
-      layout.workspaces.set(folder, members);
-    }
-    const compiler = async (file: string, seen: Set<string>): Promise<CompilerPaths> => {
-      if (seen.has(file)) return {};
-      const source = layout.manifests.get(file) ?? await read(file);
-      if (source === undefined) return {};
-      const directory = posix.dirname(file);
-      const config = json(source, true);
-      const opts = record(config.compilerOptions);
-      let inherited: CompilerPaths = {};
-      const bases = typeof config.extends === "string" ? [config.extends] : strings(config.extends);
-      for (const base of bases) {
-        const local = base.startsWith("./") || base.startsWith("../");
-        const specifier = base.endsWith(".json") ? base : base + ".json";
-        const match = local ? localPath(directory, specifier) : undefined;
-        const targets = local ? (match ? [match] : []) : layout.workspaceTargets(directory, specifier).paths;
-        if (targets.length === 1) {
-          inherited = { ...inherited, ...await compiler(targets[0], new Set([...seen, file])) };
-        }
-      }
-      const base = typeof opts?.baseUrl === "string" ? localPath(directory, opts.baseUrl) : inherited.base;
-      const paths = record(opts?.paths);
-      const aliases = paths ? { directory, rules: Object.entries(paths).map(([pattern, values]) => ({ pattern, values: strings(values) })) }
-        : inherited.aliases;
-      return { ...(base === undefined ? {} : { base }), ...(aliases ? { aliases } : {}) };
-    };
-    for (const folder of directories) {
-      const ts = posix.join(folder, "tsconfig.json");
-      const js = posix.join(folder, "jsconfig.json");
-      const config = layout.manifests.has(ts) ? ts : js;
-      if (layout.manifests.has(config)) layout.configs.set(folder, await compiler(config, new Set()));
-    }
+    await collectManifests(layout, root, canonicalRoot, folders, manifests);
+    const directories = indexManifests(layout);
+    indexWorkspaces(layout, directories);
+    await loadCompilerConfigs(layout, directories, read);
     return layout;
   }
 

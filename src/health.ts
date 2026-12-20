@@ -32,6 +32,10 @@ export interface HealthReport {
   largeFiles: LargeFileEntry[];
 }
 
+/**
+ * Impact classification treats anything under a `test`, `tests` or `__tests__` directory as a test.
+ * Route discovery in `frontend-frameworks.ts` uses a narrower rule so real `/test` pages stay routable.
+ */
 export function isTestFile(relPath: string): boolean {
   const base = path.posix.basename(relPath);
   const parts = relPath.split("/");

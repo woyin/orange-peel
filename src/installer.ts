@@ -170,44 +170,65 @@ function tomlString(value: string): string {
   return JSON.stringify(value).replace(/\x7f/g, "\\u007f");
 }
 
-// Recognize table headers only outside strings and multiline values.
-function tomlChange(text: string, server?: Server): TextChange {
-  const eol = newline(text);
-  const block = server ? [
+interface TomlScanState {
+  quote: string;
+  depth: number;
+  comment: number;
+}
+
+function scanTomlLine(line: string, table: boolean, state: TomlScanState): void {
+  const { quote: initialQuote } = state;
+  let quote = initialQuote;
+  let depth = state.depth;
+  let comment = -1;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote) {
+      if (char === "\\" && quote[0] === '"') i++;
+      else if (line.startsWith(quote, i)) {
+        i += quote.length - 1;
+        // A multiline closing delimiter can include one or two extra quotes.
+        if (quote.length === 3) while (line[i + 1] === char) i++;
+        quote = "";
+      }
+    } else if (char === "#") {
+      comment = i;
+      break;
+    } else if (char === '"' || char === "'") {
+      quote = line.startsWith(char.repeat(3), i) ? char.repeat(3) : char;
+      i += quote.length - 1;
+    } else if (!table && (char === "[" || char === "]")) {
+      depth += char === "[" ? 1 : -1;
+    }
+  }
+  state.quote = quote;
+  state.depth = depth;
+  state.comment = comment;
+}
+
+function ownedTomlBlock(server: Server | undefined, eol: string): string {
+  if (!server) return "";
+  return [
     "[mcp_servers.orange-peel]",
     `command = ${tomlString(server.command)}`,
     `args = [${server.args.map(tomlString).join(", ")}]`,
-  ].join(eol) + eol : "";
+  ].join(eol) + eol;
+}
+
+// Recognize table headers only outside strings and multiline values.
+function tomlChange(text: string, server?: Server): TextChange {
+  const eol = newline(text);
+  const block = ownedTomlBlock(server, eol);
   const header = /^\s*\[/;
   const ownedHeader = /^\s*\[\s*(?:mcp_servers|"mcp_servers"|'mcp_servers')\s*\.\s*(?:orange-peel|"orange-peel"|'orange-peel')\s*\]\s*$/;
-  let quote = "";
-  let depth = 0;
+  const state: TomlScanState = { quote: "", depth: 0, comment: -1 };
   let owned = false;
   let present = false;
   const output: string[] = [];
   for (const line of lines(text)) {
-    const table = !quote && depth === 0 && header.test(line);
-    let comment = -1;
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      if (quote) {
-        if (char === "\\" && quote[0] === '"') i++;
-        else if (line.startsWith(quote, i)) {
-          i += quote.length - 1;
-          // A multiline closing delimiter can include one or two extra quotes.
-          if (quote.length === 3) while (line[i + 1] === char) i++;
-          quote = "";
-        }
-      } else if (char === "#") {
-        comment = i;
-        break;
-      } else if (char === '"' || char === "'") {
-        quote = line.startsWith(char.repeat(3), i) ? char.repeat(3) : char;
-        i += quote.length - 1;
-      } else if (!table && (char === "[" || char === "]")) {
-        depth += char === "[" ? 1 : -1;
-      }
-    }
+    const table = !state.quote && state.depth === 0 && header.test(line);
+    scanTomlLine(line, table, state);
+    const comment = state.comment;
     if (table) {
       owned = ownedHeader.test(comment < 0 ? line : line.slice(0, comment));
       if (owned && !present) {
@@ -217,9 +238,9 @@ function tomlChange(text: string, server?: Server): TextChange {
     }
     if (!owned) output.push(line);
     else if (comment >= 0) output.push(line.slice(0, line.search(/\S/)) + line.slice(comment));
-    else if (!quote && !line.trim()) output.push(line);
+    else if (!state.quote && !line.trim()) output.push(line);
   }
-  if (quote || depth !== 0) throw new Error("Unterminated string or array in TOML config");
+  if (state.quote || state.depth !== 0) throw new Error("Unterminated string or array in TOML config");
   const next = present ? output.join("") : appendBlock(text, block, eol);
   return { present, next: next === text ? undefined : next };
 }

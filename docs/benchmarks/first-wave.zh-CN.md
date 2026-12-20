@@ -18,6 +18,18 @@ F2 默认缩减率为 38.24%，仍低于原标准 50%。两跳首轮相对全量
 
 F4 原判定要求回退。`test/ablation-runner.test.ts` 直接导入 `docs/benchmarks/run-ablation.mjs`，后者被索引，工具选中了唯一失败文件。保留原判定失败。另用未索引的 `package.json` 做对照，严格模式返回 1 和 `partial`，评测脚本执行全量 34 个文件，全部通过。该对照验证了回退机制，未向清单中注入故障。
 
+## 同次改动的测试能发现哪些失败
+
+新运行的 `--pilot` 在 `changedTestBaseline` 中对比同次改动的测试与默认推荐。历史任务使用 `baseCommit` 到 `fixCommit` 的 Git 差异，注入任务使用实际编辑文件。两组都与可执行测试文件清单取交集，并按同一次全量运行的失败文件计分。
+
+| 字段 | 含义 |
+|---|---|
+| `changedTests`、`changedHits` | 同次改动的测试及其中失败的文件 |
+| `additionalTests`、`additionalHits` | 默认推荐额外选中的未修改测试及其中失败的文件 |
+| `missedByBoth` | 两种方法都漏掉的失败文件 |
+
+这组数据衡量额外覆盖，不能据此推算节省的时间。旧版归档保留原始字段。`firstWave` 仍记录两跳首轮的实际运行结果。
+
 ## 复跑
 
 使用有完整 Git 历史的检出目录。`--pilot` 为评测参数，默认产品行为保持不变。`firstWave.missed` 是实际全量测试后才能观察的漏选，不能作为首轮运行前的自动判断依据。

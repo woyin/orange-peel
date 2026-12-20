@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +8,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { analyzeSource, languageForPath } from "../src/analyzer.ts";
 import { exportMarkdown, formatDeps, formatFolder, formatOverview } from "../src/formatter.ts";
 import { ProjectIndexer } from "../src/indexer.ts";
+import { findAffectedTests } from "../src/affected-tests.ts";
 
 const sources = {
   "main.ts": 'import { value } from "./lib/value.js";\nimport "./lib";\nimport os from "node:os";\nexport const main = value;\n',
@@ -26,6 +27,17 @@ async function fixture(t: TestContext) {
   };
   for (const [file, source] of Object.entries(sources)) await put(file, source);
   return { root, put, indexer: new ProjectIndexer(root) };
+}
+
+/** Rewrites a file with different content of equal length and puts the old timestamps back. */
+async function rewriteKeepingMtime(root: string, file: string, source: string) {
+  const absolute = path.join(root, file);
+  const before = await lstat(absolute);
+  await writeFile(absolute, source);
+  await utimes(absolute, before.atimeMs / 1000, before.mtimeMs / 1000);
+  const after = await lstat(absolute);
+  assert.equal(after.size, before.size);
+  assert.equal(after.mtimeMs, before.mtimeMs);
 }
 
 test("JavaScript and TypeScript imports, exports, and comments", () => {
@@ -161,6 +173,62 @@ test("refresh, disk cache, incremental updates, and source preservation", async 
     assert.equal(await readFile(path.join(root, file), "utf8"), sources[file]);
   }
   assert.equal(JSON.parse(await readFile(indexer.cachePath, "utf8")).files["lib/value.ts"].path, "lib/value.ts");
+});
+
+test("equal-length rewrites that keep mtime are detected by refresh", async t => {
+  const { root, put, indexer } = await fixture(t);
+  await put("target-a.ts", "export const a = 1;\n");
+  await put("target-b.ts", "export const b = 1;\n");
+  await put("entry.ts", 'export { a } from "./target-a.js";\n');
+  await utimes(path.join(root, "entry.ts"), 1700000000, 1700000000);
+  assert.equal((await indexer.refresh()).updated, 7);
+  assert.deepEqual(indexer.getDependencies("entry.ts", "imports").resolvedImports, ["target-a.ts"]);
+  await rewriteKeepingMtime(root, "entry.ts", 'export { b } from "./target-b.js";\n');
+  assert.equal((await indexer.refresh(false)).updated, 1);
+  assert.deepEqual(indexer.getDependencies("entry.ts", "imports").resolvedImports, ["target-b.ts"]);
+  assert.deepEqual(indexer.getCache().files["entry.ts"].exports, ["b"]);
+  assert.deepEqual(indexer.getDependencies("target-a.ts", "importedBy").importedBy, []);
+});
+
+test("cached source text follows an equal-length rewrite that keeps mtime", async t => {
+  const { root, put, indexer } = await fixture(t);
+  await put("target.go", "package scope\nfunc target() {}\n");
+  await put("caller.go", "package scope\nfunc call() { target() }\n");
+  await utimes(path.join(root, "caller.go"), 1700000000, 1700000000);
+  await indexer.refresh();
+  const before = await indexer.getReferences("target.go", "target");
+  assert.deepEqual(before.references.map(reference => reference.text), ["func call() { target() }"]);
+  await rewriteKeepingMtime(root, "caller.go", "package scope\nfunc cal2() { target() }\n");
+  assert.equal((await indexer.refresh(false)).updated, 1);
+  const after = await indexer.getReferences("target.go", "target");
+  assert.deepEqual(after.references.map(reference => reference.text), ["func cal2() { target() }"]);
+});
+
+test("caches written without ctimeMs still load and re-read once", async t => {
+  const { root, put, indexer } = await fixture(t);
+  await indexer.refresh();
+  const cached = JSON.parse(await readFile(indexer.cachePath, "utf8"));
+  for (const entry of Object.values(cached.files) as { ctimeMs?: number }[]) delete entry.ctimeMs;
+  await put(".pi/cache/project-index.json", JSON.stringify(cached));
+  const reopened = new ProjectIndexer(root);
+  await reopened.loadCache();
+  assert.equal(Object.keys(reopened.getCache().files).length, 4);
+  assert.deepEqual(reopened.getDependencies("main.ts", "imports").resolvedImports, ["lib/index.ts", "lib/value.ts"]);
+  assert.equal((await reopened.refresh()).updated, 4);
+  assert.equal((await reopened.refresh()).updated, 0);
+  assert.ok(Object.values(reopened.getCache().files).every(entry => Number.isFinite(entry.ctimeMs)));
+});
+
+test("unmodified files are reused in place across refreshes and cache reloads", async t => {
+  const { root, indexer } = await fixture(t);
+  await indexer.refresh();
+  const before = indexer.getCache().files["main.ts"];
+  assert.equal((await indexer.refresh()).updated, 0);
+  assert.equal(indexer.getCache().files["main.ts"], before);
+  const reopened = new ProjectIndexer(root);
+  await reopened.loadCache();
+  assert.equal((await reopened.refresh()).updated, 0);
+  assert.deepEqual(reopened.getCache().files["main.ts"].resolvedImports, ["lib/index.ts", "lib/value.ts"]);
 });
 
 test("missing, corrupt, and wrong-root caches are ignored", async t => {
@@ -465,4 +533,20 @@ test("version 1 caches rebuild source analysis on refresh", async t => {
   await reloaded.loadCache();
   await reloaded.refresh();
   assert.deepEqual(reloaded.getCache().files["common.js"].exports, ["answer"]);
+});
+
+test("relative parent imports '..' and '../' resolve to the parent entry file", async t => {
+  const { root, put, indexer } = await fixture(t);
+  await put("pkg/index.js", "module.exports = require('..');\n");
+  await put("index.js", "module.exports = { ok: true };\n");
+  await put("test/uses-parent.js", "const p = require('..');\nconst q = require('../');\nmodule.exports = { p, q };\n");
+  await put("test/support/helper.js", "module.exports = 1;\n");
+  const fresh = new ProjectIndexer(root);
+  await fresh.refresh();
+  const files = fresh.getCache().files;
+  assert.deepEqual(files["test/uses-parent.js"].resolvedImports, ["index.js"]);
+  assert.deepEqual(files["pkg/index.js"].resolvedImports, ["index.js"]);
+  assert.deepEqual(fresh.getDependencies("index.js", "importedBy").importedBy.sort(), ["pkg/index.js", "test/uses-parent.js"]);
+  const affected = await findAffectedTests(fresh, ["index.js"]);
+  assert.deepEqual(affected.affectedTests.map(item => item.path), ["test/uses-parent.js"]);
 });

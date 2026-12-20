@@ -200,6 +200,57 @@ test("impact --baseline skips binary and oversized baseline blobs", async t => {
   assert.deepEqual(report.worktree.missingFiles, ["assets/logo.png", "src/big.ts"]);
 });
 
+test("impact --baseline --explain reports imports a delete or rename left stale", async t => {
+  const { root, git, run, write } = await fixture(t);
+  await write("tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@/*": ["src/*"] } } }));
+  await write("src/b.ts", "export const B = 1;\n");
+  await write("src/uses-b.ts", 'import { B } from "./b";\nimport "./already-missing";\nexport const U = B;\n');
+  await write("src/c.ts", "export const C = 1;\n");
+  await write("src/uses-c.ts", 'import { C } from "./c";\nexport const V = C;\n');
+  await write("src/alias.ts", 'import { B } from "@/b";\nexport const A = B;\n');
+  await write("src/keep.ts", "export const K = 1;\n");
+  await write("src/uses-keep.ts", 'import { K } from "./keep";\nexport const P = K;\n');
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Impact Test", "-c", "user.email=impact@example.test", "commit", "-qm", "base");
+  await rm(path.join(root, "src/b.ts"));
+  git("mv", "src/c.ts", "src/d.ts");
+  const report = JSON.parse(run(["impact", "--baseline", "--explain", "-j"]));
+  assert.deepEqual(report.changeSet.deleted, ["src/b.ts"]);
+  assert.deepEqual(report.changeSet.renamed, [{ from: "src/c.ts", to: "src/d.ts" }]);
+  assert.deepEqual(report.worktree.changedFiles, ["src/d.ts"]);
+  assert.deepEqual(report.baseline.evidence.unresolved, [{ file: "src/uses-b.ts", specifier: "./already-missing" }]);
+  // The unchanged importers are not part of the change set, but the worktree index can no longer
+  // resolve their relative imports. Alias and still-resolving importers stay out of the report.
+  assert.deepEqual(report.worktree.evidence.unresolved, [
+    { file: "src/uses-b.ts", specifier: "./b" },
+    { file: "src/uses-c.ts", specifier: "./c" },
+  ]);
+  assert.equal(report.worktree.evidence.truncated, false);
+
+  const plain = JSON.parse(run(["impact", "--baseline", "-j"]));
+  const withoutEvidence = ({ evidence: _evidence, ...rest }: { evidence?: unknown }) => rest;
+  assert.deepEqual(withoutEvidence(report.worktree), plain.worktree);
+  assert.deepEqual(withoutEvidence(report.baseline), plain.baseline);
+});
+
+test("impact --baseline --explain bounds the stale imports it reports", async t => {
+  const { root, git, run, write } = await fixture(t);
+  await write("src/gone.ts", "export const G = 1;\n");
+  for (let index = 0; index < 51; index++) {
+    await write(`src/u${String(index).padStart(2, "0")}.ts`, 'import { G } from "./gone";\nexport const X = G;\n');
+  }
+  git("init", "-q");
+  git("add", "-A");
+  git("-c", "user.name=Impact Test", "-c", "user.email=impact@example.test", "commit", "-qm", "base");
+  await rm(path.join(root, "src/gone.ts"));
+  const evidence = JSON.parse(run(["impact", "--baseline", "--explain", "-j"])).worktree.evidence;
+  assert.equal(evidence.unresolved.length, 50);
+  assert.deepEqual(evidence.unresolved[0], { file: "src/u00.ts", specifier: "./gone" });
+  assert.equal(new Set(evidence.unresolved.map((item: { file: string }) => item.file)).size, 50);
+  assert.equal(evidence.truncated, true);
+});
+
 test("impact --baseline requires the repository root", async t => {
   const { root } = await repository(t);
   const real = await realpath(root);

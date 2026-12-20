@@ -10,7 +10,7 @@ import { TOOL_DESCRIPTIONS } from "./tool-specs.ts";
 
 export const changeScopeDescription = TOOL_DESCRIPTIONS.index_change_scope;
 
-export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<string, unknown>) {
+function validateScopeArgs(args: Record<string, unknown>) {
   const { path, symbol, route, method } = args;
   for (const [key, value] of Object.entries({ path, symbol, route, method })) {
     if (value !== undefined && (typeof value !== "string" || !value.trim())) {
@@ -19,29 +19,41 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
   }
   if (!path && !symbol && !route) throw new Error("Provide an indexed path, an exported symbol, or a static URL");
   if (method && !route) throw new Error("method requires a route");
+  return { path, symbol, route, method };
+}
+
+function positiveInteger(value: unknown, fallback: number, message: string): number {
+  const resolved = value ?? fallback;
+  if (typeof resolved !== "number" || !Number.isSafeInteger(resolved) || resolved < 1) throw new Error(message);
+  return resolved;
+}
+
+function scopeQuery(args: Record<string, unknown>, fields: ReturnType<typeof validateScopeArgs>) {
   const offset = args.offset ?? 0;
   if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) {
     throw new Error("offset must be a non-negative integer");
   }
-  const rawImpactLimit = args.impactLimit ?? 20;
-  if (typeof rawImpactLimit !== "number" || !Number.isSafeInteger(rawImpactLimit) || rawImpactLimit < 1) {
-    throw new Error("impactLimit must be a positive integer");
-  }
-  const impactLimit = Math.min(rawImpactLimit, 200);
-
-  const query = {
+  const impactLimit = Math.min(positiveInteger(args.impactLimit, 20, "impactLimit must be a positive integer"), 200);
+  const { path, symbol, route, method } = fields;
+  return {
     target: typeof path === "string" ? path.replace(/^\.\//, "") : undefined,
     symbol: typeof symbol === "string" ? symbol : undefined,
     route: typeof route === "string" ? route : undefined,
     method: typeof method === "string" ? method : undefined,
-    offset, impactLimit,
+    offset,
+    impactLimit,
   };
+}
+
+export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<string, unknown>) {
+  const fields = validateScopeArgs(args);
+  const query = scopeQuery(args, fields);
   const initial = await extractScope(indexer, query, []);
   const { result, drifted } = initial.drifted.length
     ? await extractScope(indexer, query, initial.drifted)
     : initial;
-  const routeClients = typeof route === "string"
-    ? await findRouteClients(indexer, route, typeof method === "string" ? method : undefined)
+  const routeClients = typeof fields.route === "string"
+    ? await findRouteClients(indexer, fields.route, typeof fields.method === "string" ? fields.method : undefined)
     : [];
   return {
     ...result,
@@ -56,7 +68,9 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
 async function detectDriftedFiles(root: string, files: Record<string, FileEntry>, paths: string[]) {
   const checks = await Promise.all(paths.map(async file => {
     const stat = await lstat(nodePath.join(root, file)).catch(() => undefined);
-    return !stat?.isFile() || stat.mtimeMs !== files[file]?.mtimeMs || stat.size !== files[file]?.size;
+    const entry = files[file];
+    return !stat?.isFile() || !entry || stat.mtimeMs !== entry.mtimeMs || stat.size !== entry.size ||
+      stat.ctimeMs !== entry.ctimeMs;
   }));
   return paths.filter((_, index) => checks[index]);
 }
@@ -74,30 +88,91 @@ function unreadableFile(error: unknown, root: string, files: Record<string, File
   if (Object.hasOwn(files, relative)) return relative;
 }
 
-async function extractScope(indexer: ProjectIndexer, query: {
-  target?: string; symbol?: string; route?: string; method?: string; offset: number; impactLimit: number;
-}, previouslyDrifted: string[]) {
-  const { target, symbol, route, method, offset, impactLimit } = query;
-  const unreadable = new Set<string>();
-  const routes = route === undefined ? undefined : await indexer.getRoutes(route, method).catch(error => {
+type ScopeSelector = ReturnType<typeof scopeSymbolSelector>;
+type ReadSource = ReturnType<typeof createScopeSourceReader>;
+
+async function matchDeclarations(files: Record<string, FileEntry>, eligible: string[], selector: ScopeSelector | undefined, read: ReadSource) {
+  const decls = new Map<string, { line: number; snippet?: string }>();
+  if (!selector) return { decls, matches: eligible };
+
+  const indexed = eligible.filter(file => {
+    const entry = files[file];
+    return (!selector.receiver && entry.exports.includes(selector.name)) ||
+      entry.symbols?.some(item => item.name === selector.name && (!selector.receiver || item.receiver === selector.receiver));
+  });
+  // Fall back to a source scan only when the index has no candidate for this name.
+  const candidates = indexed.length ? indexed : eligible;
+  for (let offset = 0; offset < candidates.length; offset += 24) {
+    await Promise.all(candidates.slice(offset, offset + 24).map(async file => {
+      const decl = await scopeDeclaration(files[file], selector, read);
+      if (decl !== undefined) decls.set(file, decl);
+    }));
+  }
+  const matches = indexed.length ? indexed : eligible.filter(file => decls.has(file));
+  return { decls, matches };
+}
+
+async function verifyImporters(indexer: ProjectIndexer, files: Record<string, FileEntry>, file: string,
+  selector: ScopeSelector | undefined, read: ReadSource, unreadable: Set<string>) {
+  const entry = files[file];
+  const importers = indexer.getDependencies(file, "importedBy").importedBy;
+  let verify = new Map<string, string>();
+  if (selector && entry.language === "Go") {
+    const references = await indexer.getReferences(file, selector.name, { receiver: selector.receiver }).catch(error => {
+      const failed = unreadableFile(error, indexer.root, files);
+      if (!failed) throw error;
+      unreadable.add(failed);
+    });
+    for (const reference of references?.references ?? []) {
+      if (reference.path !== file && !verify.has(reference.path)) {
+        verify.set(reference.path, `Go reference candidate for ${selector.name} at line ${reference.line}: ${reference.text}`);
+      }
+    }
+  } else if (selector && ["JavaScript", "TypeScript", "Python", "Java", "Rust"].includes(entry.language)) {
+    verify = await scopeReferences(indexer, entry, selector.name, importers, async source => {
+      const raw = await read(source);
+      if (raw === undefined) unreadable.add(source.path);
+      return raw;
+    });
+  } else {
+    for (const importer of importers) {
+      verify.set(importer, entry.language === "Go" && !files[importer].resolvedImports.includes(file)
+        ? `imports the Go package containing ${file}` : `direct importer of ${file}`);
+    }
+  }
+  return { verify, importerCount: importers.length, moduleOnly: importers.filter(importer => !verify.has(importer)) };
+}
+
+async function scopeRouteFiles(indexer: ProjectIndexer, route: string | undefined, method: string | undefined, unreadable: Set<string>) {
+  if (route === undefined) {
+    await indexer.refresh(false);
+    return;
+  }
+  const routes = await indexer.getRoutes(route, method).catch(error => {
     const failed = unreadableFile(error, indexer.root, indexer.getCache().files);
     if (!failed) throw error;
     unreadable.add(failed);
     return [];
   });
-  if (!routes) await indexer.refresh(false);
-
-  const files = indexer.getCache().files;
   const routeFiles = new Map<string, string[]>();
-  for (const match of routes ?? []) {
+  for (const match of routes) {
     const methods = match.methods ?? (match.kind === "page" ? ["GET", "HEAD"] : ["any method"]);
     const location = `${match.route} [${methods.join(", ")}] · ${match.framework}${match.line === undefined ? "" : ` (line ${match.line})`}`;
     const reasons = routeFiles.get(match.file) ?? [];
     if (!reasons.includes(location)) reasons.push(location);
     routeFiles.set(match.file, reasons);
   }
+  return routeFiles;
+}
 
-  const eligible = Object.keys(files).sort().filter(file => (target === undefined || target === file) && (!routes || routeFiles.has(file)));
+async function extractScope(indexer: ProjectIndexer, query: {
+  target?: string; symbol?: string; route?: string; method?: string; offset: number; impactLimit: number;
+}, previouslyDrifted: string[]) {
+  const { target, symbol, route, method, offset, impactLimit } = query;
+  const unreadable = new Set<string>();
+  const routeFiles = await scopeRouteFiles(indexer, route, method, unreadable);
+  const files = indexer.getCache().files;
+  const eligible = Object.keys(files).sort().filter(file => (target === undefined || target === file) && (!routeFiles || routeFiles.has(file)));
   const selector = typeof symbol === "string" ? scopeSymbolSelector(symbol) : undefined;
   const readSource = createScopeSourceReader(indexer.root);
   const failedReads = new Set<string>();
@@ -109,23 +184,7 @@ async function extractScope(indexer: ProjectIndexer, query: {
     if (raw === undefined) failedReads.add(source.path);
     return raw;
   };
-  const decls = new Map<string, { line: number; snippet?: string }>();
-  let matches = eligible;
-  if (selector) {
-    const indexed = eligible.filter(file => {
-      const entry = files[file];
-      return (!selector.receiver && entry.exports.includes(selector.name)) ||
-        entry.symbols?.some(item => item.name === selector.name && (!selector.receiver || item.receiver === selector.receiver));
-    });
-    const candidates = indexed.length ? indexed : eligible;
-    for (let offset = 0; offset < candidates.length; offset += 24) {
-      await Promise.all(candidates.slice(offset, offset + 24).map(async file => {
-        const decl = await scopeDeclaration(files[file], selector, read);
-        if (decl !== undefined) decls.set(file, decl);
-      }));
-    }
-    matches = candidates.filter(file => decls.has(file) || indexed.includes(file));
-  }
+  const { decls, matches } = await matchDeclarations(files, eligible, selector, read);
 
   const limit = 20;
   const visible = matches.length === 1 ? matches : matches.slice(offset, offset + limit);
@@ -135,43 +194,13 @@ async function extractScope(indexer: ProjectIndexer, query: {
       ...(target !== undefined ? ["exact indexed path"] : []),
       ...(decls.has(file) ? [`${selector!.name} declared at line ${decls.get(file)!.line}${decls.get(file)!.snippet ? `: ${decls.get(file)!.snippet}` : ""}`]
         : selector && matches.includes(file) ? [`indexed symbol: ${symbol}`] : []),
-      ...(routeFiles.get(file) ?? []).slice(0, limit).map(item => `static route: ${item}`),
+      ...(routeFiles?.get(file) ?? []).slice(0, limit).map(item => `static route: ${item}`),
     ],
   }));
 
-  let verify = new Map<string, string>();
-  let importerCount = 0;
-  let moduleOnly: string[] = [];
-  if (matches.length === 1) {
-    const [file] = matches;
-    const entry = files[file];
-    const importers = indexer.getDependencies(file, "importedBy").importedBy;
-    importerCount = importers.length;
-    if (selector && entry.language === "Go") {
-      const references = await indexer.getReferences(file, selector.name, { receiver: selector.receiver }).catch(error => {
-        const failed = unreadableFile(error, indexer.root, files);
-        if (!failed) throw error;
-        unreadable.add(failed);
-      });
-      for (const reference of references?.references ?? []) {
-        if (reference.path !== file && !verify.has(reference.path)) {
-          verify.set(reference.path, `Go reference candidate for ${selector.name} at line ${reference.line}: ${reference.text}`);
-        }
-      }
-    } else if (selector && ["JavaScript", "TypeScript", "Python", "Java", "Rust"].includes(entry.language)) {
-      verify = await scopeReferences(indexer, entry, selector.name, importers, async source => {
-        const raw = await read(source);
-        if (raw === undefined) unreadable.add(source.path);
-        return raw;
-      });
-    } else {
-      for (const importer of importers) {
-        verify.set(importer, entry.language === "Go" && !files[importer].resolvedImports.includes(file)
-          ? `imports the Go package containing ${file}` : `direct importer of ${file}`);
-      }
-    }
-    moduleOnly = importers.filter(importer => !verify.has(importer));
-  }
+  const { verify, importerCount, moduleOnly } = matches.length === 1
+    ? await verifyImporters(indexer, files, matches[0], selector, read, unreadable)
+    : { verify: new Map<string, string>(), importerCount: 0, moduleOnly: [] };
   const verification = [...verify.keys()].sort();
   const total = matches.length === 1 ? verification.length : matches.length;
   const nextOffset = offset + limit;

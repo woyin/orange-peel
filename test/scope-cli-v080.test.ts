@@ -68,6 +68,64 @@ test("check enforces symbol approvals within a changed file", async t => {
   }
 });
 
+test("symbol checks compare dirty, staged and untracked files with the task snapshot", async t => {
+  const { root, run, git, write } = await fixture(t);
+  const file = "已有 修改.ts";
+  const source = (a: number, b: number) => `export function a() {\n  return ${a};\n}\n\nexport function b() {\n  return ${b};\n}\n`;
+  await write(file, source(1, 2));
+  git("init", "-q");
+  git("add", file);
+  git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "base");
+  const save = async () => {
+    const snapshot = run(["snapshot"]);
+    assert.ok(!snapshot.includes("return 3"));
+    await write("snapshot.json", snapshot);
+    return JSON.parse(snapshot);
+  };
+  const check = (approval: string) => run(["check", path.join(root, "snapshot.json"), "snapshot.json", approval]);
+  for (const staged of [false, true]) {
+    await write(file, source(1, 3));
+    if (staged) git("add", file);
+    const snapshot = await save();
+    await write(file, source(9, 3));
+    assert.deepEqual(JSON.parse(check(`${file}#a`)).outOfScope, []);
+    await write(file, source(9, 2));
+    assert.throws(() => check(`${file}#a`), { status: 1 });
+    await write(file, source(1, 2));
+    assert.throws(() => check(`${file}#a`), { status: 1 });
+    await write("snapshot.json", JSON.stringify({ root: snapshot.root, head: snapshot.head, files: snapshot.files }));
+    assert.throws(() => check(`${file}#a`), { status: 2 });
+    assert.deepEqual(JSON.parse(check(file)).outOfScope, []);
+  }
+  await write("extra.ts", source(1, 3));
+  await save();
+  await write("extra.ts", source(9, 3));
+  assert.deepEqual(JSON.parse(check("extra.ts#a")).outOfScope, []);
+  await write("extra.ts", source(9, 2));
+  assert.throws(() => check("extra.ts#a"), { status: 1 });
+});
+
+test("a new file cannot silently skip symbol checks and missing content fails closed", async t => {
+  const { root, run, git, write } = await fixture(t);
+  await write("old.ts", "export function a() {}\n");
+  git("init", "-q");
+  git("add", "old.ts");
+  git("-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "base");
+  await write("snapshot.json", run(["snapshot"]));
+  const check = (...args: string[]) => run(["check", "snapshot.json", "snapshot.json", ...args]);
+  await write("new.ts", "export function a() {}\nexport function b() {}\n");
+  assert.throws(() => check("new.ts#a"), { status: 1 });
+  await write("new.ts", "export function a() {}\nexport function b() {}\n");
+  git("add", "new.ts");
+  assert.throws(() => check("new.ts#a"), { status: 1 });
+  git("restore", "--staged", "new.ts");
+  await write("new.ts", "export function a() {}\n");
+  assert.deepEqual(JSON.parse(check("new.ts#a")).outOfScope, []);
+  await rm(path.join(root, "old.ts"));
+  assert.throws(() => check("new.ts#a", "old.ts#a"), { status: 2 });
+  assert.deepEqual(JSON.parse(check("new.ts#a", "old.ts")).outOfScope, []);
+});
+
 test("impact formats reports from positional files, stdin, and Git", async t => {
   const { run, git, write } = await fixture(t);
   await write("a.ts", "export const a = 1;\n");

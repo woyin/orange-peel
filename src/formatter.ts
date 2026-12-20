@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isRelativeModuleSpecifier } from "./analyzer.ts";
 import { isTestFile } from "./health.ts";
 import type { RouteClientMatch } from "./api-clients.ts";
 import type { ProjectIndexer } from "./indexer.ts";
@@ -59,6 +60,46 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
   return `Start edits with index_change_scope (or index_deps, index_routes, index_flow${extra}); trust its snippets without re-grepping static imports. Use grep/read directly for known identifiers or small local lookups.`;
 }
 
+interface FolderPage {
+  header: string;
+  targetFiles: Array<{ path: string; language: string; imports: string[]; exports: string[]; symbols?: Array<{ name: string; receiver?: string }>; resolvedImports: string[]; resolvedSpecifiers?: string[] }>;
+  testFooter: string;
+  offset: number;
+  limit: number;
+  maxChars: number;
+}
+
+function folderFileBlock(file: FolderPage["targetFiles"][number]): string {
+  const relative = (specifier: string) => file.language === "Python"
+    ? specifier.startsWith(".") : isRelativeModuleSpecifier(specifier);
+  const external = file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier));
+  const exportSet = new Set(file.exports);
+  const extraSymbols = (file.symbols ?? [])
+    .map(symbol => symbol.receiver ? `${symbol.receiver}.${symbol.name}` : symbol.name)
+    .filter(name => !exportSet.has(name));
+
+  const lines = [`- ${file.path} (${file.language})`];
+  if (file.exports.length) lines.push(`  Exports: ${capList(file.exports, 12)}`);
+  if (extraSymbols.length) lines.push(`  Symbols: ${capList(extraSymbols, 8, "use index_refs for symbol lookup")}`);
+  if (file.resolvedImports.length) lines.push(`  Internal imports: ${capList(file.resolvedImports, 10)}`);
+  if (external.length) lines.push(`  External imports: ${capList(external, 10)}`);
+  return lines.join("\n");
+}
+
+function pageBlocks(page: FolderPage): { blocks: string[]; shownEnd: number } {
+  const blocks: string[] = [];
+  const endBound = Math.min(page.targetFiles.length, page.offset + page.limit);
+  const reserveFooter = (page.testFooter ? page.testFooter.length + 1 : 0) + 72;
+  let used = page.header.length;
+  for (let i = page.offset; i < endBound; i++) {
+    const block = folderFileBlock(page.targetFiles[i]);
+    if (blocks.length > 0 && used + 1 + block.length + reserveFooter > page.maxChars) break;
+    blocks.push(block);
+    used += 1 + block.length;
+  }
+  return { blocks, shownEnd: page.offset + blocks.length };
+}
+
 export function formatFolder(indexer: ProjectIndexer, folderPath: string, options: FolderFormatOptions = {}): string {
   const cache = indexer.getCache();
   const folder = path.relative(cache.root, path.resolve(cache.root, folderPath)).split(path.sep).join("/") || ".";
@@ -69,51 +110,19 @@ export function formatFolder(indexer: ProjectIndexer, folderPath: string, option
   const testFiles = allFiles.filter(file => isTestFile(file.path));
   const expandTests = Boolean(options.includeTests) || prodFiles.length === 0;
   const targetFiles = expandTests ? allFiles : prodFiles;
-
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const limit = Math.max(1, Math.floor(options.limit ?? 25));
   const maxChars = Math.max(200, Math.floor(options.maxChars ?? 4000));
-
   const header = expandTests || testFiles.length === 0
     ? `${folder} · ${targetFiles.length} files`
     : `${folder} · ${prodFiles.length} production files (${testFiles.length} test files collapsed)`;
-
   if (offset >= targetFiles.length) {
     return `${header}\nNo files at offset ${offset} (total ${targetFiles.length}).`;
   }
-
   const testFooter = !expandTests && testFiles.length > 0
     ? `Tests (${testFiles.length} files): ${capList(testFiles.map(file => path.posix.basename(file.path)), 6)} (pass includeTests=true to expand)`
     : "";
-
-  const blocks: string[] = [];
-  const endBound = Math.min(targetFiles.length, offset + limit);
-  const reserveFooter = (testFooter ? testFooter.length + 1 : 0) + 72;
-  let used = header.length;
-
-  for (let i = offset; i < endBound; i++) {
-    const file = targetFiles[i];
-    const relative = (specifier: string) => file.language === "Python"
-      ? specifier.startsWith(".") : specifier.startsWith("./") || specifier.startsWith("../");
-    const external = file.imports.filter(specifier => !relative(specifier) && !file.resolvedSpecifiers?.includes(specifier));
-    const exportSet = new Set(file.exports);
-    const extraSymbols = (file.symbols ?? [])
-      .map(symbol => symbol.receiver ? `${symbol.receiver}.${symbol.name}` : symbol.name)
-      .filter(name => !exportSet.has(name));
-
-    const lines = [`- ${file.path} (${file.language})`];
-    if (file.exports.length) lines.push(`  Exports: ${capList(file.exports, 12)}`);
-    if (extraSymbols.length) lines.push(`  Symbols: ${capList(extraSymbols, 8, "use index_refs for symbol lookup")}`);
-    if (file.resolvedImports.length) lines.push(`  Internal imports: ${capList(file.resolvedImports, 10)}`);
-    if (external.length) lines.push(`  External imports: ${capList(external, 10)}`);
-
-    const block = lines.join("\n");
-    if (blocks.length > 0 && used + 1 + block.length + reserveFooter > maxChars) break;
-    blocks.push(block);
-    used += 1 + block.length;
-  }
-
-  const shownEnd = offset + blocks.length;
+  const { blocks, shownEnd } = pageBlocks({ header, targetFiles, testFooter, offset, limit, maxChars });
   const out = [header, ...blocks];
   if (testFooter) out.push(testFooter);
   if (shownEnd < targetFiles.length) {

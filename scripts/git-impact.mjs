@@ -192,7 +192,9 @@ export async function analyzeGitImpact(cwd, options = {}) {
       if (oversized.has(item.file)) item.reason = "oversized";
     }
     const worktreeIndexer = new ProjectIndexer(root, { cachePath });
-    const after = await analyzeDiffSnapshot(worktreeIndexer, changes.worktree, analysis);
+    const after = await analyzeDiffSnapshot(worktreeIndexer, changes.worktree, {
+      ...analysis, baselineFiles: baselineIndexer.getCache().files,
+    });
     const compared = compareIndexes(
       baselineIndexer.getCache().files,
       worktreeIndexer.getCache().files,

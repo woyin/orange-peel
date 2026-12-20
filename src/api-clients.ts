@@ -32,6 +32,33 @@ function tokenize(source: string): Token[] {
   let offset = 0;
   let line = 1;
 
+  function readTemplate(start: number, tokenLine: number): Token | undefined {
+    let templatePath = "";
+    let partStart = offset;
+    while (offset < source.length) {
+      const char = source[offset++];
+      if (char === "`") {
+        templatePath += source.slice(partStart, offset - 1);
+        return { text: source.slice(start, offset), line: tokenLine, literal: source.slice(start + 1, offset - 1), templatePath };
+      }
+      if (char === "\n" || (char === "\r" && source[offset] !== "\n")) line++;
+      if (char === "\\" && source[offset] !== "\r" && source[offset] !== "\n") offset++;
+      if (char === "$" && source[offset] === "{") {
+        templatePath += source.slice(partStart, offset - 1) + ":param";
+        offset++;
+        let depth = 1;
+        while (depth) {
+          const inner = next();
+          if (!inner) return undefined;
+          if (inner.text === "{") depth++;
+          if (inner.text === "}") depth--;
+        }
+        partStart = offset;
+      }
+    }
+    return undefined;
+  }
+
   function next(): Token | undefined {
     while (offset < source.length) {
       lexeme.lastIndex = offset;
@@ -41,32 +68,7 @@ function tokenize(source: string): Token[] {
       offset += text.length;
       line += text.match(/\r\n|[\r\n]/g)?.length ?? 0;
       if (/^(?:\s|\/\/|\/\*|<!--)/.test(text)) continue;
-      if (text === "`") {
-        let templatePath = "";
-        let partStart = offset;
-        while (offset < source.length) {
-          const char = source[offset++];
-          if (char === "`") {
-            templatePath += source.slice(partStart, offset - 1);
-            return { text: source.slice(start, offset), line: token.line, literal: source.slice(start + 1, offset - 1), templatePath };
-          }
-          if (char === "\n" || (char === "\r" && source[offset] !== "\n")) line++;
-          if (char === "\\" && source[offset] !== "\r" && source[offset] !== "\n") offset++;
-          if (char === "$" && source[offset] === "{") {
-            templatePath += source.slice(partStart, offset - 1) + ":param";
-            offset++;
-            let depth = 1;
-            while (depth) {
-              const inner = next();
-              if (!inner) return undefined;
-              if (inner.text === "{") depth++;
-              if (inner.text === "}") depth--;
-            }
-            partStart = offset;
-          }
-        }
-        return undefined;
-      }
+      if (text === "`") return readTemplate(start, token.line);
       if (text.length >= 2 && (text[0] === '"' || text[0] === "'")) {
         return { ...token, literal: text.slice(1, -1) };
       }
@@ -130,46 +132,58 @@ function segments(url: string): string[] | undefined {
 
 const param = /^(?::[^/]+|\{[^{}]+\}|\[[^\[\]]+\]|<[^<>]+>|\*)$/;
 
+function clientCallKind(name: string, tokens: Token[], i: number): { kind: RouteClientMatch["kind"]; argument: number; verb?: string } | undefined {
+  if (tokens[i + 1]?.text === "." && tokens[i + 3]?.text === "(") {
+    const action = tokens[i + 2]?.text;
+    if (httpClients.has(name) && verbs.has(action)) return { kind: "http", argument: i + 4, verb: action.toUpperCase() };
+    if (name === "router" && (action === "push" || action === "replace")) return { kind: "navigation", argument: i + 4 };
+    return undefined;
+  }
+  if (tokens[i + 1]?.text !== "(") return undefined;
+  if (name === "navigate") return { kind: "navigation", argument: i + 2 };
+  if (name === "fetch" || name === "$fetch" || name === "axios") return { kind: "http", argument: i + 2 };
+  return undefined;
+}
+
+function fetchMethod(tokens: Token[], argument: number): string | undefined {
+  const optionsStart = tokens[argument + 1].text === "," ? argument + 2 : -1;
+  const options = objectProperties(tokens, optionsStart);
+  return options.has("method") ? options.get("method")?.literal?.toUpperCase() : "GET";
+}
+
+function resolveClientCall(tokens: Token[], i: number): { url?: Token; kind: RouteClientMatch["kind"]; verb?: string } | undefined {
+  const name = tokens[i].text;
+  if (name === "<" && linkTags.has(tokens[i + 1]?.text)) {
+    return { url: linkUrl(tokens, i + 1), kind: "navigation" };
+  }
+  if (tokens[i - 1]?.text === ".") return undefined;
+  const call = clientCallKind(name, tokens, i);
+  if (!call) return undefined;
+  const { kind, argument, verb } = call;
+
+  if (name === "axios" && tokens[argument]?.text === "{" && !verb) {
+    const options = objectProperties(tokens, argument);
+    const method = options.has("method") ? options.get("method")?.literal?.toUpperCase() : "GET";
+    return { url: options.get("url"), kind, verb: method };
+  }
+  if (![",", ")"].includes(tokens[argument + 1]?.text)) return { url: undefined, kind, verb };
+  if (name === "axios" && !verb) return undefined;
+  return {
+    url: tokens[argument],
+    kind,
+    verb: name === "fetch" || name === "$fetch" ? fetchMethod(tokens, argument) : verb,
+  };
+}
+
 function* scan(source: string, file: string, route: string[], method: string | undefined): Iterable<RouteClientMatch> {
   const tokens = tokenize(source);
   const lines = source.split(/\r\n|[\r\n]/);
   const seen = new Set<string>();
   for (let i = 0; i < tokens.length; i++) {
-    const { text: name, line } = tokens[i];
-    let url: Token | undefined;
-    let kind: RouteClientMatch["kind"] = "http";
-    let verb: string | undefined;
-    if (name === "<" && linkTags.has(tokens[i + 1]?.text)) {
-      kind = "navigation";
-      url = linkUrl(tokens, i + 1);
-    } else if (tokens[i - 1]?.text !== ".") {
-      let argument = i + 2;
-      const action = tokens[i + 2]?.text;
-      if (tokens[i + 1]?.text === "." && tokens[i + 3]?.text === "(") {
-        argument = i + 4;
-        if (httpClients.has(name) && verbs.has(action)) verb = action.toUpperCase();
-        else if (name === "router" && (action === "push" || action === "replace")) kind = "navigation";
-        else continue;
-      } else if (tokens[i + 1]?.text === "(") {
-        if (name === "navigate") kind = "navigation";
-        else if (name !== "fetch" && name !== "$fetch" && name !== "axios") continue;
-      } else continue;
-
-      if (name === "axios" && tokens[argument]?.text === "{" && !verb) {
-        const options = objectProperties(tokens, argument);
-        url = options.get("url");
-        verb = options.has("method") ? options.get("method")?.literal?.toUpperCase() : "GET";
-      } else if ([",", ")"].includes(tokens[argument + 1]?.text)) {
-        if (name === "axios" && !verb) continue;
-        url = tokens[argument];
-        if (name === "fetch" || name === "$fetch") {
-          const optionsStart = tokens[argument + 1].text === "," ? argument + 2 : -1;
-          const options = objectProperties(tokens, optionsStart);
-          verb = options.has("method") ? options.get("method")?.literal?.toUpperCase() : "GET";
-        }
-      }
-    }
-
+    const { line } = tokens[i];
+    const call = resolveClientCall(tokens, i);
+    if (!call) continue;
+    const { url, kind, verb } = call;
     if (url?.literal === undefined || (method !== undefined && method !== (kind === "navigation" ? "GET" : verb))) continue;
     const rawUrl = url.literal;
     const client = segments(url.templatePath ?? rawUrl);

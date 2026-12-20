@@ -54,6 +54,28 @@ interface Args {
 }
 
 /** Replace Go comments and string/rune bodies with spaces, keeping offsets. */
+function blankGoRange(chars: string[], from: number, to: number): void {
+  for (let i = from; i < to; i++) {
+    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+  }
+}
+
+function goLiteralEnd(source: string, start: number, quote: string): number {
+  let stop = start + 1;
+  while (stop < source.length) {
+    if (quote === "`") {
+      if (source[stop] === "`") return stop + 1;
+      stop++;
+      continue;
+    }
+    if (source[stop] === "\\") { stop += 2; continue; }
+    if (source[stop] === quote) return stop + 1;
+    if (source[stop] === "\n" || source[stop] === "\r") return stop;
+    stop++;
+  }
+  return stop;
+}
+
 function maskGo(source: string): string {
   const chars = source.split("");
   let i = 0;
@@ -61,41 +83,21 @@ function maskGo(source: string): string {
     if (source.startsWith("//", i)) {
       let stop = source.indexOf("\n", i);
       if (stop < 0) stop = source.length;
-      for (; i < stop; i++) chars[i] = " ";
+      blankGoRange(chars, i, stop);
+      i = stop;
       continue;
     }
     if (source.startsWith("/*", i)) {
       const close = source.indexOf("*/", i + 2);
       const stop = close < 0 ? source.length : close + 2;
-      for (; i < stop; i++) if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+      blankGoRange(chars, i, stop);
+      i = stop;
       continue;
     }
     const quote = source[i];
     if (quote === '"' || quote === "`" || quote === "'") {
-      let stop = i + 1;
-      while (stop < source.length) {
-        if (quote === "`") {
-          if (source[stop] === "`") {
-            stop++;
-            break;
-          }
-          stop++;
-          continue;
-        }
-        if (source[stop] === "\\") {
-          stop += 2;
-          continue;
-        }
-        if (source[stop] === quote) {
-          stop++;
-          break;
-        }
-        if (source[stop] === "\n" || source[stop] === "\r") break;
-        stop++;
-      }
-      for (let k = i; k < stop; k++) {
-        if (chars[k] !== "\n" && chars[k] !== "\r") chars[k] = " ";
-      }
+      const stop = goLiteralEnd(source, i, quote);
+      blankGoRange(chars, i, stop);
       i = stop;
       continue;
     }
