@@ -45,8 +45,10 @@ export function checkPath(file) {
 export async function digest(file) {
   checkPath(file);
   try {
+    const root = await realpath(process.cwd());
     const full = await realpath(file);
-    if (full !== path.resolve(file)) throw new Error(`Coverage path must not traverse symlinks: ${file}`);
+    const expected = path.resolve(root, file);
+    if (full !== expected) throw new Error(`Coverage path must not traverse symlinks: ${file}`);
     return createHash('sha256').update(await readFile(full)).digest('hex');
   } catch (error) {
     if (error.code === 'ENOENT') return null;
