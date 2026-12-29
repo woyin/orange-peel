@@ -1,6 +1,6 @@
 {
   "name": "pi-orange-peel",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Local change impact analysis, test recommendations and dependency maps for Pi, MCP and the command line.",
   "type": "module",
   "author": "Francis Chen",

@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.1] - 2026-12-29
+
+### Performance
+
+- Cache framework route discovery and reverse-import lookups per index snapshot, skip redundant layout reloads on regular file updates, parallelize directory walking, and add a 32 MB byte budget to source cache eviction (`src/indexer.ts`).
+- Pre-filter NestJS, Express, and frontend route client scans, batch `findRouteClients` file reads, and replace per-character `split("")` masking allocations with slice-based assembly (`src/express-routes.ts`, `src/nest-routes.ts`, `src/api-clients.ts`, `src/analyzer.ts`).
+- Batch `analyzeHealth` line counting with file-size lower-bound pruning and parent boundary check caching (`src/health.ts`).
+- Cache `ImpactGraph` by `files` snapshot identity and switch `findAffectedTestsWithGraph` to a single multi-source BFS (`src/change-impact.ts`, `src/affected-tests.ts`).
+
+### Fixed
+
+- Canonicalize release paths on Windows for runtime coverage collection.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added
