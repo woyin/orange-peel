@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { isTestFile, stronglyConnectedComponents } from "./health.ts";
 import type { ProjectIndexer } from "./indexer.ts";
-import type { FileEntry } from "./types.ts";
+import type { FileEntry, IndexCache } from "./types.ts";
 
 export interface ChangeImpact {
   directProductionCount: number;
@@ -130,13 +130,18 @@ function shortestReversePath(
   return null;
 }
 
+// Keyed by the files object identity, which the indexer replaces on every cache commit/load.
+const impactGraphCache = new WeakMap<IndexCache["files"], ImpactGraph>();
+
 export function createImpactGraph(indexer: ProjectIndexer): ImpactGraph {
   const { files } = indexer.getCache();
+  const cached = impactGraphCache.get(files);
+  if (cached) return cached;
   const reverse = buildReverseEdges(files);
   const prodEntries = Object.values(files).filter(file => !isTestFile(file.path));
   const cyclicFiles = nodesInCycles(new Map(prodEntries.map(file => [file.path, file.resolvedImports])));
   const cyclicFolders = nodesInCycles(new Map(indexer.getFolders().map(folder => [folder.path, folder.internalDeps])));
-  return {
+  const graph: ImpactGraph = {
     files,
     reverse,
     cyclicFiles,
@@ -148,6 +153,8 @@ export function createImpactGraph(indexer: ProjectIndexer): ImpactGraph {
       options?.maxHop ?? Infinity,
     ),
   };
+  impactGraphCache.set(files, graph);
+  return graph;
 }
 
 /** Shortest-path query over an existing graph; no all-pairs table is stored. */

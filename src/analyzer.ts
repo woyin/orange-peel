@@ -49,12 +49,6 @@ function quotedLiteralEnd(source: string, start: number, language: string): numb
   return source.startsWith(quote, end) ? end + quote.length : end;
 }
 
-function blankRange(chars: string[], start: number, end: number): void {
-  for (let i = start; i < end; i++) {
-    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
-  }
-}
-
 function isRustLifetime(source: string, index: number): boolean {
   return /^'[A-Za-z_]\w*(?![\w'])/.test(source.slice(index));
 }
@@ -86,12 +80,15 @@ function isQuoteStart(source: string, i: number, language: string): boolean {
 export function stripComments(source: string, language: string) {
   const nestedBlocks = ["Rust", "Kotlin", "Swift"].includes(language);
   const literals = new Uint8Array(source.length);
-  const chars = source.split("");
+  const parts: string[] = [];
+  let cursor = 0;
   let i = 0;
   while (i < source.length) {
     const comment = commentStart(source, i, language, nestedBlocks);
     if (comment) {
-      blankRange(chars, i, comment.end);
+      if (cursor < i) parts.push(source.slice(cursor, i));
+      parts.push(source.slice(i, comment.end).replace(/[^\r\n]+/g, run => " ".repeat(run.length)));
+      cursor = comment.end;
       i = comment.end;
       continue;
     }
@@ -103,7 +100,9 @@ export function stripComments(source: string, language: string) {
     }
     i++;
   }
-  return { text: chars.join(""), literals };
+  if (parts.length === 0) return { text: source, literals };
+  parts.push(source.slice(cursor));
+  return { text: parts.join(""), literals };
 }
 
 function collectObjectKeys(text: string, literals: Uint8Array, start: number, exports: Set<string>) {

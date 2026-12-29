@@ -153,12 +153,18 @@ function isWithin(root: string, target: string): boolean {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-async function countLines(root: string, file: string): Promise<number | undefined> {
+async function countLines(root: string, file: string, boundaryCache: Map<string, boolean>): Promise<number | undefined> {
   const target = path.resolve(root, file);
   if (!isWithin(root, target)) return;
   try {
     const canonical = await realpath(target);
-    if (!isWithin(root, canonical) || !(await stat(canonical)).isFile()) return;
+    const parent = path.dirname(canonical);
+    let withinRoot = boundaryCache.get(parent);
+    if (withinRoot === undefined) {
+      withinRoot = isWithin(root, parent);
+      boundaryCache.set(parent, withinRoot);
+    }
+    if (!withinRoot || !(await stat(canonical)).isFile()) return;
     const source = await readFile(canonical, "utf8");
     let lines = source.length > 0 && !source.endsWith("\n") ? 1 : 0;
     for (let newline = source.indexOf("\n"); newline !== -1; newline = source.indexOf("\n", newline + 1)) lines++;
@@ -196,14 +202,19 @@ export async function analyzeHealth(indexer: ProjectIndexer, options: HealthOpti
     .sort((a, b) => b.productionFanIn - a.productionFanIn || b.fanIn - a.fanIn || comparePaths(a.path, b.path))
     .slice(0, Math.max(0, topFanIn));
 
+  const candidates = active.filter(file => !(file.size < maxLines - 1 || (maxLines > 0 && file.size === 0)));
   const largeFiles: LargeFileEntry[] = [];
   const root = await realpath(indexer.root).catch(error => {
     if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
   });
   if (root !== undefined) {
-    for (const file of active) {
-      const lines = await countLines(root, file.path);
-      if (lines !== undefined && lines >= maxLines) largeFiles.push({ path: file.path, lines, language: file.language });
+    const boundaryCache = new Map<string, boolean>();
+    for (let offset = 0; offset < candidates.length; offset += 24) {
+      const results = await Promise.all(candidates.slice(offset, offset + 24).map(async file => {
+        const lines = await countLines(root, file.path, boundaryCache);
+        return lines !== undefined && lines >= maxLines ? { path: file.path, lines, language: file.language } : undefined;
+      }));
+      for (const entry of results) if (entry !== undefined) largeFiles.push(entry);
     }
   }
   largeFiles.sort((a, b) => b.lines - a.lines || comparePaths(a.path, b.path));

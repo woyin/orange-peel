@@ -68,10 +68,8 @@ function regexAllowed(previous: string): boolean {
  * keeping every offset and newline. Braces and parentheses inside those regions
  * therefore never affect structural matching.
  */
-function blankChars(chars: string[], from: number, to: number): void {
-  for (let i = from; i < to; i++) {
-    if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
-  }
+function blankSegment(source: string, from: number, to: number): string {
+  return source.slice(from, to).replace(/[^\r\n]/g, " ");
 }
 
 function quotedEnd(source: string, start: number, quote: string): number {
@@ -99,7 +97,8 @@ function regexEnd(source: string, start: number): number {
 }
 
 function maskTypeScript(source: string): string {
-  const chars = source.split("");
+  const parts: string[] = [];
+  let copied = 0;
   let previous = "";
   let i = 0;
   while (i < source.length) {
@@ -107,35 +106,41 @@ function maskTypeScript(source: string): string {
     if (char === "/" && source[i + 1] === "/") {
       let stop = source.indexOf("\n", i);
       if (stop < 0) stop = source.length;
-      blankChars(chars, i, stop);
+      parts.push(source.slice(copied, i), blankSegment(source, i, stop));
+      copied = stop;
       i = stop;
       continue;
     }
     if (char === "/" && source[i + 1] === "*") {
       const close = source.indexOf("*/", i + 2);
       const stop = close < 0 ? source.length : close + 2;
-      blankChars(chars, i, stop);
+      parts.push(source.slice(copied, i), blankSegment(source, i, stop));
+      copied = stop;
       i = stop;
       continue;
     }
     if (char === '"' || char === "'" || char === "\u0060") {
       const start = i;
       i = quotedEnd(source, start, char);
-      blankChars(chars, start, i);
+      parts.push(source.slice(copied, start), blankSegment(source, start, i));
+      copied = i;
       previous = char;
       continue;
     }
     if (char === "/" && regexAllowed(previous)) {
       const start = i;
       i = regexEnd(source, i);
-      blankChars(chars, start, i);
+      parts.push(source.slice(copied, start), blankSegment(source, start, i));
+      copied = i;
       previous = "/";
       continue;
     }
     if (!/\s/.test(char)) previous = char;
     i++;
   }
-  return chars.join("");
+  if (copied === 0) return source;
+  parts.push(source.slice(copied));
+  return parts.join("");
 }
 
 /* ------------------------------------------------------------------ */
@@ -469,7 +474,7 @@ async function readSource(base: string, entry: FileEntry, directories: Map<strin
   if (posix.isAbsolute(entry.path)) return undefined;
   const absolute = path.join(base, entry.path);
   const source = await readRouteSource(base, absolute, directories);
-  if (source === undefined) return undefined;
+  if (source === undefined || !source.includes("Controller") || !source.includes("@")) return undefined;
   const code = maskTypeScript(source);
   return { file: entry.path, source, code, lineStarts: lineStarts(source) };
 }

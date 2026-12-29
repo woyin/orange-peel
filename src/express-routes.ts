@@ -160,33 +160,40 @@ function regexLiteralEnd(source: string, start: number): number {
   return end;
 }
 
-/** Replace comments and the bodies of strings with spaces, keeping offsets and newlines. */
-function blankJsRange(chars: string[], start: number, end: number): void {
-  for (let k = start; k < end; k++) {
-    if (chars[k] !== "\n" && chars[k] !== "\r") chars[k] = " ";
-  }
+/** Blank a region with spaces, keeping offsets and newlines. */
+function blankJsSegment(source: string, start: number, end: number): string {
+  return source.slice(start, end).replace(/[^\r\n]/g, " ");
+}
+
+function isWordChar(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36;
+}
+
+function isIdentStart(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36;
 }
 
 function wordEnd(source: string, start: number): number {
   let stop = start + 1;
-  while (stop < source.length && /[\w$]/.test(source[stop])) stop++;
+  while (stop < source.length && isWordChar(source.charCodeAt(stop))) stop++;
   return stop;
 }
 
 function numberEnd(source: string, start: number): number {
   let stop = start + 1;
-  while (stop < source.length && /[\w.]/.test(source[stop])) stop++;
+  while (stop < source.length && (isWordChar(source.charCodeAt(stop)) || source[stop] === ".")) stop++;
   return stop;
 }
 
 function regexAfterPunctuation(char: string, canStartRegex: boolean): boolean {
   if (")]}.".includes(char)) return false;
-  if (/[([{,;:?=!&|+\-*%<>~^]/.test(char)) return true;
+  if ("([{,;:?=!&|+-*%<>~^".includes(char)) return true;
   return canStartRegex;
 }
 
 function maskJavaScript(source: string): string {
-  const chars = source.split("");
+  const parts: string[] = [];
+  let copied = 0;
   let canStartRegex = true;
   let i = 0;
   while (i < source.length) {
@@ -194,38 +201,43 @@ function maskJavaScript(source: string): string {
     if (char === "/" && source[i + 1] === "/") {
       let stop = source.indexOf("\n", i + 2);
       if (stop < 0) stop = source.length;
-      blankJsRange(chars, i, stop);
+      parts.push(source.slice(copied, i), blankJsSegment(source, i, stop));
+      copied = stop;
       i = stop;
       continue;
     }
     if (char === "/" && source[i + 1] === "*") {
       const found = source.indexOf("*/", i + 2);
       const stop = found < 0 ? source.length : found + 2;
-      blankJsRange(chars, i, stop);
+      parts.push(source.slice(copied, i), blankJsSegment(source, i, stop));
+      copied = stop;
       i = stop;
       continue;
     }
     if (char === '"' || char === "'" || char === "`") {
       const stop = quotedJavaScriptBodyEnd(source, i, char);
-      blankJsRange(chars, i + 1, stop);
+      parts.push(source.slice(copied, i + 1), blankJsSegment(source, i + 1, stop));
+      copied = stop;
       i = source[stop] === char ? stop + 1 : stop;
       canStartRegex = false;
       continue;
     }
     if (char === "/" && canStartRegex) {
       const stop = regexLiteralEnd(source, i);
-      blankJsRange(chars, i, stop);
+      parts.push(source.slice(copied, i), blankJsSegment(source, i, stop));
+      copied = stop;
       i = stop;
       canStartRegex = false;
       continue;
     }
-    if (/[A-Za-z_$]/.test(char)) {
+    if (isIdentStart(source.charCodeAt(i))) {
       const stop = wordEnd(source, i);
       canStartRegex = regexKeywords.has(source.slice(i, stop));
       i = stop;
       continue;
     }
-    if (/[0-9]/.test(char)) {
+    const code = source.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
       canStartRegex = false;
       i = numberEnd(source, i);
       continue;
@@ -233,7 +245,9 @@ function maskJavaScript(source: string): string {
     canStartRegex = regexAfterPunctuation(char, canStartRegex);
     i++;
   }
-  return chars.join("");
+  if (copied === 0) return source;
+  parts.push(source.slice(copied));
+  return parts.join("");
 }
 
 function decodeEscape(text: string, index: number): { value: string; next: number } {
@@ -429,6 +443,7 @@ interface ImportBindings {
 }
 
 function collectEsmImports(scan: SourceScan, imports: ImportBindings): void {
+  if (!scan.code.includes("import")) return;
   for (const match of scan.code.matchAll(/^[ \t]*import[ \t]+([^;\r\n]+?)[ \t]+from[ \t]*(['"])/gm)) {
     const quote = match.index + match[0].length - 1;
     const literal = literalAt(scan.text, quote);
@@ -506,6 +521,7 @@ function recordDestructuredRequire(scan: SourceScan, match: RegExpMatchArray, im
 }
 
 function collectCommonJsImports(scan: SourceScan, imports: ImportBindings): void {
+  if (!scan.code.includes("require")) return;
   for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*require[ \t]*\(/g)) {
     recordRequireBinding(scan, match, imports);
   }
@@ -559,6 +575,7 @@ function constructorKind(scan: SourceScan, rhsMasked: string, rhsRaw: string, ex
 
 function scanRouters(scan: SourceScan, importInfo: ImportBindings): Map<string, string> {
   const routers = new Map<string, string>();
+  if (!scan.code.includes("=")) return routers;
   const declarations = /(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*([^;\r\n]+)/g;
   for (const match of scan.code.matchAll(declarations)) {
     const rhsStart = match.index + match[0].lastIndexOf(match[2]);
@@ -580,6 +597,7 @@ function scanRouters(scan: SourceScan, importInfo: ImportBindings): Map<string, 
 }
 
 function collectCommonJsObjectExports(scan: SourceScan, functions: Map<string, number>, exports: Map<string, ExportRef>): void {
+  if (!scan.code.includes("module")) return;
   for (const match of scan.code.matchAll(/module\s*\.\s*exports[ \t]*=[ \t]*\{/g)) {
     const open = match.index + match[0].length - 1;
     const close = matchBrace(scan.code, open);
@@ -628,16 +646,22 @@ function exportedFunctions(scan: SourceScan): { functions: Map<string, number>; 
   const exports = new Map<string, ExportRef>();
   let defaultExport: ExportRef | undefined;
 
-  for (const match of scan.code.matchAll(/(?:^|[;\r\n])[ \t]*(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/gm)) {
-    functions.set(match[1], lineAt(scan.lineStarts, match.index + match[0].lastIndexOf("function")));
+  if (scan.code.includes("function")) {
+    for (const match of scan.code.matchAll(/(?:^|[;\r\n])[ \t]*(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/gm)) {
+      functions.set(match[1], lineAt(scan.lineStarts, match.index + match[0].lastIndexOf("function")));
+    }
   }
-  for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
-    functions.set(match[1], lineAt(scan.lineStarts, match.index));
+  if (scan.code.includes("=")) {
+    for (const match of scan.code.matchAll(/(?:const|let|var)[ \t]+([A-Za-z_$][\w$]*)(?:[ \t]*:[^=;\r\n]+)?[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
+      functions.set(match[1], lineAt(scan.lineStarts, match.index));
+    }
   }
-  for (const match of scan.code.matchAll(/(?:exports|module\s*\.\s*exports)[ \t]*\.[ \t]*([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
-    const line = lineAt(scan.lineStarts, match.index);
-    functions.set(match[1], line);
-    exports.set(match[1], { local: match[1], line });
+  if (scan.code.includes("exports")) {
+    for (const match of scan.code.matchAll(/(?:exports|module\s*\.\s*exports)[ \t]*\.[ \t]*([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:async[ \t]+)?(?:function\b|\([^)]*\)[ \t]*=>|[A-Za-z_$][\w$]*[ \t]*=>)/g)) {
+      const line = lineAt(scan.lineStarts, match.index);
+      functions.set(match[1], line);
+      exports.set(match[1], { local: match[1], line });
+    }
   }
   for (const match of scan.code.matchAll(/export[ \t]+(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)[ \t]*\(/g)) {
     const line = lineAt(scan.lineStarts, match.index);
@@ -786,7 +810,11 @@ async function readSource(base: string, entry: FileEntry, directories: Map<strin
   const absolute = path.join(base, entry.path);
   const text = await readRouteSource(base, absolute, directories);
   if (text === undefined) return undefined;
-  return { entry, text, code: maskJavaScript(text), lineStarts: measureLines(text) };
+  // Without assignments, imports, exports or function declarations this file
+  // cannot produce bindings, routers, routes, or exported handlers.
+  const relevant = text.includes("=") || text.includes("exports") || text.includes("export")
+    || text.includes("function") || text.includes("require") || text.includes("import");
+  return { entry, text, code: relevant ? maskJavaScript(text) : "", lineStarts: measureLines(text) };
 }
 
 async function readSources(root: string, files: FileEntry[]): Promise<SourceScan[]> {

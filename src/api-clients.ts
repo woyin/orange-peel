@@ -26,6 +26,8 @@ const verbs = new Set(["get", "post", "put", "patch", "delete", "head", "options
 const httpClients = new Set(["axios", "ky", "api", "http", "client", "request"]);
 const linkTags = new Set(["Link", "NavLink", "NuxtLink", "RouterLink"]);
 const closing = new Map([["(", ")"], ["[", "]"], ["{", "}"]]);
+const clientKeyword = /\b(?:fetch|\$fetch|axios|ky|api|http|client|request|navigate|router|Link|NavLink|NuxtLink|RouterLink)\b/;
+const clientBatchSize = 24;
 
 function tokenize(source: string): Token[] {
   const lexeme = /\s+|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|<!--[\s\S]*?(?:-->|$)|"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|[\w$]+|[^]/y;
@@ -176,6 +178,7 @@ function resolveClientCall(tokens: Token[], i: number): { url?: Token; kind: Rou
 }
 
 function* scan(source: string, file: string, route: string[], method: string | undefined): Iterable<RouteClientMatch> {
+  if (!source.includes("/") || !clientKeyword.test(source)) return;
   const tokens = tokenize(source);
   const lines = source.split(/\r\n|[\r\n]/);
   const seen = new Set<string>();
@@ -211,12 +214,20 @@ export async function findRouteClients(
   const base = await realpath(indexer.root);
   const directories = new Map<string, Promise<boolean>>();
   const matches: RouteClientMatch[] = [];
-  for (const file of files) {
-    const source = await readRouteSource(base, path.resolve(base, file.path), directories);
-    if (source === undefined || Buffer.byteLength(source) > maxSize) continue;
-    for (const match of scan(source, file.path, route, method?.toUpperCase())) {
-      matches.push(match);
-      if (matches.length >= cap) return matches;
+  const upperMethod = method?.toUpperCase();
+  for (let offset = 0; offset < files.length; offset += clientBatchSize) {
+    const batch = files.slice(offset, offset + clientBatchSize);
+    const sources = await Promise.all(batch.map(async file => {
+      const source = await readRouteSource(base, path.resolve(base, file.path), directories);
+      return source === undefined || Buffer.byteLength(source) > maxSize ? undefined : source;
+    }));
+    for (let i = 0; i < batch.length; i++) {
+      const source = sources[i];
+      if (source === undefined) continue;
+      for (const match of scan(source, batch[i].path, route, upperMethod)) {
+        matches.push(match);
+        if (matches.length >= cap) return matches;
+      }
     }
   }
   return matches;

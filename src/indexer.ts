@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Dirent } from "node:fs";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isTestFile } from "./health.ts";
@@ -20,6 +21,10 @@ const ignored = new Set([
   ".cache", "coverage", ".turbo", ".nuxt", ".output", ".svelte-kit", ".gradle", ".venv", "venv", ".pi", ".idea", ".vscode",
 ]);
 const maxSize = 512 * 1024;
+const maxSourceEntries = 1024;
+const maxSourceBytes = 32 * 1024 * 1024;
+const walkReadBatch = 16;
+type ReadGate = { active: number; queue: Array<() => void> };
 const moduleExtensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
 const extensionAliases = new Map([
   [".js", [".ts", ".tsx"]], [".jsx", [".tsx"]], [".mjs", [".mts"]], [".cjs", [".cts"]],
@@ -76,6 +81,9 @@ export class ProjectIndexer {
   private goModules = new Map<string, string>();
   private committedGoModules = "";
   private sources = new Map<string, { mtimeMs: number; ctimeMs?: number; size: number; raw: string; masked?: MaskedSource }>();
+  private sourceBytes = 0;
+  private cachedRoutes?: { filesRef: IndexCache["files"]; routes: FrameworkRoute[] };
+  private cachedReverseImports?: { filesRef: IndexCache["files"]; importers: Map<string, string[]> };
   private refreshed = false;
   private oversized = new Set<string>();
 
@@ -192,19 +200,58 @@ export class ProjectIndexer {
       path.resolve(this.root, relative) !== this.cachePath && !!languageForPath(relative);
   }
 
-  private async *walk(folder: string, manifests: Set<string>, layoutFiles: string[]): AsyncGenerator<string> {
-    try {
-      const entries = await readdir(path.join(this.root, folder), { withFileTypes: true });
-      entries.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name));
-      for (const entry of entries) {
-        const relative = path.posix.join(folder, entry.name);
-        if (entry.isDirectory() && !ignored.has(entry.name)) yield* this.walk(relative, manifests, layoutFiles);
-        if (entry.isFile() && entry.name === "go.mod") manifests.add(folder);
-        if (entry.isFile() && ProjectLayout.isManifest(relative)) layoutFiles.push(relative);
-        if (entry.isFile() && this.eligible(relative)) yield relative;
+  private readDirEntries(folder: string, gate: ReadGate): Promise<Dirent[] | undefined> {
+    const read = async (): Promise<Dirent[] | undefined> => {
+      try {
+        const entries = await readdir(path.join(this.root, folder), { withFileTypes: true });
+        entries.sort((a, b) => a.name < b.name ? -1 : Number(a.name > b.name));
+        return entries;
+      } catch (error) {
+        if (folder === "." || !missing(error)) throw error;
+        return undefined;
       }
-    } catch (error) {
-      if (folder === "." || !missing(error)) throw error;
+    };
+    return new Promise<Dirent[] | undefined>((resolve, reject) => {
+      const start = () => {
+        gate.active++;
+        read().then(resolve, reject).finally(() => {
+          gate.active--;
+          gate.queue.shift()?.();
+        });
+      };
+      if (gate.active < walkReadBatch) start();
+      else gate.queue.push(start);
+    });
+  }
+
+  private async *walk(folder: string, manifests: Set<string>, layoutFiles: string[],
+    gate: ReadGate = { active: 0, queue: [] }, ready?: Promise<Dirent[] | undefined>): AsyncGenerator<string> {
+    const entries = await (ready ?? this.readDirEntries(folder, gate));
+    if (!entries) return;
+    const directories = entries.filter(entry => entry.isDirectory() && !ignored.has(entry.name))
+      .map(entry => path.posix.join(folder, entry.name));
+    const pending = new Map<string, Promise<Dirent[] | undefined>>();
+    let next = 0;
+    const fill = () => {
+      while (next < directories.length && pending.size < walkReadBatch) {
+        const directory = directories[next++];
+        const promise = this.readDirEntries(directory, gate);
+        void promise.catch(() => {});
+        pending.set(directory, promise);
+      }
+    };
+    fill();
+    for (const entry of entries) {
+      const relative = path.posix.join(folder, entry.name);
+      if (entry.isDirectory() && !ignored.has(entry.name)) {
+        const child = pending.get(relative);
+        pending.delete(relative);
+        fill();
+        yield* this.walk(relative, manifests, layoutFiles, gate, child);
+      }
+      if (entry.isFile() && entry.name === "go.mod") manifests.add(folder);
+      if (entry.isFile() && ProjectLayout.isManifest(relative)) layoutFiles.push(relative);
+      if (entry.isFile() && this.eligible(relative)) yield relative;
     }
   }
 
@@ -311,21 +358,26 @@ export class ProjectIndexer {
       } catch (error) {
         if (!missing(error)) throw error;
       }
-      if (!entry && !this.cache.files[relative]) return false;
+      const previous = this.cache.files[relative];
+      if (!entry && !previous) return false;
       const files = Object.assign(Object.create(null), this.cache.files);
       if (entry) files[relative] = entry;
       else delete files[relative];
-      const known = this.layout.manifestPaths();
-      this.layout = await ProjectLayout.load(this.root, Object.values(files), known.length ? known : undefined);
-      const layout = this.layout.signature();
-      await this.commit(files);
-      this.committedLayout = layout;
+      const incremental = !!previous && !!entry && previous.language === entry.language &&
+        !(entry.language === "Go" && previous.package !== entry.package);
+      if (incremental) {
+        files[relative] = await this.resolveSingleEntry(relative, files);
+        await this.commit(files, true);
+      } else {
+        await this.commit(files);
+      }
       return true;
     });
   }
 
-  private async commit(files: IndexCache["files"]): Promise<void> {
-    const cache: IndexCache = { ...this.cache, updatedAt: new Date().toISOString(), files: await this.withResolvedImports(files),
+  private async commit(files: IndexCache["files"], resolved = false): Promise<void> {
+    const cache: IndexCache = { ...this.cache, updatedAt: new Date().toISOString(),
+      files: resolved ? files : await this.withResolvedImports(files),
       goModules: Object.fromEntries([...this.goModules].sort(([a], [b]) => a.localeCompare(b))),
       layoutManifests: this.layout.manifestPaths() };
     await this.persist(cache);
@@ -436,44 +488,74 @@ export class ProjectIndexer {
     const cargoManifests = this.layout.manifestPaths().filter(file => path.posix.basename(file) === "Cargo.toml");
     const resolveRust = rust.length ? await rustResolver(this.root, rust, cargoManifests) : undefined;
     const resolveJava = javaResolver(entries.filter(entry => entry.language === "Java"));
+    const goFolders = this.collectGoFolders(entries);
+    const resolved: IndexCache["files"] = Object.create(null);
+    for (const [relative, entry] of Object.entries(files)) {
+      resolved[relative] = this.resolveEntry(entry, files, goFolders, resolveRust, resolveJava);
+    }
+    return resolved;
+  }
+
+  private collectGoFolders(entries: FileEntry[]): Set<string> {
     const goFolders = new Set<string>();
     for (const entry of entries) {
       if (entry.language === "Go") goFolders.add(entry.folder);
     }
-    const resolved: IndexCache["files"] = Object.create(null);
-    for (const [relative, entry] of Object.entries(files)) {
-      const dependencies = new Set<string>();
-      const resolvedSpecifiers: string[] = [];
-      let matches: Array<[string, string[]]>;
-      if (isJavaScript(entry) || entry.language === "Python") matches = this.resolveScriptTargets(entry, files);
-      else if (entry.language === "Rust" || entry.language === "Java") {
-        matches = this.resolveCompiledTargets(entry, files, entry.language === "Rust" ? resolveRust : resolveJava);
-      } else matches = entry.language === "Go" ? this.resolveGoTargets(entry, goFolders) : [];
-      for (const [specifier, targets] of matches) {
-        for (const target of targets) dependencies.add(target);
-        resolvedSpecifiers.push(specifier);
-      }
-      resolved[relative] = { ...entry, resolvedImports: [...dependencies].sort(), resolvedSpecifiers };
+    return goFolders;
+  }
+
+  private resolveEntry(entry: FileEntry, files: IndexCache["files"], goFolders: Set<string>,
+    resolveRust: ((entry: FileEntry, specifier: string) => string[]) | undefined,
+    resolveJava: ((entry: FileEntry, specifier: string) => string[]) | undefined): FileEntry {
+    const dependencies = new Set<string>();
+    const resolvedSpecifiers: string[] = [];
+    let matches: Array<[string, string[]]>;
+    if (isJavaScript(entry) || entry.language === "Python") matches = this.resolveScriptTargets(entry, files);
+    else if (entry.language === "Rust" || entry.language === "Java") {
+      matches = this.resolveCompiledTargets(entry, files, entry.language === "Rust" ? resolveRust : resolveJava);
+    } else matches = entry.language === "Go" ? this.resolveGoTargets(entry, goFolders) : [];
+    for (const [specifier, targets] of matches) {
+      for (const target of targets) dependencies.add(target);
+      resolvedSpecifiers.push(specifier);
     }
-    return resolved;
+    return { ...entry, resolvedImports: [...dependencies].sort(), resolvedSpecifiers };
+  }
+
+  private async resolveSingleEntry(relative: string, files: IndexCache["files"]): Promise<FileEntry> {
+    const entry = files[relative];
+    const entries = Object.values(files);
+    const goFolders = this.collectGoFolders(entries);
+    let resolveRust: ((entry: FileEntry, specifier: string) => string[]) | undefined;
+    if (entry.language === "Rust") {
+      const rust = entries.filter(candidate => candidate.language === "Rust");
+      const cargoManifests = this.layout.manifestPaths().filter(file => path.posix.basename(file) === "Cargo.toml");
+      resolveRust = rust.length ? await rustResolver(this.root, rust, cargoManifests) : undefined;
+    }
+    const resolveJava = entry.language === "Java"
+      ? javaResolver(entries.filter(candidate => candidate.language === "Java")) : undefined;
+    return this.resolveEntry(entry, files, goFolders, resolveRust, resolveJava);
   }
 
   async getRoutes(query: string, method?: string): Promise<FrameworkRoute[]> {
     // Validate before walking the project.
     findFrameworkRoutes([], query, method);
     await this.refresh(false);
-    const entries = Object.values(this.cache.files);
-    const scripts = entries.filter(isJavaScript);
-    const groups = await Promise.all([
-      frontendRoutes(this.root, scripts),
-      expressRoutes(this.root, scripts.filter(entry => !isTestFile(entry.path))),
-      nestRoutes(this.root, scripts),
-      reactRouterRoutes(this.root, scripts),
-      goRoutes(this.root, entries.filter(entry => entry.language === "Go" && !isTestFile(entry.path))),
-      pythonRoutes(this.root, entries.filter(entry => entry.language === "Python")),
-      springRoutes(this.root, entries.filter(entry => entry.language === "Java")),
-    ]);
-    return findFrameworkRoutes(groups.flat(), query, method);
+    const files = this.cache.files;
+    if (this.cachedRoutes?.filesRef !== files) {
+      const entries = Object.values(files);
+      const scripts = entries.filter(isJavaScript);
+      const groups = await Promise.all([
+        frontendRoutes(this.root, scripts),
+        expressRoutes(this.root, scripts.filter(entry => !isTestFile(entry.path))),
+        nestRoutes(this.root, scripts),
+        reactRouterRoutes(this.root, scripts),
+        goRoutes(this.root, entries.filter(entry => entry.language === "Go" && !isTestFile(entry.path))),
+        pythonRoutes(this.root, entries.filter(entry => entry.language === "Python")),
+        springRoutes(this.root, entries.filter(entry => entry.language === "Java")),
+      ]);
+      this.cachedRoutes = { filesRef: files, routes: groups.flat() };
+    }
+    return findFrameworkRoutes(this.cachedRoutes.routes, query, method);
   }
 
   getFolders(): FolderSummary[] {
@@ -523,22 +605,47 @@ export class ProjectIndexer {
       : this.resolveJavaScript(importer.folder, specifier, files) === target);
   }
 
+  private reverseImportMap(files: IndexCache["files"]): Map<string, string[]> {
+    if (this.cachedReverseImports?.filesRef !== files) {
+      const importers = new Map<string, string[]>();
+      for (const file of Object.values(files)) {
+        for (const target of new Set(file.resolvedImports)) {
+          const list = importers.get(target);
+          if (list) list.push(file.path);
+          else importers.set(target, [file.path]);
+        }
+      }
+      this.cachedReverseImports = { filesRef: files, importers };
+    }
+    return this.cachedReverseImports.importers;
+  }
+
   getDependencies(relPath: string, direction: "imports" | "importedBy" | "both") {
     const relative = this.relative(relPath);
-    const entry = this.cache.files[relative];
+    const files = this.cache.files;
+    const entry = files[relative];
     if (entry) {
       const matchTargets = entry.language === "Go" ? [relative, entry.folder] : [relative];
+      let importedBy: string[] = [];
+      if (direction !== "imports") {
+        const index = this.reverseImportMap(files);
+        const paths = new Set<string>();
+        for (const target of matchTargets) {
+          for (const importer of index.get(target) ?? []) {
+            if (importer !== relative) paths.add(importer);
+          }
+        }
+        importedBy = [...paths].sort();
+      }
       return {
         path: relative, exists: true,
         ...(entry.language === "Go" ? this.goInfo(entry.folder, entry.package) : {}),
         imports: direction === "importedBy" ? [] : entry.imports,
         resolvedImports: direction === "importedBy" ? [] : entry.resolvedImports,
-        importedBy: direction === "imports" ? [] : Object.values(this.cache.files)
-          .filter(file => file.path !== relative && matchTargets.some(target => file.resolvedImports.includes(target)))
-          .map(file => file.path).sort(),
+        importedBy,
       };
     }
-    const folderFiles = Object.values(this.cache.files).filter(file => file.folder === relative);
+    const folderFiles = Object.values(files).filter(file => file.folder === relative);
     if (folderFiles.length > 0) {
       const imports = new Set<string>();
       const resolvedImports = new Set<string>();
@@ -548,16 +655,23 @@ export class ProjectIndexer {
       }
       const info: { package?: string; module?: string } = folderFiles.some(file => file.language === "Go")
         ? this.goInfo(relative) : {};
+      let importedBy: string[] = [];
+      if (direction !== "imports") {
+        const index = this.reverseImportMap(files);
+        importedBy = (index.get(relative) ?? [])
+          .filter(path => {
+            const file = files[path];
+            return file.folder !== relative || (!!info.package && !!file.package && file.package !== info.package);
+          })
+          .sort();
+      }
       return {
         path: relative, exists: true,
         ...info,
         imports: direction === "importedBy" ? [] : [...imports].sort(),
         resolvedImports: direction === "importedBy" ? [] : [...resolvedImports].sort(),
         // An external test package sits in the folder of the package it imports.
-        importedBy: direction === "imports" ? [] : Object.values(this.cache.files)
-          .filter(file => (file.folder !== relative || (!!info.package && !!file.package && file.package !== info.package)) &&
-            file.resolvedImports.includes(relative))
-          .map(file => file.path).sort(),
+        importedBy,
       };
     }
     return {
@@ -727,13 +841,37 @@ export class ProjectIndexer {
     return result;
   }
 
+  private sourceBytesOf(source: { raw: string; masked?: MaskedSource }): number {
+    return source.raw.length * 2 + (source.masked ? source.raw.length * 3 : 0);
+  }
+
+  private evictSources(protectedPath?: string): void {
+    for (const key of this.sources.keys()) {
+      if (this.sources.size <= 1 || (this.sources.size <= maxSourceEntries && this.sourceBytes <= maxSourceBytes)) break;
+      if (key === protectedPath) continue;
+      const entry = this.sources.get(key)!;
+      this.sources.delete(key);
+      this.sourceBytes -= this.sourceBytesOf(entry);
+    }
+  }
+
+  private storeSource(filePath: string, source: { mtimeMs: number; ctimeMs?: number; size: number; raw: string; masked?: MaskedSource }): void {
+    const previous = this.sources.get(filePath);
+    if (previous) {
+      this.sourceBytes -= this.sourceBytesOf(previous);
+      this.sources.delete(filePath);
+    }
+    this.sources.set(filePath, source);
+    this.sourceBytes += this.sourceBytesOf(source);
+    this.evictSources(filePath);
+  }
+
   private async sourceOf(file: FileEntry, symbol: string): Promise<MaskedSource | undefined> {
     let source = this.sources.get(file.path);
     if (!source || source.mtimeMs !== file.mtimeMs || source.size !== file.size || source.ctimeMs !== file.ctimeMs) {
       const raw = await readFile(path.join(this.root, file.path), "utf8");
       source = { mtimeMs: file.mtimeMs, ctimeMs: file.ctimeMs, size: file.size, raw };
-      if (this.sources.size >= 1024) this.sources.delete(this.sources.keys().next().value!);
-      this.sources.set(file.path, source);
+      this.storeSource(file.path, source);
     }
     if (!source.raw.includes(symbol)) return;
     if (source.masked) return source.masked;
@@ -753,6 +891,8 @@ export class ProjectIndexer {
         return low + 1;
       },
     };
+    this.sourceBytes += source.raw.length * 3;
+    this.evictSources(file.path);
     return source.masked;
   }
 
