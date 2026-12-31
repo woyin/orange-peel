@@ -39,22 +39,27 @@ node scripts/verify-impact.mjs \
 
 - 可选 `--history /tmp/op-history.json`（`queryHistory` 输出）；历史命中始终 `causal: false`，不算当前执行。
 - 多任务重复 `--impact`，每个 JSON 可带 `taskId`、`writes`、`dependencies`（或 `tasks[]`）。
-- 退出码：`0` 仅当 `verdict=all-passed`；`1` 报告已生成但不是全部通过；`2` 输入/用法错误。
+- 退出码：`0` 仅当 `verdict=all-passed`（仅 `static.requiredTests` 候选，见第 3 步）；`1` 报告已生成但不是候选全部通过；`2` 输入/用法错误。
 
 ### 3. 按报告判定与呈现
 
-- **只有 `verdict=all-passed`（退出码 0）才能说“全部通过”**。其余情况直接引用 `reasons`：`stale`、`snapshot-mismatch`、`snapshot-unbound`、`truncated`、`fallback`、`unverified`、`failed`、`historical-only`。
+- **只有 `verdict=all-passed`（退出码 0）才能说“候选测试全部通过”，且必须带上候选范围**：`all-passed` 只覆盖 `static.requiredTests`（报告 `scope.candidateTestsOnly=true`、`scope.requiredCount`），绝不可简写成“全部通过”“全套通过”。其余情况直接引用 `reasons`：`stale`、`snapshot-mismatch`、`snapshot-unbound`、`truncated`、`fallback`、`unverified`、`failed`、`historical-only`。
 - 逐段呈现，禁止合并口径：
 
 | 报告段 | 含义 | 绝不能当成 |
 | --- | --- | --- |
 | `static.requiredTests` / `static.firstWave` | 静态图命中的必需测试与首轮子集 | 执行通过 |
 | `historical.hits` | Git 共变历史命中（相关性） | 当前影响或测试通过 |
-| `executed.passed` / `executed.failed` | 绑定同一快照、完整、未截断的回执 | 全量通过（除非覆盖全部 requiredTests） |
+| `executed.passed` / `executed.failed` | 绑定同一快照、完整、未截断的回执 | 全量/全套通过；最多只是候选 `requiredTests` 通过 |
 | `unverified` | 无回执/快照不符/截断/仅首轮 | 已通过 |
 | `fallback.active` | 输入缺失或选择回退，需跑全量列表 | 子集通过即可 |
 
-## 拒绝宣称全部通过
+## 拒绝宣称全部通过（含“全套/全部测试”）
+
+即使 `verdict=all-passed`，也只能说候选范围通过：
+
+- **候选不等于全套**：`all-passed` 只证明 `static.requiredTests` 全部有绑定通过回执；候选之外的测试从未被本报告观察（`scope.candidateTestsOnly=true`、`scope.requiredCount`）。禁止省略候选范围、禁止说“全套通过”“全部测试通过”“测试都过了”。
+- **回执外测试不进结论**：`executed.passed` 里候选之外的通过记录（多跑的其他测试）不扩大结论范围。
 
 任一条成立，`verdict` 就不是 `all-passed`：
 
@@ -65,7 +70,7 @@ node scripts/verify-impact.mjs \
 - **缺少回执**（`missing-receipt`）、**有失败回执**（`failed`）、**回退生效**（`fallback`）、**没有可验证的目标测试**（`no-affected-tests`）。
 - **仅历史**（`why` 工作流恒不为 `all-passed`，最高 `historical-only`）。
 
-快照绑定规则：回执的 `snapshot.id` 必须等于影响 JSON 的 `snapshot` token 或 `--snapshot` 计算出的 `snapshotId`；`head` 必须等于影响 JSON 的 `commit`/`head` 或 `--snapshot.head`。多个来源互相冲突也判 `snapshot-mismatch`；不要把 `--snapshot` 与已带 `snapshot` 的 scope JSON 混用到不同快照。
+快照绑定规则：回执的 `snapshot.id` 必须命中任一已提供来源（影响 JSON 的 `snapshot` token 或 `--snapshot` 算出的 `snapshotId`），`head` 必须命中任一已提供来源（影响 JSON 的 `commit`/`head` 或 `--snapshot.head`）。这些来源描述的是不同事物，按“或”匹配、不互相比对：`index_change_scope` 的 `snapshot` 是索引状态 token（文件元数据哈希），`--snapshot` 的 id 是 `{root,head,files,lines}` 整份快照的哈希，base 模式影响 JSON 的 `commit` 是 diff baseline（可不同于 HEAD）。因此同时提供分页 scope JSON 与真实 CLI `orange-peel-scope snapshot` 文件不是冲突。只有多个 impact 之间的 token 或 head 互相冲突才判 `snapshot-mismatch`；工作区 git 变动由 `staleFiles`/`stale` 或重新取快照导致 id/head 变化来暴露（判 `stale`）。
 
 ## 工作流适配
 
@@ -88,4 +93,4 @@ node scripts/verify-impact.mjs \
 
 - 本流程只读；不执行测试脚本、不运行 `receipts.runs[].command`、不改用户全局目录。
 - 静态/历史命中、截断列表、旧快照都不证明当前行为；动态加载、运行时顺序、外部契约需另行提供真实运行证据。
-- 正反例见 `test/verify-impact.test.ts`（真实 `queryImpact`/`queryScope` JSON、陈旧、截断、仅首轮、回退、快照不匹配、未绑定、历史分列、多任务分列、不执行命令）。
+- 正反例见 `test/verify-impact.test.ts`（真实 `queryImpact`/`queryScope` JSON、真实 `orange-peel-scope snapshot` CLI 快照、分页与 base 模式快照绑定、工作区变动后的快照 id 漂移、陈旧、截断、仅首轮、回退、快照不匹配、未绑定、历史分列、多任务分列、候选范围口径、不执行命令）。

@@ -324,6 +324,162 @@ test("real index_change_scope shape: truncated impacted tests and snapshot token
   assert.equal(report.static.truncated, true);
 });
 
+
+
+const scopeCliPath = fileURLToPath(new URL("../scripts/check-change-scope.mjs", import.meta.url));
+const skillPath = fileURLToPath(new URL("../skills/orange-peel-verify/SKILL.md", import.meta.url));
+
+function cliSnapshot(cwd) {
+  const result = spawnSync(process.execPath, [scopeCliPath, "snapshot"], { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test("end-to-end: real CLI snapshot + paged index_change_scope binds receipts instead of false mismatch", async t => {
+  const fixtureCtx = await fixture(t);
+  const snap = cliSnapshot(fixtureCtx.root);
+  assert.equal(snap.head, fixtureCtx.head);
+  const workDir = await mkdtemp(path.join(tmpdir(), "orange-verify-e2e-"));
+  t.after(() => rm(workDir, { recursive: true, force: true }));
+  const snapshotFile = await writeJson(workDir, "snapshot.json", snap);
+  const idResult = runCli(["--snapshot-id", snapshotFile]);
+  assert.equal(idResult.status, 0, idResult.stderr);
+  const cliId = idResult.stdout.trim();
+  assert.equal(cliId, snapshotId(snap));
+
+  const scope = await queryScope(fixtureCtx.indexer, { path: "src/a.ts", detail: "standard", impactLimit: 1 });
+  assert.equal(scope.status, "matched");
+  assert.equal(scope.impact.truncated.impactedTests, true);
+  assert.equal(typeof scope.snapshot, "string");
+  const impactFile = await writeJson(workDir, "scope.json", scope);
+  const receiptsFile = await writeJson(workDir, "receipts.json", {
+    snapshot: { id: cliId, head: snap.head },
+    runs: [passedRun("test/a.test.ts"), passedRun("test/u.test.ts")],
+  });
+  const outFile = path.join(workDir, "report.json");
+  const result = runCli([
+    "--impact", impactFile,
+    "--receipts", receiptsFile,
+    "--snapshot", snapshotFile,
+    "--workflow", "run-refactor",
+    "--out", outFile,
+  ]);
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.verdict, "truncated");
+  assert.equal(report.allPassed, false);
+  assert.deepEqual(report.reasons, ["truncated"]);
+  assert.deepEqual(report.snapshot.conflicts, []);
+  assert.equal(report.snapshot.bound, true);
+  assert.deepEqual(report.snapshot.expected.ids, [cliId, scope.snapshot]);
+  assert.ok(report.static.requiredTests.length >= 1);
+  assert.deepEqual(report.executed.passed, ["test/a.test.ts", "test/u.test.ts"]);
+  assert.match(await readFile(outFile, "utf8"), /"verdict": "truncated"/);
+});
+
+test("end-to-end: real CLI snapshot + unpaged index_change_scope claims all-passed for candidates only", async t => {
+  const fixtureCtx = await fixture(t);
+  const snap = cliSnapshot(fixtureCtx.root);
+  const workDir = await mkdtemp(path.join(tmpdir(), "orange-verify-e2e-"));
+  t.after(() => rm(workDir, { recursive: true, force: true }));
+  const scope = await queryScope(fixtureCtx.indexer, { path: "src/a.ts", detail: "standard" });
+  assert.equal(scope.snapshot, undefined);
+  assert.equal(scope.impactNextOffset, undefined);
+  const candidates = scope.impact.impactedTests.map(item => item.path);
+  assert.deepEqual(candidates, ["test/a.test.ts", "test/u.test.ts"]);
+  const impactFile = await writeJson(workDir, "scope.json", scope);
+  const snapshotFile = await writeJson(workDir, "snapshot.json", snap);
+  const receiptsFile = await writeJson(workDir, "receipts.json", {
+    snapshot: { id: snapshotId(snap), head: snap.head },
+    runs: [...candidates.map(file => passedRun(file)), passedRun("test/not-a-candidate.test.ts")],
+  });
+  const result = runCli([
+    "--impact", impactFile,
+    "--receipts", receiptsFile,
+    "--snapshot", snapshotFile,
+    "--workflow", "run-refactor",
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.verdict, "all-passed");
+  assert.equal(report.allPassed, true);
+  assert.deepEqual(report.static.requiredTests.map(item => item.path), candidates);
+  assert.equal(report.scope.candidateTestsOnly, true);
+  assert.equal(report.scope.requiredCount, candidates.length);
+  assert.match(report.scope.notice, /never the full test suite/);
+  assert.ok(report.executed.passed.includes("test/not-a-candidate.test.ts"));
+  assert.ok(report.notes.some(note => /candidate-scoped/.test(note) && /never call it a full test suite pass/.test(note)));
+});
+
+test("end-to-end: base-mode index_impact commit differs from snapshot head yet still binds", async t => {
+  const fixtureCtx = await fixture(t);
+  await fixtureCtx.write("src/u.ts", "export const U = 3;\n");
+  fixtureCtx.git("add", "-A");
+  fixtureCtx.git("-c", "user.name=Verify Test", "-c", "user.email=verify@example.test", "commit", "-qm", "second");
+  const snap = cliSnapshot(fixtureCtx.root);
+  assert.equal(snap.head, fixtureCtx.git("rev-parse", "HEAD").toString().trim());
+  const indexer = new ProjectIndexer(fixtureCtx.root, { cachePath: path.join(fixtureCtx.root, ".cache", "index.json") });
+  const impact = await queryImpact(indexer, { base: "HEAD~1", symbolWave: true });
+  assert.notEqual(impact.commit, snap.head);
+  const affected = impact.affectedTests.map(item => item.path);
+  assert.deepEqual(affected, ["test/a.test.ts", "test/u.test.ts"]);
+  const report = verifyImpact({
+    impacts: [impact],
+    snapshot: snap,
+    receipts: {
+      snapshot: { id: snapshotId(snap), head: snap.head },
+      runs: affected.map(file => passedRun(file)),
+    },
+    workflow: "run-refactor",
+  });
+  assert.deepEqual(report.snapshot.conflicts, []);
+  assert.equal(report.snapshot.bound, true);
+  assert.deepEqual(report.snapshot.expected.heads, [snap.head, impact.commit]);
+  assert.equal(report.verdict, "all-passed");
+});
+
+test("end-to-end: a workspace git change moves the CLI snapshot id and invalidates the old binding", async t => {
+  const fixtureCtx = await fixture(t);
+  const clean = cliSnapshot(fixtureCtx.root);
+  await fixtureCtx.write("src/a.ts", "export const A = 42;\n");
+  const dirty = cliSnapshot(fixtureCtx.root);
+  assert.equal(dirty.head, clean.head);
+  assert.notEqual(snapshotId(dirty), snapshotId(clean));
+  const indexer = new ProjectIndexer(fixtureCtx.root, { cachePath: path.join(fixtureCtx.root, ".cache", "index.json") });
+  const impact = await queryImpact(indexer, { paths: ["src/a.ts"], symbolWave: true });
+  const affected = impact.affectedTests.map(item => item.path);
+  assert.deepEqual(affected, ["test/a.test.ts", "test/u.test.ts"]);
+
+  const stale = verifyImpact({
+    impacts: [impact],
+    snapshot: dirty,
+    receipts: { snapshot: { id: snapshotId(clean), head: clean.head }, runs: affected.map(file => passedRun(file)) },
+    workflow: "run-refactor",
+  });
+  assert.equal(stale.verdict, "stale");
+  assert.ok(stale.reasons.includes("snapshot-mismatch"));
+  assert.equal(stale.allPassed, false);
+  assert.equal(stale.snapshot.bound, false);
+
+  const rebound = verifyImpact({
+    impacts: [impact],
+    snapshot: dirty,
+    receipts: { snapshot: { id: snapshotId(dirty), head: dirty.head }, runs: affected.map(file => passedRun(file)) },
+    workflow: "run-refactor",
+  });
+  assert.equal(rebound.verdict, "all-passed");
+});
+
+test("skill wording: all-passed is candidate-scoped and never implies the full suite", async () => {
+  const skill = await readFile(skillPath, "utf8");
+  assert.match(skill, /候选测试全部通过/);
+  assert.match(skill, /scope\.candidateTestsOnly=true/);
+  assert.doesNotMatch(skill, /才能说“全部通过”/);
+  assert.doesNotMatch(skill, /只有 `verdict=all-passed`（退出码 0）才能说“全部通过”/);
+  assert.match(skill, /候选不等于全套/);
+  assert.match(skill, /按“或”匹配/);
+});
+
 test("malformed inputs are rejected and the script never executes commands", async () => {
   assert.throws(() => verifyImpact({ impacts: [] }), /At least one impact JSON is required/);
   assert.throws(() => verifyImpact({ impacts: [{}], workflow: "nope" }), /Unknown workflow/);

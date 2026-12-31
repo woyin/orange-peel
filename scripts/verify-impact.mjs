@@ -288,15 +288,27 @@ function expectedSnapshot(impacts, snapshotFile) {
     sources.push({ kind: "snapshot.id", value: snapshotId(snapshotFile) });
     if (typeof snapshotFile.head === "string") sources.push({ kind: "snapshot.head", value: snapshotFile.head });
   }
-  const ids = sources.filter(source => source.kind === "impact.token" || source.kind === "snapshot.id").map(source => source.value);
-  const heads = sources.filter(source => source.kind === "impact.head" || source.kind === "snapshot.head").map(source => source.value.toLowerCase());
+  // The sources name different things and are alternatives, not values that must agree:
+  // impact.snapshot is an index-state token, a --snapshot id hashes the worktree snapshot
+  // ({root, head, files, lines}), and a base-mode impact commit is the baseline diff ref.
+  const valueOf = (kinds, lower = false) => unique(sources
+    .filter(source => kinds.includes(source.kind))
+    .map(source => (lower ? source.value.toLowerCase() : source.value)));
+  const impactTokens = valueOf(["impact.token"]);
+  const impactHeads = valueOf(["impact.head"], true);
+  const snapshotIds = valueOf(["snapshot.id"]);
+  const snapshotHeads = valueOf(["snapshot.head"], true);
+  const ids = unique([...snapshotIds, ...impactTokens]);
+  const heads = unique([...snapshotHeads, ...impactHeads]);
   const conflicts = [];
-  if (new Set(ids).size > 1) conflicts.push("snapshot id sources disagree");
-  if (new Set(heads).size > 1) conflicts.push("snapshot head sources disagree");
+  if (impactTokens.length > 1) conflicts.push("impact snapshot tokens disagree");
+  if (impactHeads.length > 1) conflicts.push("impact head sources disagree");
   return {
     expected: {
       ...(ids.length ? { id: ids[0] } : {}),
       ...(heads.length ? { head: heads[0] } : {}),
+      ids,
+      heads,
     },
     sources,
     conflicts,
@@ -304,15 +316,18 @@ function expectedSnapshot(impacts, snapshotFile) {
 }
 
 function checkBinding(runSnapshot, expected) {
+  const ids = expected.ids ?? (expected.id ? [expected.id] : []);
+  const heads = expected.heads ?? (expected.head ? [expected.head] : []);
   const problems = [];
-  if (!expected.id && !expected.head) return ["snapshot-unbound"];
-  if (expected.id) {
+  if (!ids.length && !heads.length) return ["snapshot-unbound"];
+  // A receipt binds when it matches any provided source (index token or worktree snapshot id).
+  if (ids.length) {
     if (!runSnapshot.id) problems.push("snapshot-unbound");
-    else if (runSnapshot.id !== expected.id) problems.push("snapshot-mismatch");
+    else if (!ids.includes(runSnapshot.id)) problems.push("snapshot-mismatch");
   }
-  if (expected.head) {
+  if (heads.length) {
     if (!runSnapshot.head) problems.push("snapshot-unbound");
-    else if (runSnapshot.head.toLowerCase() !== expected.head.toLowerCase()) problems.push("snapshot-mismatch");
+    else if (!heads.includes(runSnapshot.head.toLowerCase())) problems.push("snapshot-mismatch");
   }
   return unique(problems);
 }
@@ -498,6 +513,11 @@ export function verifyImpact(input) {
     },
     verdict,
     allPassed,
+    scope: {
+      candidateTestsOnly: true,
+      requiredCount: requiredTests.length,
+      notice: "Verdict all-passed is candidate-scoped: it covers only static.requiredTests bound to passing receipts, never the full test suite.",
+    },
     reasons: names,
     snapshot: {
       bound: !["snapshot-unbound", "snapshot-mismatch"].some(code => reasonSet.has(code)) && Boolean(expected.id || expected.head),
@@ -558,6 +578,8 @@ export function verifyImpact(input) {
       "Built read-only from provided JSON; no tests, scripts, or shell commands were executed.",
       "Static hits and historical hits never prove current behavior; only snapshot-bound passing receipts count as current execution.",
       "Verdict all-passed requires complete, fresh impact evidence plus every required test covered by a complete passing receipt bound to the same snapshot.",
+      "All-passed is candidate-scoped: it covers static.requiredTests only. Tests outside that candidate set were never observed here, so never call it a full test suite pass.",
+      "Snapshot binding accepts any provided source: an impact index token or a --snapshot id, and an impact commit/head or the --snapshot head.",
     ],
   };
 }
@@ -575,7 +597,7 @@ const USAGE = [
   "  --json               Accepted for compatibility; output is always JSON",
   "  -h, --help           Show this help",
   "",
-  "Read-only: no test command is ever executed. Exit 0 = all-passed, 1 = not all-passed, 2 = input/usage error.",
+  "Read-only: no test command is ever executed. Exit 0 = all-passed over static.requiredTests candidates only (not the full test suite), 1 = not all-passed, 2 = input/usage error.",
 ].join("\n");
 
 async function readJson(file, label) {
