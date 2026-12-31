@@ -74,7 +74,7 @@ function isOutputOverflow(error: unknown): boolean {
 }
 
 function git(root: string, args: string[], maxBuffer = MAX_GIT_OUTPUT_BYTES): string {
-  return execFileSync("git", ["--no-pager", "-c", "core.quotepath=false", ...args], {
+  return execFileSync("git", ["--no-pager", "-c", "core.quotepath=false", "--literal-pathspecs", ...args], {
     cwd: root,
     encoding: "utf8",
     maxBuffer,
@@ -132,7 +132,7 @@ export async function queryHistory(indexer: ProjectIndexer, args: Record<string,
   for (const sha of examined) {
     let parsed: { subject: string; files: string[] };
     try {
-      parsed = parseCommit(git(root, ["show", "--format=%s%x1e", "--name-only", "-z", sha]));
+      parsed = parseCommit(git(root, ["show", "--format=%s%x1e", "--name-only", "-z", "--relative", sha]));
     } catch (error) {
       if (isOutputOverflow(error)) {
         bulkFiltered += 1;

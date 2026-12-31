@@ -145,6 +145,57 @@ test("queryHistory sanitizes and truncates commit subjects", async t => {
   assert.equal(result.coChanges[0].evidence[0].subject.length, 200);
 });
 
+test("queryHistory matches pathspecs literally (bracket paths are not globs)", async t => {
+  const { commit, indexer } = await repo(t);
+  await commit("seed target", { "src/[id].ts": "1\n" });
+  const unrelated = await commit("d only", { "src/d.ts": "1\n", "src/other.ts": "1\n" });
+  const together = await commit("target and b", { "src/[id].ts": "2\n", "src/b.ts": "1\n" });
+
+  const result = await queryHistory(indexer, { path: "src/[id].ts" });
+  assert.equal(result.commitCount, 2);
+  assert.deepEqual(result.coChanges.map(row => [row.path, row.together, row.denominator]), [
+    ["src/b.ts", 1, 2],
+  ]);
+  assert.deepEqual(result.coChanges[0].evidence, [
+    { commit: together, subject: "target and b" },
+  ]);
+  assert.equal(result.coChanges[0].evidence.length, result.coChanges[0].together);
+  assert.equal(result.coChanges[0].denominator, result.commitCount);
+  const serialized = JSON.stringify(result);
+  assert.ok(!serialized.includes(unrelated));
+  assert.ok(!serialized.includes("src/d.ts"));
+  assert.ok(!serialized.includes("src/other.ts"));
+});
+
+test("queryHistory reports project-relative paths limited to a subdirectory project subtree", async t => {
+  const { commit, root } = await repo(t);
+  const project = path.join(root, "proj");
+  await mkdir(project, { recursive: true });
+  const projectIndexer = new ProjectIndexer(project);
+
+  const first = await commit("proj a+b", { "proj/src/a.ts": "1\n", "proj/src/b.ts": "1\n", "outside/c.ts": "1\n" });
+  await commit("proj a only", { "proj/src/a.ts": "2\n" });
+  await commit("outside only", { "outside/d.ts": "1\n" });
+  const last = await commit("proj a+b again", { "proj/src/a.ts": "3\n", "proj/src/b.ts": "2\n" });
+
+  const result = await queryHistory(projectIndexer, { path: "src/a.ts" });
+  assert.equal(result.path, "src/a.ts");
+  assert.equal(result.commitCount, 3);
+  assert.deepEqual(result.coChanges.map(row => [row.path, row.together, row.denominator]), [
+    ["src/b.ts", 2, 3],
+  ]);
+  assert.deepEqual(result.coChanges[0].evidence, [
+    { commit: last, subject: "proj a+b again" },
+    { commit: first, subject: "proj a+b" },
+  ]);
+  assert.equal(result.coChanges[0].denominator, result.commitCount);
+  assert.equal(result.coChanges[0].evidence.length, result.coChanges[0].together);
+  const serialized = JSON.stringify(result);
+  assert.ok(!serialized.includes("proj/"));
+  assert.ok(!serialized.includes("outside/"));
+  assert.ok(!serialized.includes("src/d.ts"));
+});
+
 test("queryHistory validates arguments and never invokes a shell", async t => {
   const { root, commit, indexer } = await repo(t);
   await commit("seed", { "a.ts": "1\n", "b.ts": "2\n" });
