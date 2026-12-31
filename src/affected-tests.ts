@@ -7,6 +7,7 @@ import type { ProjectIndexer } from "./indexer.ts";
 export interface AffectedTestPath {
   path: string;
   hop: number;
+  inline?: true;
   /** Importer → dependency chain from the changed input to this test, when explain was requested. */
   via?: string[];
 }
@@ -55,7 +56,7 @@ export function findAffectedTestsWithGraph(
     }
     visited.add(file);
     queue.push({ path: file, hop: 0, origin: file });
-    if (isTestFile(file)) {
+    if (isTestFile(file) || indexed[file]?.inlineTests) {
       hops.set(file, 0);
       origins.set(file, file);
     }
@@ -66,7 +67,7 @@ export function findAffectedTestsWithGraph(
       if (visited.has(importer)) continue;
       visited.add(importer);
       const nextHop = current.hop + 1;
-      if (isTestFile(importer)) {
+      if (isTestFile(importer) || indexed[importer]?.inlineTests) {
         hops.set(importer, nextHop);
         origins.set(importer, current.origin);
       }
@@ -77,10 +78,12 @@ export function findAffectedTestsWithGraph(
   const affectedTests = [...hops.keys()].sort()
     .map(path => {
       const hop = hops.get(path)!;
-      if (!options?.explain) return { path, hop };
+      const item: AffectedTestPath = { path, hop };
+      if (indexed[path]?.inlineTests) item.inline = true;
+      if (!options?.explain) return item;
       const origin = origins.get(path) ?? path;
       const chain = hop === 0 ? [path] : graph.shortestPath(origin, path, { maxHop: hop })?.path;
-      return chain ? { path, hop, via: chain } : { path, hop };
+      return chain ? { ...item, via: chain } : item;
     })
     .filter(({ hop }) => hop <= (options?.depth ?? Infinity))
     .sort((a, b) => a.hop - b.hop);

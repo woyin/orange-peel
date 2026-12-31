@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { javaAnalysis, javaLocalEdges, javaLocalNames } from "../src/java-layout.ts";
+import { javaAnalysis, javaIndexAnalysis, javaLocalEdges, javaLocalNames } from "../src/java-layout.ts";
 import type { FileEntry } from "../src/types.ts";
 
 type LocalEntry = FileEntry & { localNames?: string[] };
@@ -50,9 +48,7 @@ test("javaLocalNames masks comments, literals, conflicting imports, and other-pa
     "}",
   ].join("\n");
   assert.deepEqual(javaLocalNames(source), ["Local", "Support"]);
-  const analysis = javaAnalysis(source);
-  assert.deepEqual(analysis.localNames, ["Local", "Support"]);
-  assert.deepEqual(Object.keys(analysis), ["imports", "package"]);
+  assert.deepEqual(javaIndexAnalysis(source).localNames, ["Local", "Support"]);
   assert.deepEqual(javaLocalNames("class A { String s = \"\\\" import fake.X;\"; }"), ["String"]);
 });
 
@@ -137,30 +133,4 @@ test("javaLocalEdges rejects import conflicts, qualified externals, comments, an
   assert.deepEqual(edges.get(commentOnly), []);
   assert.deepEqual(edges.get(wildcard), [local]);
   assert.deepEqual(edges.get(ownQualified), [local]);
-});
-
-test("javaLocalEdges resolves Gson FieldNamingPolicyTest to FieldNamingPolicy", async t => {
-  const root = "/tmp/op-oss.nq3hrW9c/gson";
-  if (!existsSync(root)) {
-    t.skip("fixed Gson source is not available");
-    return;
-  }
-  const files: Record<string, LocalEntry> = {};
-  const walk = async (folder: string): Promise<void> => {
-    for (const item of await readdir(path.join(root, folder), { withFileTypes: true })) {
-      const relative = folder ? path.posix.join(folder, item.name) : item.name;
-      if (item.isDirectory()) await walk(relative);
-      else if (item.isFile() && item.name.endsWith(".java")) {
-        const source = await readFile(path.join(root, relative), "utf8");
-        files[relative] = entry(relative, source);
-      }
-    }
-  };
-  await walk("");
-  const edges = javaLocalEdges(files);
-  const testPath = "gson/src/test/java/com/google/gson/FieldNamingPolicyTest.java";
-  const mainPath = "gson/src/main/java/com/google/gson/FieldNamingPolicy.java";
-  const crossPackageTest = "gson/src/test/java/com/google/gson/functional/FieldNamingTest.java";
-  assert.deepEqual(edges.get(testPath), [mainPath]);
-  assert.ok(!(edges.get(testPath) ?? []).includes(crossPackageTest));
 });

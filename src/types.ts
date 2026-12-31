@@ -22,6 +22,9 @@ export interface FileEntry {
   importAliases?: Record<string, string>;
   /** Top-level declarations in source order. */
   symbols?: GoSymbol[];
+  /** Candidate references without imports, resolved by the impact graph. */
+  localNames?: string[];
+  inlineTests?: true;
 }
 
 export interface FolderSummary {
@@ -33,7 +36,7 @@ export interface FolderSummary {
 }
 
 export interface IndexCache {
-  version: 6;
+  version: 7;
   root: string;
   updatedAt: string;
   /** Folders holding a go.mod, mapped to their module paths. */

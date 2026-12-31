@@ -1,3 +1,5 @@
+import { goLocalEdges } from "./go-local.ts";
+import { javaLocalEdges } from "./java-layout.ts";
 import { posix } from "node:path";
 import { isTestFile, stronglyConnectedComponents } from "./health.ts";
 import type { ProjectIndexer } from "./indexer.ts";
@@ -11,7 +13,7 @@ export interface ChangeImpact {
   affectedFolderCount: number;
   affectedFolders: string[];
   impactedTestCount: number;
-  impactedTests: Array<{ path: string; hop: number }>;
+  impactedTests: Array<{ path: string; hop: number; inline?: true }>;
   risk: {
     inFileCycle: boolean;
     touchesFileCycle: boolean;
@@ -69,6 +71,12 @@ function buildReverseEdges(files: Record<string, FileEntry>): Map<string, string
     }
     set.add(importer);
   };
+  // Implicit references are candidates, not imports for SCC analysis.
+  for (const resolve of [goLocalEdges, javaLocalEdges]) {
+    for (const [importer, targets] of resolve(files)) {
+      for (const target of targets) add(target, importer);
+    }
+  }
   const goByFolder = new Map<string, string[]>();
   for (const entry of Object.values(files)) {
     if (entry.language === "Go") {
@@ -179,6 +187,7 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
   const target = files[targetPath];
   const productionHops = new Map<string, number>();
   const impactedTests = new Map<string, number>();
+  if (target?.inlineTests) impactedTests.set(targetPath, 0);
   // One upstream BFS keeps hops minimal. Test files stay traversable so a test helper
   // can bridge a production file to the specs importing it, but classification is by
   // path: traversed test files are reported as tests and never as production.
@@ -190,7 +199,8 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
       if (traversed.has(importer)) continue;
       const nextHop = current.hop + 1;
       traversed.add(importer);
-      (isTestFile(importer) ? impactedTests : productionHops).set(importer, nextHop);
+      if (!isTestFile(importer)) productionHops.set(importer, nextHop);
+      if (isTestFile(importer) || files[importer]?.inlineTests) impactedTests.set(importer, nextHop);
       queue.push({ path: importer, hop: nextHop });
     }
   }
@@ -200,7 +210,7 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
     .sort((a, b) => a.hop - b.hop || a.path.localeCompare(b.path));
   const directProd = transitiveProd.filter(item => item.hop === 1).map(item => item.path);
   const tests = [...impactedTests.entries()]
-    .map(([file, hop]) => ({ path: file, hop }))
+    .map(([file, hop]) => ({ path: file, hop, ...(files[file]?.inlineTests ? { inline: true as const } : {}) }))
     .sort((a, b) => a.hop - b.hop || a.path.localeCompare(b.path));
 
   const folders = new Set<string>();

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { grade, mutate, compare } from '../docs/benchmarks/run-oss.mjs';
+import { scoreFailureFiles } from '../docs/benchmarks/native-recall.mjs';
+
+test('native replay counts unique candidates and requires observed failures', () => {
+  assert.deepEqual(scoreFailureFiles(['a', 'b'], [{path:'a'}, {path:'a'}, {path:'c'}]),
+    { candidates: 2, hits: 1, missing: ['b'] });
+  assert.throws(() => scoreFailureFiles([], []));
+  assert.throws(() => scoreFailureFiles(['a','a'], []));
+});
 
 test('static scoring requires the exact unique set, including an explicit empty set', () => {
   const expect = ['a', 'b'];

@@ -77,7 +77,7 @@ function fakeIndexer(project) {
     async refresh() {
       return { totalFiles: Object.keys(project.files).length, scanned: 0, updated: 0, removed: 0, elapsedMs: 0 };
     },
-    getCache: () => ({ version: 6, root: "/bench", updatedAt: "", files: project.files }),
+    getCache: () => ({ version: 7, root: "/bench", updatedAt: "", files: project.files }),
     getFolders: () => project.folders,
   };
 }

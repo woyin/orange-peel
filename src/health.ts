@@ -39,6 +39,7 @@ export interface HealthReport {
 export function isTestFile(relPath: string): boolean {
   const base = path.posix.basename(relPath);
   const parts = relPath.split("/");
+  if (/(?:Test|Tests|TestCase)\.java$/.test(base) && !/(?:^|\/)src\/main\/java\//.test(relPath)) return true;
   return /(?:_test\.go|\.(?:test|spec)\.[^.]+|^test_.*\.py|_test\.py)$/i.test(base) ||
     parts.some(part => part === "__tests__" || part === "tests" || part === "test");
 }

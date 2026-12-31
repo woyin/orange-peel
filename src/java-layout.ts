@@ -105,32 +105,24 @@ function javaHeader(text: string, literals: Uint8Array): JavaHeader {
  * Extracts the package declaration, import specifiers, and locally resolvable type names of one Java file.
  * Static imports keep their member path, so "import static a.b.C.make" becomes "a.b.C.make".
  * Wildcards stay as "a.b.*". Comments, strings, text blocks, and char literals are ignored.
- * localNames is a non-enumerable optional property so existing consumers keep their result shape.
  */
-export function javaAnalysis(source: string): JavaHeader & { localNames?: string[] } {
+export function javaAnalysis(source: string): JavaHeader {
   const { text, literals } = maskJava(source);
-  const header = javaHeader(text, literals);
-  const result: JavaHeader & { localNames?: string[] } = {
-    imports: header.imports,
-    ...(header.package === undefined ? {} : { package: header.package }),
-  };
-  let cached: string[] | undefined;
-  Object.defineProperty(result, "localNames", {
-    enumerable: false,
-    configurable: true,
-    get: () => (cached ??= javaLocalNames(source)),
-  });
-  return result;
+  return javaHeader(text, literals);
 }
 
-/**
- * Type-like names a Java file could resolve through its own package without an explicit import.
- * Comments and literals are masked, explicit imports from another package shadow the name, and
- * qualified references from other packages are ignored. Own-package qualified names are kept.
- */
 export function javaLocalNames(source: string): string[] {
+  return javaIndexAnalysis(source).localNames;
+}
+
+/** Reuse the masked source for imports and implicit package references. */
+export function javaIndexAnalysis(source: string): JavaHeader & { localNames: string[] } {
   const { text, literals } = maskJava(source);
   const header = javaHeader(text, literals);
+  return { ...header, localNames: packageReferences(text, literals, header) };
+}
+
+function packageReferences(text: string, literals: Uint8Array, header: JavaHeader): string[] {
   const chars = text.split("");
   for (let index = 0; index < chars.length; index++) {
     if (literals[index] && chars[index] !== "\n" && chars[index] !== "\r") chars[index] = " ";
@@ -348,7 +340,7 @@ export function javaLocalEdges(files: Record<string, FileEntry>): Map<string, st
   const modules = new Map<FileEntry, JavaModule>();
   const edges = new Map<string, string[]>();
   for (const entry of entries) {
-    const localNames = (entry as FileEntry & { localNames?: string[] }).localNames;
+    const localNames = entry.localNames;
     if (!Array.isArray(localNames)) continue;
     const targets = new Set<string>();
     const names = entry.language === "Java" && entry.package !== undefined ? classes.get(entry.package) : undefined;

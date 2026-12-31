@@ -8,12 +8,13 @@ import { expressRoutes } from "./express-routes.ts";
 import { frontendRoutes, frontendScripts } from "./frontend-frameworks.ts";
 import { findFrameworkRoutes } from "./framework-routes.ts";
 import { goRoutes } from "./go-routes.ts";
-import { javaAnalysis, javaResolver, springRoutes } from "./java-layout.ts";
+import { javaIndexAnalysis, javaResolver, springRoutes } from "./java-layout.ts";
 import { nestRoutes } from "./nest-routes.ts";
 import { isJavaScript, ProjectLayout } from "./project-layout.ts";
 import { pythonRoutes } from "./python-routes.ts";
 import { reactRouterRoutes } from "./react-router-routes.ts";
-import { rustImports, rustResolver } from "./rust-layout.ts";
+import { goLocalNames } from "./go-local.ts";
+import { rustIndexAnalysis, rustResolver } from "./rust-layout.ts";
 import type { FileEntry, FolderSummary, FrameworkRoute, IndexCache, ReferencesResult, RefreshStats, SymbolReference } from "./types.ts";
 
 const ignored = new Set([
@@ -63,7 +64,8 @@ function validEntry(key: string, entry: FileEntry): boolean {
     [entry.imports, entry.exports, entry.resolvedImports].every(stringList) &&
     optional(entry.scriptCandidates, stringList) && optional(entry.pythonFrom, stringGroups) &&
     optional(entry.package, isString) && optional(entry.importAliases, stringRecord) &&
-    optional(entry.symbols, isSymbolList);
+    optional(entry.symbols, isSymbolList) && optional(entry.localNames, stringList) &&
+    (entry.inlineTests === undefined || (language === "Rust" && entry.inlineTests === true));
 }
 
 function parseGoModule(goMod: string): string | undefined {
@@ -106,7 +108,7 @@ export class ProjectIndexer {
   constructor(root: string, options?: { cachePath?: string }) {
     this.root = path.resolve(root);
     this.cachePath = path.resolve(this.root, options?.cachePath ?? ".pi/cache/project-index.json");
-    this.cache = { version: 6, root: this.root, updatedAt: "", files: Object.create(null) };
+    this.cache = { version: 7, root: this.root, updatedAt: "", files: Object.create(null) };
   }
 
   private queuedRefresh?: Promise<RefreshStats>;
@@ -154,7 +156,7 @@ export class ProjectIndexer {
     return this.enqueue(async () => {
       try {
         const data = JSON.parse(await readFile(this.cachePath, "utf8")) as IndexCache;
-        if (data?.version !== 6 || data.root !== this.root || typeof data.updatedAt !== "string" ||
+        if (data?.version !== 7 || data.root !== this.root || typeof data.updatedAt !== "string" ||
             !data.files || typeof data.files !== "object" || Array.isArray(data.files)) return;
         if (data.layoutManifests !== undefined && (!Array.isArray(data.layoutManifests) ||
             !data.layoutManifests.every(file => typeof file === "string" && ProjectLayout.isManifest(file)))) return;
@@ -261,9 +263,11 @@ export class ProjectIndexer {
     const pythonFrom = language === "Python" ? new Map<string, Set<string>>() : undefined;
     const component = language === "Vue" || language === "Svelte";
     const analysis = analyzeSource(component ? frontendScripts(source) : source, component ? "TypeScript" : language, pythonFrom);
-    const java = language === "Java" ? javaAnalysis(source) : undefined;
-    const imports = java?.imports ?? (language === "Rust" ? rustImports(source) : analysis.imports);
+    const java = language === "Java" ? javaIndexAnalysis(source) : undefined;
+    const rust = language === "Rust" ? rustIndexAnalysis(source) : undefined;
+    const imports = java?.imports ?? rust?.imports ?? analysis.imports;
     const packageName = extra?.package ?? java?.package;
+    const localNames = extra ? goLocalNames(source) : java?.localNames;
     return {
       path: relative, folder: path.posix.dirname(relative), language,
       mtimeMs, ctimeMs, size, ...analysis, imports, resolvedImports: [],
@@ -271,6 +275,8 @@ export class ProjectIndexer {
       ...(packageName === undefined ? {} : { package: packageName }),
       ...(extra?.importAliases && Object.keys(extra.importAliases).length ? { importAliases: extra.importAliases } : {}),
       ...(extra?.symbols.length ? { symbols: extra.symbols } : {}),
+      ...(localNames?.length ? { localNames } : {}),
+      ...(rust?.inlineTests ? { inlineTests: true } : {}),
     };
   }
 

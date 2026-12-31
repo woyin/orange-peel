@@ -65,8 +65,16 @@ function isTestAttribute(tokens: string[], start: number, end: number, depth = 0
   return args.slice(1).some(([from, to]) => isTestAttribute(tokens, from, to, depth + 1));
 }
 
-export function hasRustInlineTests(source: string): boolean {
+export function rustIndexAnalysis(source: string) {
   const tokens = rustTokens(source);
+  return { imports: collectRustImports(tokens), inlineTests: containsTests(tokens) };
+}
+
+export function hasRustInlineTests(source: string): boolean {
+  return containsTests(rustTokens(source));
+}
+
+function containsTests(tokens: string[]): boolean {
   for (let index = 0; index < tokens.length; index++) {
     if (tokens[index] !== "#" || tokens[index + 1] !== "[") continue;
     let depth = 1;
@@ -116,7 +124,10 @@ function expandUse(tokens: string[], start: number): string[] {
 }
 
 export function rustImports(source: string): string[] {
-  const tokens = rustTokens(source);
+  return collectRustImports(rustTokens(source));
+}
+
+function collectRustImports(tokens: string[]): string[] {
   const imports = new Set<string>();
   let braceDepth = 0;
   for (let index = 0; index < tokens.length; index++) {

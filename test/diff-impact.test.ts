@@ -25,7 +25,7 @@ function fixture(imports: Record<string, string[]>, folderImports: Record<string
     },
     getCache() {
       assert.equal(refreshed, true);
-      return { version: 6, root: "/project", updatedAt: "", files };
+      return { version: 7, root: "/project", updatedAt: "", files };
     },
     getFolders: () => folders,
   };

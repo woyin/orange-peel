@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { analyzeGo } from "../src/analyzer.ts";
 import { goLocalEdges, goLocalNames } from "../src/go-local.ts";
 import type { FileEntry } from "../src/types.ts";
 
@@ -148,24 +146,4 @@ test("goLocalEdges links same-folder same-package references and applies exclusi
   assert.equal(edges.has("src/external_test.go"), false);
   assert.equal(edges.has("src/legacy.go"), false);
   assert.equal(edges.has("src/helper_test.go"), false);
-});
-
-const cobraRoot = "/tmp/op-oss.nq3hrW9c/cobra";
-
-test("cobra args_test.go -> args.go", { skip: !existsSync(cobraRoot) }, () => {
-  const build = (name: string): LocalEntry => {
-    const source = readFileSync(cobraRoot + "/" + name, "utf8");
-    const analysis = analyzeGo(source);
-    return {
-      ...entry(name, { packageName: analysis.package ?? "cobra", symbols: analysis.symbols }),
-      localNames: goLocalNames(source),
-    };
-  };
-  const files: Record<string, LocalEntry> = {
-    "args.go": build("args.go"),
-    "args_test.go": build("args_test.go"),
-  };
-  const edges = goLocalEdges(files);
-  assert.ok(edges.get("args_test.go")?.includes("args.go"));
-  assert.equal(edges.has("args.go"), false);
 });

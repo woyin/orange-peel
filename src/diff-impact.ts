@@ -16,7 +16,7 @@ export interface DiffImpactReport {
   affectedFolderCount: number;
   affectedFolders: string[];
   impactedTestCount: number;
-  impactedTests: Array<{ path: string; hop: number }>;
+  impactedTests: Array<{ path: string; hop: number; inline?: true }>;
   risk: {
     inFileCycleFiles: string[];
     touchesFileCycle: boolean;
@@ -96,7 +96,8 @@ export function analyzeDiffImpactWithGraph(
     .map(([path, hop]) => ({ path, hop }))
     .sort((a, b) => a.hop - b.hop || a.path.localeCompare(b.path));
   const transitiveProduction = byHop(productionHops);
-  const impactedTests = byHop(testHops);
+  const impactedTests = byHop(testHops).map(item => indexed[item.path]?.inlineTests
+    ? { ...item, inline: true as const } : item);
 
   return {
     changedFiles,

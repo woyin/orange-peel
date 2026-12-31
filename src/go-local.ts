@@ -611,7 +611,7 @@ export function goLocalNames(source: string): string[] {
  */
 export function goLocalEdges(files: Record<string, FileEntry>): Map<string, string[]> {
   interface Group {
-    files: Array<{ path: string; entry: FileEntry & { localNames?: string[] } }>;
+    files: Array<{ path: string; entry: FileEntry }>;
     byName: Map<string, Set<string>>;
   }
   const groups = new Map<string, Group>();
@@ -623,8 +623,7 @@ export function goLocalEdges(files: Record<string, FileEntry>): Map<string, stri
       group = { files: [], byName: new Map() };
       groups.set(key, group);
     }
-    const extended = entry as FileEntry & { localNames?: string[] };
-    group.files.push({ path, entry: extended });
+    group.files.push({ path, entry });
     for (const symbol of entry.symbols ?? []) {
       if (symbol.kind === "method" || symbol.receiver) continue;
       let owners = group.byName.get(symbol.name);
