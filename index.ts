@@ -1,9 +1,11 @@
+import { stripComments } from "./src/analyzer.ts";
+import { createScopeSourceReader } from "./src/scope-symbols.ts";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
-import { analyzeHealth, formatHealth } from "./src/health.ts";
+import { analyzeHealth, formatHealth, isTestFile } from "./src/health.ts";
 import { queryScope } from "./src/change-scope.ts";
 import { findRouteClients } from "./src/api-clients.ts";
 import { formatFlow, traceFlow } from "./src/flow.ts";
@@ -13,6 +15,30 @@ import { queryHistory } from "./src/agent-history.ts";
 import { SCOPE_DETAIL_VALUES, TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
+
+export async function declarationMap(indexer: ProjectIndexer, prompt: string) {
+  if (!/(?:定位|定义|声明|在哪|\b(?:locate|declared|declaration|defined|definition)\b)/i.test(prompt)) return;
+  const files = Object.values(indexer.getCache().files).filter(file =>
+    file.path.startsWith("src/") && !isTestFile(file.path) && !/\.d\.[cm]?ts$/.test(file.path) &&
+    (file.language === "JavaScript" || file.language === "TypeScript"));
+  if (!files.length || files.length > 40 || files.reduce((sum, file) => sum + file.size, 0) > 256 * 1024) return;
+  const read = createScopeSourceReader(indexer.root);
+  const rows = ["JS/TS value declarations (partial, name:line)"];
+  for (const file of files) {
+    const raw = await read(file);
+    if (!raw) continue;
+    const { text, literals } = stripComments(raw, file.language);
+    const names = [];
+    let offset = 0;
+    for (const [i, line] of text.split("\n").entries()) {
+      const match = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function|const|class|enum)\s+([\w$]+)/.exec(line);
+      if (match && !literals[offset]) names.push(`${match[1]}:${i + 1}`);
+      offset += line.length + 1;
+    }
+    if (names.length) rows.push(`${file.path} ${names.join(" ")}`);
+  }
+  if (rows.length > 1 && rows.join("\n").length <= 2000) return rows.join("\n");
+}
 
 function toolResult<T>(text: string, details: T) {
   return { content: [{ type: "text" as const, text }], details };
@@ -346,7 +372,7 @@ export default function (pi: ExtensionAPI) {
       const indexer = includeMap ? await freshIndexer(ctx.cwd) : await forCwd(ctx.cwd);
       const hasFiles = Object.keys(indexer.getCache().files).length > 0;
       if (includeMap) {
-        if (hasFiles) sections.project_index = formatOverview(indexer, 1000);
+        if (hasFiles) sections.project_index = await declarationMap(indexer, "prompt" in event ? event.prompt : "") ?? formatOverview(indexer, 1000);
         else delete sections.project_index;
       } else {
         delete sections.project_index;
