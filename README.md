@@ -247,6 +247,8 @@ These are local integration statuses, not a published release, and no benchmark 
 
 ## Public Open-Source Benchmarks
 
+[Benchmark summary and all 696 run records (Chinese)](docs/benchmarks/results.zh-CN.md) · [Native test failures and Java first-wave scheduling](docs/benchmarks/oss-native.zh-CN.md). These studies compare revisions on different workloads. They include regressions and rejected experiments.
+
 The [six-project paired study](docs/benchmarks/oss-paired.zh-CN.md) covers 96 runs on Flask, Cobra, Day.js, Zustand, ripgrep and Gson. It reports per-project regressions and three known test references missed by both revisions. See the [paired runner](docs/benchmarks/run-oss.mjs) and the [three-arm ablation runner](docs/benchmarks/run-ablation.mjs).
 
 The ablation runner checks all cases before invoking Pi and saves each completed arm to `<outputPath>.partial`. After interruption, keep that file and choose a new output path. Successful completion promotes the partial file to the requested JSON path. Use a separate path for each concurrent run.

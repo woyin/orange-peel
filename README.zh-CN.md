@@ -255,6 +255,8 @@ orange-peel-scope impact --base HEAD --markdown
 
 ## 公开开源仓库实测结果
 
+[四批评测汇总与 696 条逐次记录](docs/benchmarks/results.zh-CN.md) · [真实故障回放与 Java 首轮调度](docs/benchmarks/oss-native.zh-CN.md)。各批任务和基线不同，报告保留了退步结果和未采用的方案。
+
 [六个开源项目的 96 次配对评测](docs/benchmarks/oss-paired.zh-CN.md)覆盖 Flask、Cobra、Day.js、Zustand、ripgrep 和 Gson，列出分项目退步及两版都漏选的三处测试。可复用[双轮配对脚本](docs/benchmarks/run-oss.mjs)和[三臂消融脚本](docs/benchmarks/run-ablation.mjs)。
 
 消融评测脚本会在调用 Pi 前检查全部用例，并将每组完成的结果保存到 `<outputPath>.partial`。中断后请保留该文件，另选输出路径重新运行。成功汇总后，中间文件会改名为指定的 JSON 文件。并发评测请使用不同的输出路径。

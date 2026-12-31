@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `index_impact`, `index_search` and `index_history` to Pi and MCP, with compact output and impact pagination.
+- Detect Go and Java package-local references and Rust inline tests. Prioritize direct tests for large single-file Java changes with `symbolWave`.
+- Add bounded JS/TS declaration maps for lookup requests and an optional verification skill.
+- Publish [paired benchmark results](docs/benchmarks/results.zh-CN.md) and [native failure replays](docs/benchmarks/oss-native.zh-CN.md).
+
 ## [1.1.1] - 2026-12-29
 
 ### Performance
