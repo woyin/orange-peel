@@ -25,7 +25,7 @@
 | D5 整个 Git Diff 一次分析 | `index_impact` 支持 `paths` 或 `base`（基线与工作区对比） | 需要完整 Git 历史；动态引用、子进程测试等静态图外关系仍可能漏选 |
 | D6 上下文模式 | Pi 支持 `ORANGE_PEEL_CONTEXT=off/guidance/map/full`，默认 `full` | 尚未做有效对照实验，不宣称节省 Token；默认保持 `full` |
 | D7 Skills 验证流程 | [skills/orange-peel-verify/SKILL.md](skills/orange-peel-verify/SKILL.md) 与 `scripts/verify-impact.mjs` 整理 `index_impact` 结果和显式机器回执 | 不执行测试；陈旧、截断、首轮或快照不匹配的回执只报未验证，不宣称通过 |
-| D8 端到端评测 | 已具备预注册[协议](docs/benchmarks/agent-e2e-protocol.zh-CN.md)、机器评分器、可回放 fixtures 与 [D8 pilot 执行桥](docs/benchmarks/run-agent-pilot.mjs) | 尚未运行 60 题盲评，无实测数据和收益结论；协议冻结，不得按结果改写 |
+| D8 端到端评测 | 已具备预注册[协议](docs/benchmarks/agent-e2e-protocol.zh-CN.md)、机器评分器、可回放 fixtures 与 [D8 pilot 执行桥](docs/benchmarks/run-agent-pilot.mjs) | [两道真实模型试跑](docs/benchmarks/agent-pilot-results.zh-CN.md)已完成。尚未运行 60 题正式盲评，无法判断收益 |
 | D9 自然语言定位与混合检索 | `index_search` 做本地词法检索（路径、符号、注释、字符串加权并补充相关依赖） | 无向量或嵌入；受扫描文件数与源码预算限制，无评测收益结论 |
 | D10 Git 历史隐式影响 | `index_history` 提供可选共同修改相关性（`base` 默认 `HEAD`，`limit` 默认 50、上限 200） | 相关性非因果（`causal: false`）；排除 merge 与超过 20 个文件的提交；Git 输出与超时有上限 |
 
