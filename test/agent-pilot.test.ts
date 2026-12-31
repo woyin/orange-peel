@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildFixtureSuite } from "../docs/benchmarks/agent-fixtures.mjs";
+import { buildFixtureSuite, sha256Hex } from "../docs/benchmarks/agent-fixtures.mjs";
 import {
   assertSafeBlindCode,
   assertSafeRelativePath,
@@ -229,6 +229,87 @@ test("bridge recovers a real patch, grades with independent hidden tests and rec
   const stdout = await readFile(result.agent.stdoutPath, "utf8");
   assert.match(stdout, /scripted agent applied/);
   assert.equal(existsSync(path.join(result.paths.workspace, taskFor().hiddenTests.path)), false);
+});
+
+test("an agent exiting before reading a large stdin prompt surfaces EPIPE instead of silent completion", async (t) => {
+  const dir = await tempDir(t, "op-pilot-epipe-");
+  const script = await writeAgentScript(dir, "early-exit-agent.mjs", "process.exit(0);\n");
+  const longTask = structuredClone(taskFor());
+  longTask.prompt = "A".repeat(1024 * 1024);
+  longTask.snapshot.promptSha256 = sha256Hex(longTask.prompt);
+  const suite = {
+    ...SUITE,
+    manifest: {
+      ...SUITE.manifest,
+      tasks: SUITE.manifest.tasks.map(item => (item.taskId === longTask.taskId ? longTask : item)),
+    },
+  };
+  const result = await runAgentPilot({
+    suite,
+    taskId: TASK_ID,
+    workDir: dir,
+    keep: true,
+    agent: { command: process.execPath, args: [script], model: null, kind: "scripted" },
+  });
+  t.after(() => rm(result.paths.runRoot, { recursive: true, force: true }));
+  assert.equal(result.agent.stdinError, "EPIPE");
+  assert.equal(result.status, "agent_error");
+  assert.equal(result.record.selfReport.claimedSuccess, false);
+  assert.equal(result.pilotPassed, false);
+  assert.equal(result.success, false);
+  assert.ok(result.reasons.includes("stdin-delivery-failed:EPIPE"));
+});
+
+test("agent env stays inside isolated dirs and blind code is recorded without arm leakage", async (t) => {
+  const dir = await tempDir(t, "op-pilot-isolation-");
+  const script = await writeAgentScript(
+    dir,
+    "env-agent.mjs",
+    `console.log(JSON.stringify({
+  home: process.env.HOME,
+  cache: process.env.XDG_CACHE_HOME,
+  config: process.env.XDG_CONFIG_HOME,
+  tmp: process.env.TMPDIR,
+  hidden: process.env.PILOT_HIDDEN_TESTS ?? null,
+  reference: process.env.PILOT_REFERENCE_PATCH ?? null,
+  blindCode: process.env.PILOT_BLIND_CODE,
+  args: process.argv.slice(2),
+}));
+`,
+  );
+  const result = await runAgentPilot({
+    suite: SUITE,
+    taskId: TASK_ID,
+    workDir: dir,
+    keep: true,
+    agent: {
+      command: process.execPath,
+      args: [script],
+      model: null,
+      kind: "scripted",
+      env: {
+        PILOT_HIDDEN_TESTS: "must-not-reach-agent",
+        PILOT_REFERENCE_PATCH: "must-not-reach-agent",
+      },
+    },
+  });
+  t.after(() => rm(result.paths.runRoot, { recursive: true, force: true }));
+  assert.equal(result.status, "completed");
+  const seen = JSON.parse(await readFile(result.agent.stdoutPath, "utf8"));
+  assert.equal(seen.home, result.paths.home);
+  assert.equal(seen.cache, result.paths.cache);
+  assert.equal(seen.config, result.paths.config);
+  assert.equal(seen.tmp, result.paths.tmp);
+  assert.equal(seen.hidden, null);
+  assert.equal(seen.reference, null);
+  assert.equal(seen.blindCode, result.blindCode);
+  assert.equal(result.record.blindCode, result.blindCode);
+  assert.equal(result.record.arm, "full");
+  for (const key of ["home", "cache", "config", "tmp"]) {
+    assert.ok(seen[key].startsWith(result.paths.runRoot), key + " must stay inside run root");
+  }
+  assert.ok(!seen.blindCode.toLowerCase().includes(result.record.arm), "arm label must not leak in blind code");
+  assert.ok(!JSON.stringify(seen.args).toLowerCase().includes(result.record.arm), "arm label must not leak in agent args");
 });
 
 test("an agent that does not fix the bug keeps hidden acceptance red and cannot claim success", async (t) => {

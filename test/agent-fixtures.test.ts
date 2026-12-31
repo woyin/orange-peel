@@ -11,6 +11,7 @@ import {
   computeManifestSha256,
   createTaskDefinitions,
   evaluateTaskState,
+  runCommand,
   sha256Hex,
   verifyFixtureSuite,
 } from "../docs/benchmarks/agent-fixtures.mjs";
@@ -52,6 +53,16 @@ test("fixture task bank has 60 unseen-shaped tasks: six categories x10, six lang
   }
   assert.equal(repos.size, 6);
   assert.ok(Math.max(...repos.values()) <= 12);
+});
+
+test("runCommand captures early-exit stdin EPIPE instead of crashing or reporting success", async () => {
+  const earlyExit = await runCommand(process.execPath, ["-e", "process.exit(0)"], { input: "x".repeat(1024 * 1024) });
+  assert.equal(earlyExit.ok, false);
+  assert.equal(earlyExit.stdinError, "EPIPE");
+  assert.match(String(earlyExit.error ?? ""), /stdin EPIPE/);
+  const noInput = await runCommand(process.execPath, ["-e", "process.exit(0)"]);
+  assert.equal(noInput.ok, true);
+  assert.equal(noInput.stdinError, null);
 });
 
 test("freeze manifest pins snapshots, patches and hidden tests with deterministic hashes and explicit pilot status", async () => {

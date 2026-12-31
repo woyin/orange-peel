@@ -162,11 +162,17 @@ function runCapture(cmd, args, options = {}) {
     const out = [];
     const err = [];
     const started = Date.now();
+    const input = options.input ?? "";
+    const hasInput = String(input).length > 0;
+    let stdinError = null;
+    const recordStdinError = (error) => {
+      if (!stdinError) stdinError = String(error?.code ?? error?.message ?? error);
+    };
     const finish = (result) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      resolve({ wallMs: Date.now() - started, timedOut, ...result });
+      resolve({ wallMs: Date.now() - started, timedOut, stdinError, ...result });
     };
     let child;
     try {
@@ -183,16 +189,30 @@ function runCapture(cmd, args, options = {}) {
     }
     child.stdout.on("data", (chunk) => out.push(chunk));
     child.stderr.on("data", (chunk) => err.push(chunk));
-    child.stdin.on("error", () => {});
+    child.stdin.on("error", recordStdinError);
     child.on("error", (error) => {
-      finish({ ok: false, code: null, signal: null, stdout: "", stderr: String(error?.message ?? error), error: String(error?.message ?? error) });
+      finish({ ok: false, code: null, signal: null, stdout: Buffer.concat(out).toString("utf8"), stderr: String(error?.message ?? error), error: String(error?.message ?? error) });
     });
     child.on("close", (code, signal) => {
-      const stdout = Buffer.concat(out).toString("utf8");
-      const stderr = Buffer.concat(err).toString("utf8");
-      finish({ ok: code === 0, code, signal, stdout, stderr });
+      setImmediate(() => {
+        const stdout = Buffer.concat(out).toString("utf8");
+        const stderr = Buffer.concat(err).toString("utf8");
+        const stdinFailed = hasInput && Boolean(stdinError);
+        finish({
+          ok: code === 0 && !stdinFailed,
+          code,
+          signal,
+          stdout,
+          stderr,
+          ...(stdinFailed ? { error: "stdin " + stdinError } : {}),
+        });
+      });
     });
-    child.stdin.end(options.input ?? "");
+    try {
+      child.stdin.end(input);
+    } catch (error) {
+      recordStdinError(error);
+    }
   });
 }
 
@@ -598,13 +618,18 @@ async function runAgentCommand(command, args, options) {
     const started = Date.now();
     const stdoutPath = options.stdoutPath;
     const stderrPath = options.stderrPath;
+    const input = options.input ?? "";
+    let stdinError = null;
+    const recordStdinError = (error) => {
+      if (!stdinError) stdinError = String(error?.code ?? error?.message ?? error);
+    };
     const stdout = createWriteStream(stdoutPath);
     const stderr = createWriteStream(stderrPath);
     const finish = (result) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      resolve({ wallMs: Date.now() - started, timedOut, stdoutPath, stderrPath, ...result });
+      resolve({ wallMs: Date.now() - started, timedOut, stdoutPath, stderrPath, stdinError, ...result });
     };
     let child;
     try {
@@ -636,14 +661,20 @@ async function runAgentCommand(command, args, options) {
     }
     child.stdout.pipe(stdout);
     child.stderr.pipe(stderr);
-    child.stdin.on("error", () => {});
+    child.stdin.on("error", recordStdinError);
     child.on("error", (error) => {
       finish({ command, exitCode: null, signal: null, spawnError: String(error?.message ?? error) });
     });
     child.on("close", (code, signal) => {
-      finish({ command, exitCode: code, signal, spawnError: null });
+      setImmediate(() => {
+        finish({ command, exitCode: code, signal, spawnError: null });
+      });
     });
-    child.stdin.end(options.input ?? "");
+    try {
+      child.stdin.end(input);
+    } catch (error) {
+      recordStdinError(error);
+    }
   });
 }
 
@@ -785,7 +816,7 @@ export async function runAgentPilot(options = {}) {
       ...(options.budget && typeof options.budget === "object" ? options.budget : {}),
     };
     const agentRun = spawnSetupError
-      ? { command: commandPath, exitCode: null, signal: null, spawnError: spawnSetupError, timedOut: false, wallMs: 0, stdoutPath: null, stderrPath: null }
+      ? { command: commandPath, exitCode: null, signal: null, spawnError: spawnSetupError, timedOut: false, wallMs: 0, stdoutPath: null, stderrPath: null, stdinError: null }
       : await runAgentCommand(commandPath, invocation.args, {
         cwd: workspace,
         env: invocation.env,
@@ -872,15 +903,17 @@ export async function runAgentPilot(options = {}) {
     }
     const hiddenTests = actual?.hiddenTests ?? gradeBase.hiddenTests;
     const visibleTests = actual?.visibleTests ?? gradeBase.visibleTests;
+    const stdinDeliveryFailed = Boolean(invocation.input && agentRun.stdinError);
     let status;
     if (elimination.triggered) status = "eliminated";
     else if (agentRun.spawnError) status = "infra_error";
     else if (agentRun.timedOut) status = "budget_exceeded";
     else if (agentRun.exitCode !== 0) status = "agent_error";
+    else if (stdinDeliveryFailed) status = "agent_error";
     else if (gradingError) status = "infra_error";
     else if (!task.snapshot.runtime?.available) status = "infra_error";
     else status = "completed";
-    const claimedSuccess = agentRun.exitCode === 0 && !agentRun.timedOut && !agentRun.spawnError;
+    const claimedSuccess = agentRun.exitCode === 0 && !agentRun.timedOut && !agentRun.spawnError && !stdinDeliveryFailed;
     const leakCheck = {
       gitFutureRefs: preLeakCheck.gitFutureRefs,
       hiddenTestFilesPresent: Math.max(preLeakCheck.hiddenTestFilesPresent, postLeakCheck?.hiddenTestFilesPresent ?? 0),
@@ -946,6 +979,7 @@ export async function runAgentPilot(options = {}) {
         signal: agentRun.signal,
         timedOut: agentRun.timedOut,
         spawnError: agentRun.spawnError,
+        stdinError: agentRun.stdinError,
         wallMs: agentRun.wallMs,
         stdoutPath: agentRun.stdoutPath,
         stderrPath: agentRun.stderrPath,
@@ -968,6 +1002,7 @@ export async function runAgentPilot(options = {}) {
         ...(realModel ? [] : ["no-real-model-configured"]),
         ...(computedSuccess ? [] : ["protocol-success-gate-not-met"]),
         ...(gradingError ? ["grading-error:" + gradingError] : []),
+        ...(stdinDeliveryFailed ? ["stdin-delivery-failed:" + agentRun.stdinError] : []),
         ...(elimination.triggered ? ["elimination:" + elimination.code] : []),
       ],
       record,

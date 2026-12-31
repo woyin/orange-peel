@@ -31,10 +31,16 @@ function gitBlobSha1(value) {
   return createHash("sha1").update("blob " + Buffer.byteLength(value) + "\0").update(value).digest("hex");
 }
 
-function runCommand(cmd, args, options = {}) {
+export function runCommand(cmd, args, options = {}) {
   return new Promise((resolve) => {
     let settled = false;
     let timer = null;
+    const input = options.input ?? "";
+    const hasInput = String(input).length > 0;
+    let stdinError = null;
+    const recordStdinError = (error) => {
+      if (!stdinError) stdinError = String(error?.code ?? error?.message ?? error);
+    };
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -45,7 +51,7 @@ function runCommand(cmd, args, options = {}) {
     try {
       child = spawn(cmd, args, { cwd: options.cwd, env: options.env ?? process.env, stdio: ["pipe", "pipe", "pipe"] });
     } catch (error) {
-      finish({ ok: false, code: null, stdout: "", stderr: String(error?.message ?? error), error: String(error?.message ?? error) });
+      finish({ ok: false, code: null, stdout: "", stderr: String(error?.message ?? error), error: String(error?.message ?? error), stdinError });
       return;
     }
     const out = [];
@@ -57,15 +63,30 @@ function runCommand(cmd, args, options = {}) {
     }
     child.stdout.on("data", (chunk) => out.push(chunk));
     child.stderr.on("data", (chunk) => err.push(chunk));
+    child.stdin.on("error", recordStdinError);
     child.on("error", (error) => {
-      finish({ ok: false, code: null, stdout: "", stderr: String(error?.message ?? error), error: String(error?.message ?? error) });
+      finish({ ok: false, code: null, stdout: Buffer.concat(out).toString("utf8"), stderr: String(error?.message ?? error), error: String(error?.message ?? error), stdinError });
     });
     child.on("close", (code) => {
-      const stdout = Buffer.concat(out).toString("utf8");
-      const stderr = Buffer.concat(err).toString("utf8");
-      finish({ ok: code === 0, code, stdout, stderr });
+      setImmediate(() => {
+        const stdout = Buffer.concat(out).toString("utf8");
+        const stderr = Buffer.concat(err).toString("utf8");
+        const stdinFailed = hasInput && Boolean(stdinError);
+        finish({
+          ok: code === 0 && !stdinFailed,
+          code,
+          stdout,
+          stderr,
+          stdinError,
+          ...(stdinFailed ? { error: "stdin " + stdinError } : {}),
+        });
+      });
     });
-    child.stdin.end(options.input ?? "");
+    try {
+      child.stdin.end(input);
+    } catch (error) {
+      recordStdinError(error);
+    }
   });
 }
 
