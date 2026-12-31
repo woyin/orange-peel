@@ -17,6 +17,8 @@ try {
   run(process.execPath, [npm, 'install', '--offline', '--no-audit', '--no-fund', `./${archive}`]);
   const installed = join(root, 'node_modules', 'pi-orange-peel');
   const { bin } = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
+  const skill = await readFile(join(installed, 'skills', 'orange-peel-verify', 'SKILL.md'), 'utf8');
+  assert.match(skill, /scripts\/verify-impact\.mjs/);
   const cli = (name, args, input) => process.platform === 'win32'
     ? run(process.execPath, [join(installed, bin[name]), ...args], input)
     : run(join(root, 'node_modules', '.bin', name), args, input);
