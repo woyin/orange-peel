@@ -107,7 +107,7 @@ const TOOLS = [
         route: { type: "string", pattern: "^/" },
         method: { type: "string" },
         offset: { type: "integer", minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset },
-        impactOffset: { type: "integer", minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." },
+        impactOffset: { type: "integer", minimum: 0, description: "Use impactNextOffset on the same snapshot." },
         impactLimit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit },
         detail: { type: "string", enum: [...SCOPE_DETAIL_VALUES], default: TOOL_DEFAULTS.changeScopeDetail },
         cwd: CWD_PROP,
@@ -289,7 +289,7 @@ async function routeTool(indexer: ProjectIndexer, name: string, args: ToolArgs):
     case "index_refs":
       return toolResult(formatRefs(await indexer.getReferences(stringArg(args, "path"), stringArg(args, "symbol"), refsArgs(args))));
     case "index_search":
-      return toolResult(JSON.stringify(await querySearch(indexer, args), null, 2));
+      return toolResult(JSON.stringify(await querySearch(indexer, args)));
     default:
       return toolResult(`Unknown tool: ${name}`, true);
   }
@@ -301,15 +301,15 @@ async function runTool(indexer: ProjectIndexer, name: string, args: ToolArgs): P
     return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
   }
   if (name === "index_change_scope") {
-    return toolResult(JSON.stringify(await queryScope(indexer, args), null, 2));
+    return toolResult(JSON.stringify(await queryScope(indexer, args)));
   }
   if (name === "index_impact") {
     // queryImpact refreshes the index itself; refreshing here would scan twice.
-    return toolResult(JSON.stringify(await queryImpact(indexer, args), null, 2));
+    return toolResult(JSON.stringify(await queryImpact(indexer, args)));
   }
   if (name === "index_history") {
     // History reads Git only, so it neither needs nor triggers an index scan.
-    return toolResult(JSON.stringify(await queryHistory(indexer, args), null, 2));
+    return toolResult(JSON.stringify(await queryHistory(indexer, args)));
   }
   // Route queries and flow tracing refresh the index themselves; search needs one incremental refresh.
   if (name !== "index_routes" && name !== "index_flow") await indexer.refresh(false);

@@ -119,13 +119,13 @@ export default function (pi: ExtensionAPI) {
       route: Type.Optional(Type.String()),
       method: Type.Optional(Type.String()),
       offset: Type.Optional(Type.Integer({ minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset })),
-      impactOffset: Type.Optional(Type.Integer({ minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." })),
+      impactOffset: Type.Optional(Type.Integer({ minimum: 0, description: "Use impactNextOffset on the same snapshot." })),
       impactLimit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit })),
       detail: Type.Optional(Type.Union(SCOPE_DETAIL_VALUES.map(value => Type.Literal(value)), { default: TOOL_DEFAULTS.changeScopeDetail })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const result = await queryScope(await forCwd(ctx.cwd), params);
-      return toolResult(JSON.stringify(result, null, 2), result);
+      return toolResult(JSON.stringify(result), result);
     },
   });
 
@@ -204,7 +204,7 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, params, _signal, _onUpdate, ctx) {
       // queryImpact refreshes the index itself; refreshing here would scan twice.
       const result = await queryImpact(await forCwd(ctx.cwd), params);
-      return toolResult(JSON.stringify(result, null, 2), result);
+      return toolResult(JSON.stringify(result), result);
     },
   });
 
@@ -218,7 +218,7 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const result = await querySearch(await freshIndexer(ctx.cwd), params);
-      return toolResult(JSON.stringify(result, null, 2), result);
+      return toolResult(JSON.stringify(result), result);
     },
   });
 
@@ -234,7 +234,7 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, params, _signal, _onUpdate, ctx) {
       // History reads Git only, so it neither needs nor triggers an index scan.
       const result = await queryHistory(await forCwd(ctx.cwd), params);
-      return toolResult(JSON.stringify(result, null, 2), result);
+      return toolResult(JSON.stringify(result), result);
     },
   });
 

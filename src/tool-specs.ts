@@ -48,18 +48,18 @@ export const TOOL_NAMES = [
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
-  index_overview: "Summarize indexed files, languages, top-level folders, exports, and folder dependencies.",
-  index_folder: "Paginated folder files, exports, and internal imports; prefer grep for specific symbols.",
-  index_deps: "Resolved internal imports and reverse dependents (importedBy) for a file or Go package.",
-  index_flow: "Shortest indexed import paths between files or exported symbols.",
-  index_change_scope: "Change scope and multi-hop impact for a file, symbol, or static URL: snippets, affected folders/tests, and cycle risk. Trust its graph and snippets.",
-  index_routes: "Static route declarations and frontend HTTP/navigation callers by URL path and method.",
-  index_refs: "Go symbol declarations, references, or candidate interface implementations.",
-  index_health: "Circular file/folder dependencies, high fan-in hotspots, and large files.",
-  index_refresh: "Refresh the project index.",
-  index_impact: "Affected tests, change impact, and blast radius for changed paths or a Git base; optional test-list/coverage selection.",
-  index_search: "Scored lexical search over indexed paths, symbols, comments, and strings with snippets.",
-  index_history: "Git co-change history for a file with ratios and commit evidence; correlation, not causal.",
+  index_overview: "Project map and exports.",
+  index_folder: "Folder files, exports and imports.",
+  index_deps: "Direct imports and importers.",
+  index_flow: "Shortest import paths between files or symbols.",
+  index_change_scope: "Single file, symbol or URL: callers, snippets, impact and cycles.",
+  index_routes: "Static routes and clients by URL.",
+  index_refs: "Go references or implementations.",
+  index_health: "Cycles, fan-in and large files.",
+  index_refresh: "Refresh index.",
+  index_impact: "All direct and transitive static test candidates in one call. Supply paths together OR a Git base, never both. Check inputStatus and truncated.",
+  index_search: "Ranked local code search.",
+  index_history: "Git co-changes, not causation.",
 };
 
 export const MCP_SERVER_INSTRUCTIONS =

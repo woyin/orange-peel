@@ -169,6 +169,7 @@ test("index_change_scope detail modes and paging work through Pi and MCP", async
   const full = await mcpCall("index_change_scope", args);
   assert.equal((await mcpCall("index_change_scope", { ...args, detail: "full" })).content[0].text, full.content[0].text);
   const fullParsed = JSON.parse(full.content[0].text);
+  assert.equal(full.content[0].text, JSON.stringify(fullParsed));
   assert.equal(fullParsed.status, "matched");
   assert.equal(fullParsed.verifyCount, count);
   const piFull = await ext.call("index_change_scope", args, ctx);
@@ -242,6 +243,7 @@ test("index_impact, index_search, index_history page results and refresh once in
   const mcpSearch = await refreshed("mcp search", 1, () => mcpCall("index_search", { query: "needle", limit: 1 }));
   assert.equal(piSearch.content[0].text, mcpSearch.content[0].text);
   const searchPage = JSON.parse(mcpSearch.content[0].text);
+  assert.equal(mcpSearch.content[0].text, JSON.stringify(searchPage));
   assert.equal(searchPage.results.length, 1);
   assert.equal(searchPage.matchesTruncated, true);
   assert.equal(searchPage.totalMatches, 5);
@@ -257,6 +259,7 @@ test("index_impact, index_search, index_history page results and refresh once in
     () => mcpCall("index_impact", { paths: ["src/a.ts"], explain: true, limit: 1 }));
   assert.equal(piImpact.content[0].text, mcpImpact.content[0].text);
   const impactPage = JSON.parse(mcpImpact.content[0].text);
+  assert.equal(mcpImpact.content[0].text, JSON.stringify(impactPage));
   assert.equal(impactPage.mode, "paths");
   assert.equal(impactPage.limit, 1);
   assert.equal(impactPage.affectedTests.length, 1);
@@ -274,6 +277,7 @@ test("index_impact, index_search, index_history page results and refresh once in
   const mcpHistory = await refreshed("mcp history", 0, () => mcpCall("index_history", { path: "src/a.ts", limit: 1 }));
   assert.equal(piHistory.content[0].text, mcpHistory.content[0].text);
   const historyPage = JSON.parse(mcpHistory.content[0].text);
+  assert.equal(mcpHistory.content[0].text, JSON.stringify(historyPage));
   assert.equal(historyPage.limit, 1);
   assert.equal(historyPage.commitCount, 1);
   assert.equal(historyPage.truncated, true);

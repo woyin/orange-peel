@@ -57,7 +57,7 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
   if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
   const hasGo = files.some(file => file.language === "Go");
   const extra = hasGo ? ", index_refs" : "";
-  return `Start edits with index_change_scope (or index_deps, index_routes, index_flow${extra}); trust its snippets without re-grepping static imports. Use grep/read directly for known identifiers or small local lookups.`;
+  return `For affected tests use index_impact once for all paths. If indexed and untruncated, skip duplicate static lookups. For edits use index_change_scope (or index_deps, index_routes, index_flow${extra}). Use grep/read directly for known identifiers.`;
 }
 
 interface FolderPage {
