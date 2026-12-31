@@ -394,7 +394,9 @@ test("extension tools, commands, and lifecycle events work together", async t =>
   await emit("before_agent_start");
   await put("new.ts", "export const written = true;");
   assert.equal(await emit("tool_result", { toolName: "write", isError: true, input: { path: "new.ts" } }), undefined);
-  assert.match(JSON.stringify((await call("index_deps", { path: "new.ts" })).details), /"exists":false/);
+  const persisted = JSON.parse(await readFile(path.join(root, ".pi/cache/project-index.json"), "utf8"));
+  assert.equal(persisted.files["new.ts"], undefined, "failed write events leave the persisted index untouched");
+  assert.match(JSON.stringify((await call("index_deps", { path: "new.ts" })).details), /"exists":true/);
   assert.equal(await emit("tool_result", { toolName: "write", isError: false, input: { path: "new.ts" } }), undefined);
   await put("new.ts", "export const edited = true;");
   await emit("tool_result", { toolName: "edit", isError: false, input: { path: path.join(root, "new.ts") } });

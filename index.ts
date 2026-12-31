@@ -109,6 +109,7 @@ export default function (pi: ExtensionAPI) {
       route: Type.Optional(Type.String()),
       method: Type.Optional(Type.String()),
       offset: Type.Optional(Type.Integer({ minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset })),
+      impactOffset: Type.Optional(Type.Integer({ minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." })),
       impactLimit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {

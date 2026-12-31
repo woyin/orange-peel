@@ -104,6 +104,7 @@ const TOOLS = [
         route: { type: "string", pattern: "^/" },
         method: { type: "string" },
         offset: { type: "integer", minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset },
+        impactOffset: { type: "integer", minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." },
         impactLimit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit },
         cwd: CWD_PROP,
       },
