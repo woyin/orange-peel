@@ -29,6 +29,12 @@ export default function (pi: ExtensionAPI) {
     indexers.set(root, ready);
     return ready;
   }
+  /** Queries that read the cache directly must refresh first; self-refreshing tools use forCwd. */
+  async function freshIndexer(cwd: string): Promise<ProjectIndexer> {
+    const indexer = await forCwd(cwd);
+    await indexer.refresh(false);
+    return indexer;
+  }
 
   pi.registerTool({
     name: "index_overview",
@@ -36,7 +42,7 @@ export default function (pi: ExtensionAPI) {
     description: TOOL_DESCRIPTIONS.index_overview,
     parameters: Type.Object({ maxChars: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.overviewMaxChars })) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       return toolResult(formatOverview(indexer, params.maxChars), {
         totalFiles: Object.keys(indexer.getCache().files).length,
         folders: indexer.getFolders().length,
@@ -56,7 +62,7 @@ export default function (pi: ExtensionAPI) {
       includeTests: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.folderIncludeTests })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       return toolResult(formatFolder(indexer, params.path, params), { path: params.path });
     },
   });
@@ -70,7 +76,7 @@ export default function (pi: ExtensionAPI) {
       direction: Type.Optional(Type.Union([Type.Literal("imports"), Type.Literal("importedBy"), Type.Literal("both")], { default: TOOL_DEFAULTS.depsDirection })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       const direction = params.direction ?? "both";
       return toolResult(formatDeps(indexer, params.path, direction), indexer.getDependencies(params.path, direction));
     },
@@ -135,7 +141,7 @@ export default function (pi: ExtensionAPI) {
       receiver: Type.Optional(Type.String()),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       const result = await indexer.getReferences(params.path, params.symbol, params);
       return toolResult(formatRefs(result), result);
     },
@@ -152,7 +158,7 @@ export default function (pi: ExtensionAPI) {
       maxCycles: Type.Optional(Type.Integer({ minimum: 1, default: TOOL_DEFAULTS.healthMaxCycles })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       const report = await analyzeHealth(indexer, params);
       return toolResult(formatHealth(report), report);
     },
@@ -266,7 +272,7 @@ export default function (pi: ExtensionAPI) {
     const sections = event.systemPromptOptions?.sections;
     if (!sections) return;
     try {
-      const indexer = await forCwd(ctx.cwd);
+      const indexer = await freshIndexer(ctx.cwd);
       const hasFiles = Object.keys(indexer.getCache().files).length > 0;
       if (hasFiles) {
         sections.project_index = formatOverview(indexer, 1000);
