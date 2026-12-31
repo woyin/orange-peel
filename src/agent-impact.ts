@@ -5,9 +5,8 @@ import { fileURLToPath } from "node:url";
 import { findAffectedTests } from "./affected-tests.ts";
 import type { AffectedTestsResult } from "./affected-tests.ts";
 import type { ProjectIndexer } from "./indexer.ts";
+import { TOOL_DEFAULTS } from "./tool-specs.ts";
 
-const DEFAULT_LIMIT = 30;
-const MAX_LIMIT = 200;
 const UNSAFE_OPTIONS = ["command", "runner", "exec", "executable", "shell"] as const;
 const SELECTION_KEYS = [
   "runnableTests", "unlistedCandidates", "coverageStatus", "coverageDrift",
@@ -107,11 +106,11 @@ async function validateManifest(root: string, value: unknown, label: string): Pr
 }
 
 function positiveLimit(value: unknown): number {
-  if (value === undefined) return DEFAULT_LIMIT;
+  if (value === undefined) return TOOL_DEFAULTS.impactLimit;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
     throw new Error("limit must be a positive integer");
   }
-  return Math.min(value, MAX_LIMIT);
+  return Math.min(value, TOOL_DEFAULTS.impactMaxLimit);
 }
 
 function booleanOption(value: unknown, label: string): boolean {

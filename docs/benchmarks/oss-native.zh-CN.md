@@ -18,6 +18,26 @@ Go 和 Java 增加同包静态引用，导入环分析仍只使用导入关系�
 
 [核心项目回执](oss-native-core.json)和[前端及 Flask 回执](oss-native-web.json)记录了提交、变异、命令、失败列表和范围限制。用 `node docs/benchmarks/native-recall.mjs /path/to/repos` 在包含各仓库的父目录离线回放，目录名使用仓库短名。脚本通过 Git 归档构造临时副本，只重算静态候选，不执行回执中的命令。重做原生试验时使用独立副本和相同测试范围，Flask 仅改第 148 行。Gson 使用 JDK 21，Zustand 使用 npm 的 legacy peer deps，依赖解析可能与 pnpm 不同。
 
+## Java 首轮调度复测
+
+在 `2b982fc` 的六仓样本上，Gson 的 127 个候选中有 123 条最短解释链经过 `GsonBuilder`。启用 `affected --json --symbol-wave` 或 `index_impact` 的 `symbolWave: true` 后，单个已索引 Java 生产文件超过 30 个候选且存在直接测试时，先列全部一跳测试。30 取自默认展示上限，不随请求的 `limit` 变化。这个阈值没有做最优性验证。六仓首轮 186 → 63（−66.1%），命中 9/9。完整 `affectedTests` 不变，首轮通过仍需验证其他候选。其余五仓使用已有故障记录回放。
+
+新加 [LongSerializationPolicy 变异](oss-java-holdout.json) 独立验证。用 `node docs/benchmarks/native-recall.mjs /path/to/repos --holdout` 回放七个故障。JDK 21 下两次变异分别在隔离副本执行。取 CLI 的 `firstWave` 与 `gson/src/test/java/` 的交集，转为类全名传给 `mvn -o -pl gson -Dtest=<逗号分隔的类名> test`，另行省略 `-Dtest` 运行完整模块。首轮和模块的失败方法逐个一致，基线和恢复均通过。FieldNamingPolicy 另有一个 proto 候选未在该模块执行。
+
+| 变异 | 全仓候选 → 首轮 | 模块首轮用例 | 完整模块主轮用例（含 23 个跳过） | 首轮命中失败方法 |
+|---|---:|---:|---:|---:|
+| FieldNamingPolicy | 127 → 4 | 32 | 4763 | 5/5 |
+| LongSerializationPolicy | 126 → 3 | 121 | 4763 | 4/4 |
+
+变异后先跑首轮再跑全模块，Maven 报告耗时分别为 14.978 / 9.847 秒、15.126 / 12.507 秒，首轮更慢。另在恢复且已编译的代码上比较完整候选与首轮候选，两组都用 `-Dtest`，顺序为完整、首轮、首轮、完整。以下为各进程墙钟毫秒，成功运行还包含项目额外配置的 23 个测试。
+
+| 输入 | 模块内完整候选 → 首轮 | 四次耗时（毫秒） |
+|---|---:|---|
+| FieldNamingPolicy | 109 → 3 | 10530、7371、7829、9311 |
+| LongSerializationPolicy | 108 → 3 | 9446、7670、7724、9055 |
+
+完整候选四次共 38342 毫秒，首轮四次共 30594 毫秒，减少 20.2%。样本少，未隔离机器负载。该结果只描述预编译后的首轮等待时间，未计入后续验证，不能推算为 CI 总耗时节省。
+
 ## Agent 试验
 
 [逐次记录](oss-lookup.csv)使用 DeepSeek V4.1 Flash，按相反顺序运行两轮。判分只比较答案与参考集合或声明文件和行号，要求工作树保持原样。工具、耗时和 Token 均按会话总量统计。前两轮各 96 次，后面三轮各 32 次。各组基线和题集不同，不合并计算节约率。

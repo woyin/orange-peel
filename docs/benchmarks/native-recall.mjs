@@ -26,10 +26,11 @@ async function replay(parent, record) {
       throw new Error(`Mutation site mismatch for ${repo}`);
     }
     const indexer = new ProjectIndexer(dir);
-    const {inputStatus, affectedTests} = await findAffectedTests(indexer,[source],{explain:true});
+    const {inputStatus, affectedTests, firstWave} = await findAffectedTests(indexer,[source],{explain:true, symbolWave:true});
     if (inputStatus !== 'indexed' || failedFiles.some(f => !indexer.getCache().files[f])) throw new Error(`Incomplete index for ${repo}`);
     const direct = affectedTests.filter(t => t.hop <= 1);
     return {repo, source, failedTests:record.failedTests.length, failedFiles:failedFiles.length,
+      firstWave:scoreFailureFiles(failedFiles, firstWave.map(path => ({path}))),
       direct:scoreFailureFiles(failedFiles, direct), full:scoreFailureFiles(failedFiles, affectedTests),
       evidence: affectedTests.filter(t => failedFiles.includes(t.path))};
   } finally { rmSync(dir,{recursive:true,force:true}); }
@@ -38,8 +39,11 @@ async function replay(parent, record) {
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   if (!process.argv[2]) throw new Error('Usage: node native-recall.mjs <source-parent>');
   const records = ['core','web'].flatMap(group => JSON.parse(readFileSync(new URL(`./oss-native-${group}.json`,import.meta.url),'utf8')));
+  if (process.argv.includes('--holdout')) {
+    records.push(JSON.parse(readFileSync(new URL('./oss-java-holdout.json', import.meta.url), 'utf8')));
+  }
   const results = [];
   for (const record of records) results.push(await replay(process.argv[2],record));
   console.log(JSON.stringify(results,null,2));
-  if (results.some(r=>r.full.missing.length)) process.exitCode=1;
+  if (results.some(r=>r.full.missing.length || r.firstWave.missing.length)) process.exitCode=1;
 }

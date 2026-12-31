@@ -1,0 +1,21 @@
+{
+  "repo": "google/gson",
+  "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+  "source": "gson/src/main/java/com/google/gson/LongSerializationPolicy.java",
+  "before": "return TypeAdapters.LONG_AS_STRING;",
+  "after": "return TypeAdapters.LONG;",
+  "command": "mvn -o -pl gson test",
+  "baseline": "Tests run: 4763, Failures: 0, Errors: 0, Skipped: 23; JavaTimeTest rerun 23 passed; BUILD SUCCESS",
+  "failedTests": [
+    "com.google.gson.functional.JavaUtilConcurrentAtomicTest.testAtomicLongArrayWithStringSerializationPolicy",
+    "com.google.gson.functional.JavaUtilConcurrentAtomicTest.testAtomicLongWithStringSerializationPolicy",
+    "com.google.gson.functional.PrimitiveTest.testLongAsStringSerialization",
+    "com.google.gson.LongSerializationPolicyTest.testStringLongSerializationIntegration"
+  ],
+  "failedFiles": [
+    "gson/src/test/java/com/google/gson/functional/JavaUtilConcurrentAtomicTest.java",
+    "gson/src/test/java/com/google/gson/functional/PrimitiveTest.java",
+    "gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java"
+  ],
+  "restored": "Tests run: 4763, Failures: 0, Errors: 0, Skipped: 23; JavaTimeTest rerun 23 passed; BUILD SUCCESS"
+}

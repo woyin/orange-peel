@@ -198,7 +198,9 @@ orange-peel-scope impact --base HEAD --markdown
 
 确认测试和构建都不依赖指定文档后，可用 `affected --strict --json --ignore-doc readme.md`。每个 `--ignore-doc` 指定一个区分大小写的 `.md` 相对路径，不支持通配符。`ignoredDocs` 列出实际排除项，`inputFiles` 和 `inputStatus` 仅描述剩余输入。全部排除时状态为 `empty`，退出码为 0。其他未索引文件仍触发严格回退。请单独保留文档检查。
 
-`affected --json --symbol-wave` 另列 `firstWave` 路径，完整的 `affectedTests` 仍保留。仅对直接导入纯具名重导出模块的 JS/TS 测试尝试延后无关符号，支持简单别名和以分号结尾的语句。遇到通配导出、运行时代码、无法解析的关系或部分输入未索引时保留候选。不能与 `--depth` 同用。模块副作用仍可能影响测试，请继续运行完整测试，首轮仅用于安排执行顺序。
+`affected --json --symbol-wave` 另列 `firstWave` 路径，完整的 `affectedTests` 仍保留。对单个已索引的 Java 生产文件，如果测试候选超过 30 个且有直接测试，首轮保留全部一跳测试，间接测试延后。多输入、无直接测试或输入不完整时不做这项缩减。Agent 可设 `symbolWave: true`，调整 `limit` 只影响展示。首轮通过仍需验证剩余候选。
+
+对直接导入纯具名重导出模块的 JS/TS 测试尝试延后无关符号，支持简单别名和以分号结尾的语句。遇到通配导出、运行时代码、无法解析的关系或部分输入未索引时保留候选。不能与 `--depth` 同用。模块副作用仍可能影响测试，请继续运行完整测试，首轮仅用于安排执行顺序。
 
 `affected --explain` 为每个候选附加最短依赖链（`via`，从改动文件到测试），默认输出保持不变。`affected --json` 的 `inputStatus` 为 `indexed`（输入均已索引）、`partial`（存在未索引路径，见 `missingFiles`）或 `empty`（无输入）。`--strict` 遇到未索引路径时仍输出已知候选，并以状态码 1 退出，建议回退到全量测试。命令执行错误返回 2。`--no-renames` 保留旧路径，以便发现删除和重命名。Git 示例不含未跟踪文件。已索引仅表示输入存在，动态引用仍可能漏选，测试目录中的辅助模块也可能列为候选。
 

@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isTestFile } from "./health.ts";
+import { TOOL_DEFAULTS } from "./tool-specs.ts";
 import type { AffectedTestsResult } from "./affected-tests.ts";
 import type { ImpactGraph } from "./change-impact.ts";
 import type { ProjectIndexer } from "./indexer.ts";
@@ -61,6 +63,14 @@ function barrelNames(indexer: ProjectIndexer, file: FileEntry, source: string, a
 export async function symbolWave(indexer: ProjectIndexer, graph: ImpactGraph, result: AffectedTestsResult) {
   const paths = result.affectedTests.map(test => test.path);
   if (result.inputStatus !== "indexed") return paths;
+  // A shared Java builder can fan out to the entire module. Only change scheduling,
+  // never the full candidate set. A second input could depend on a different hub.
+  const [input] = result.inputFiles;
+  if (result.inputFiles.length === 1 && paths.length > TOOL_DEFAULTS.impactLimit &&
+      graph.files[input]?.language === "Java" && !isTestFile(input)) {
+    const direct = result.affectedTests.filter(test => test.hop === 1);
+    if (direct.length) return direct.map(test => test.path);
+  }
   // Include every alternate path, even if it is longer than the explanation chain.
   const inputs = new Set(result.inputFiles);
   const affected = new Set(inputs);

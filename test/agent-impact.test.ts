@@ -33,6 +33,30 @@ async function fixture(t: { after: (cleanup: () => Promise<void> | void) => void
   return { root, indexer, write, git, commit };
 }
 
+test("Java first wave prioritizes direct tests only for large single-source queries", async t => {
+  const files: Record<string, string> = {
+    'Policy.java': 'package demo; public class Policy {}',
+    'Hub.java': 'package demo; public class Hub { Policy p; }',
+    'PolicyTest.java': 'package demo; class PolicyTest { Policy p; }',
+  };
+  for (let i = 0; i < 29; i++) files[`User${i}Test.java`] = `package demo; class User${i}Test { Hub h; }`;
+  const { indexer, write, root } = await fixture(t, files);
+  const query = (paths = ['Policy.java']) => queryImpact(indexer, {paths, symbolWave:true, limit:200});
+  assert.equal((await query()).counts.firstWave, 30);
+  await write('ExtraTest.java', 'package demo; class ExtraTest { Hub h; }');
+  const full = await query();
+  assert.deepEqual(full.firstWave, ['PolicyTest.java']);
+  assert.deepEqual(full.affectedTests, (await queryImpact(indexer, {paths:['Policy.java'], limit:200})).affectedTests);
+  assert.equal((await query(['Policy.java', 'missing.java'])).counts.firstWave, 31);
+  assert.equal((await query(['Policy.java', 'Hub.java'])).counts.firstWave, 31);
+  const page = await queryImpact(indexer, {paths:['Policy.java'], symbolWave:true});
+  assert.deepEqual(page.firstWave, full.firstWave);
+  assert.equal(page.truncated, true);
+  await rm(path.join(root, 'PolicyTest.java'));
+  await write('MoreTest.java', 'package demo; class MoreTest { Hub h; }');
+  assert.equal((await query()).counts.firstWave, 31);
+});
+
 const barrelFiles = {
   "src/a.ts": "export const A = 1;\n",
   "src/u.ts": "export const U = 2;\n",
