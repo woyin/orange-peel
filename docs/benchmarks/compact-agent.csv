@@ -1,0 +1,169 @@
+task,version,passed,first_input,total_tokens,tool_calls,agent_ms,cache_read,output,visible_passed,hidden_passed,tools,impact_inputs
+fixture-go-01,8e0843e,true,3700,17168,3,16729,12928,614,3,2,bash bash bash,
+fixture-go-01,8e635bb,true,3591,23013,5,19848,18176,851,3,2,bash bash bash edit bash,
+fixture-go-02,8e0843e,true,3700,22734,6,14228,18176,601,2,3,bash bash bash edit edit bash,
+fixture-go-02,8e635bb,true,3588,16798,4,15114,12800,442,2,3,bash edit edit bash,
+fixture-go-03,8e0843e,true,3675,21241,4,15249,16896,467,2,3,bash edit edit bash,
+fixture-go-03,8e635bb,true,3569,16682,5,11581,12672,492,2,3,bash read edit read bash,
+fixture-go-04,8e0843e,true,3677,20815,5,14302,16512,502,2,3,read bash read edit bash,
+fixture-go-04,8e635bb,true,3566,17185,4,13505,12928,395,2,3,bash bash edit bash,
+fixture-go-05,8e0843e,true,3733,16830,3,12463,12288,386,2,3,bash edit bash,
+fixture-go-05,8e635bb,true,3636,21292,4,14066,16896,547,2,3,bash bash edit bash,
+fixture-go-06,8e0843e,true,3727,17899,3,10975,13440,375,2,3,bash edit bash,
+fixture-go-06,8e635bb,true,3629,20661,6,15245,16128,465,2,3,read read ls read edit bash,
+fixture-go-07,8e0843e,true,3751,17601,3,14330,12928,573,3,2,bash edit bash,
+fixture-go-07,8e635bb,true,3655,21414,4,15841,16896,682,3,2,bash bash edit bash,
+fixture-go-08,8e0843e,true,3750,21566,5,12387,17152,521,2,3,bash bash edit edit bash,
+fixture-go-08,8e635bb,true,3652,12467,2,9722,8448,333,2,3,bash bash,
+fixture-go-09,8e0843e,true,3731,12388,4,7622,8576,341,2,3,read read edit bash,
+fixture-go-09,8e635bb,true,3630,16248,4,7639,12288,380,2,3,read read edit bash,
+fixture-go-10,8e0843e,true,3728,19094,4,7897,14336,392,2,3,read bash edit bash,
+fixture-go-10,8e635bb,true,3630,11852,3,5581,7808,267,2,3,read read edit,
+fixture-java-01,8e0843e,true,3691,20456,5,8516,16384,376,2,3,read read bash read edit,
+fixture-java-01,8e635bb,true,3584,15999,3,7209,12160,372,2,3,bash edit bash,
+fixture-java-02,8e0843e,true,3708,34018,7,12813,28416,841,3,2,read read bash read edit bash bash,
+fixture-java-02,8e635bb,true,3604,21200,6,10169,16896,658,3,2,read read edit bash read bash,
+fixture-java-03,8e0843e,true,3720,16877,3,7431,12416,489,2,3,bash bash bash,
+fixture-java-03,8e635bb,true,3610,17696,4,7529,13440,563,2,3,bash edit edit bash,
+fixture-java-04,8e0843e,true,3684,17584,4,6760,13312,394,2,3,read bash edit bash,
+fixture-java-04,8e635bb,true,3577,15933,3,6197,11904,352,2,3,bash edit bash,
+fixture-java-05,8e0843e,true,3733,26057,6,10118,21632,496,2,3,read read bash read edit bash,
+fixture-java-05,8e635bb,true,3638,20177,4,7765,16128,410,2,3,bash bash edit bash,
+fixture-java-06,8e0843e,true,3735,16825,3,7776,12800,394,2,3,bash edit bash,
+fixture-java-06,8e635bb,true,3635,17067,5,7902,12928,503,2,3,bash bash bash edit bash,
+fixture-java-07,8e0843e,true,3743,21584,4,8691,17152,438,2,3,bash bash edit bash,
+fixture-java-07,8e635bb,true,3641,15873,3,8465,12160,327,2,3,bash bash edit,
+fixture-java-08,8e0843e,true,3760,17397,4,8144,13312,606,3,2,bash ls write bash,
+fixture-java-08,8e635bb,true,3663,21822,4,9083,17408,624,3,2,bash bash bash bash,
+fixture-java-09,8e0843e,true,3766,26176,5,11220,21504,504,2,3,bash bash bash bash bash,
+fixture-java-09,8e635bb,true,3664,25630,6,10836,21120,633,2,3,bash read edit edit bash bash,
+fixture-java-10,8e0843e,true,3731,17045,4,8286,12800,402,2,3,read bash edit bash,
+fixture-java-10,8e635bb,true,3640,16050,4,7520,12288,319,2,3,read read edit bash,
+fixture-javascript-01,8e0843e,true,3682,16524,3,7846,12416,361,2,3,bash edit bash,
+fixture-javascript-01,8e635bb,true,3572,20642,6,8731,16512,464,2,3,bash read read read edit bash,
+fixture-javascript-02,8e0843e,true,3686,16522,4,7852,12672,443,2,3,bash bash edit bash,
+fixture-javascript-02,8e635bb,true,3581,16056,3,8923,12288,445,2,3,bash edit bash,
+fixture-javascript-03,8e0843e,true,3681,21180,5,10220,16768,455,2,3,read read bash edit bash,
+fixture-javascript-03,8e635bb,true,3575,16733,4,8370,12672,403,2,3,bash bash edit bash,
+fixture-javascript-04,8e0843e,true,3702,21624,6,11465,17024,641,3,2,bash read read read edit bash,
+fixture-javascript-04,8e635bb,true,3597,17170,5,11238,12928,705,3,2,bash read bash edit bash,
+fixture-javascript-05,8e0843e,true,3756,26900,6,11534,22016,681,2,3,bash bash bash edit edit bash,
+fixture-javascript-05,8e635bb,true,3654,18099,5,10194,13568,521,2,3,bash bash edit edit bash,
+fixture-javascript-06,8e0843e,true,3730,17983,3,8664,13568,355,2,3,bash edit bash,
+fixture-javascript-06,8e635bb,true,3631,16601,5,8758,12416,487,2,3,read read edit bash bash,
+fixture-javascript-07,8e0843e,true,3731,16340,3,8178,12416,318,2,3,bash edit bash,
+fixture-javascript-07,8e635bb,true,3632,16221,3,6068,12288,390,2,3,bash edit bash,
+fixture-javascript-08,8e0843e,true,3739,12222,2,5291,8448,294,2,3,bash edit,
+fixture-javascript-08,8e635bb,true,3638,16497,3,7818,12672,394,2,3,bash edit bash,
+fixture-javascript-09,8e0843e,true,3729,16809,3,7501,12800,385,2,3,bash edit bash,
+fixture-javascript-09,8e635bb,true,3630,16540,4,7170,12544,431,2,3,bash edit bash bash,
+fixture-javascript-10,8e0843e,true,3753,17036,3,8238,12800,555,3,2,bash edit bash,
+fixture-javascript-10,8e635bb,true,3655,16633,3,8589,12672,523,3,2,bash edit bash,
+fixture-python-01,8e0843e,true,3680,16374,3,7232,12544,403,2,3,bash edit bash,
+fixture-python-01,8e635bb,true,3570,11738,2,4893,8192,302,2,3,bash edit,
+fixture-python-02,8e0843e,true,3685,16254,3,7307,12288,371,2,3,bash edit bash,
+fixture-python-02,8e635bb,true,3575,15751,3,6744,11776,312,2,3,bash edit bash,
+fixture-python-03,8e0843e,true,3702,21310,6,9154,17024,646,3,2,read read bash read edit bash,
+fixture-python-03,8e635bb,true,3598,16203,3,6606,12160,456,3,2,bash edit bash,
+fixture-python-04,8e0843e,true,3708,17204,9,9369,12544,586,2,3,ls read read read ls edit edit read bash,
+fixture-python-04,8e635bb,true,3600,15873,3,6684,11904,384,2,3,bash bash bash,
+fixture-python-05,8e0843e,true,3728,16374,3,6555,12416,401,2,3,bash edit bash,
+fixture-python-05,8e635bb,true,3631,21283,4,9120,17024,469,2,3,bash bash edit bash,
+fixture-python-06,8e0843e,true,3732,16516,3,6634,12416,398,2,3,bash edit bash,
+fixture-python-06,8e635bb,true,3633,16161,3,8953,12416,388,2,3,bash edit bash,
+fixture-python-07,8e0843e,true,3729,21502,6,7954,17280,464,2,3,bash read read read edit bash,
+fixture-python-07,8e635bb,true,3632,16577,4,7842,12544,380,2,3,bash bash edit bash,
+fixture-python-08,8e0843e,true,3732,21019,5,8336,16640,438,2,3,read read bash edit bash,
+fixture-python-08,8e635bb,true,3635,16184,3,6470,12160,299,2,3,bash edit bash,
+fixture-python-09,8e0843e,true,3754,16557,3,7781,12672,437,3,2,bash bash edit,
+fixture-python-09,8e635bb,true,3658,16670,4,8333,12672,493,3,2,bash bash edit bash,
+fixture-python-10,8e0843e,true,3754,16596,3,6768,12416,419,2,3,bash bash bash,
+fixture-python-10,8e635bb,true,3656,12368,2,6492,8448,356,2,3,bash bash,
+fixture-rust-01,8e0843e,true,3705,17186,4,9074,12800,517,2,3,bash edit edit bash,
+fixture-rust-01,8e635bb,true,3595,21044,7,9438,16640,581,2,3,read read bash read edit edit bash,
+fixture-rust-02,8e0843e,true,3679,21778,6,10260,16768,517,2,3,read read edit find read bash,
+fixture-rust-02,8e635bb,true,3574,11955,2,5274,8320,284,2,3,bash edit,
+fixture-rust-03,8e0843e,true,3681,16432,3,7557,12544,375,2,3,bash edit bash,
+fixture-rust-03,8e635bb,true,3576,16011,5,8219,12032,404,2,3,read read ls read edit,
+fixture-rust-04,8e0843e,true,3682,16439,3,8836,12416,380,2,3,bash edit bash,
+fixture-rust-04,8e635bb,true,3571,16190,3,8974,12032,364,2,3,bash edit bash,
+fixture-rust-05,8e0843e,true,3729,16757,3,7877,12672,345,2,3,bash edit bash,
+fixture-rust-05,8e635bb,true,3634,16159,3,7505,12288,344,2,3,bash edit bash,
+fixture-rust-06,8e0843e,true,3749,13797,2,14822,9088,989,3,2,bash bash,
+fixture-rust-06,8e635bb,true,3653,25070,6,18534,19584,1288,3,2,read read bash bash edit bash,
+fixture-rust-07,8e0843e,true,3749,17284,4,8836,12928,486,2,3,bash edit edit bash,
+fixture-rust-07,8e635bb,true,3653,12605,2,7703,8448,382,2,3,bash bash,
+fixture-rust-08,8e0843e,true,3726,17649,3,8059,12928,439,2,3,bash edit bash,
+fixture-rust-08,8e635bb,true,3629,16803,4,6961,12288,412,2,3,read read edit bash,
+fixture-rust-09,8e0843e,true,3730,16928,3,6567,12928,403,2,3,bash edit bash,
+fixture-rust-09,8e635bb,true,3630,25092,6,10837,20608,481,2,3,read read find read edit bash,
+fixture-rust-10,8e0843e,true,3728,16547,3,7531,12544,345,2,3,bash edit bash,
+fixture-rust-10,8e635bb,true,3628,16775,3,6677,12288,381,2,3,bash edit bash,
+fixture-typescript-01,8e0843e,true,3683,16382,3,8092,12416,347,2,3,bash bash edit,
+fixture-typescript-01,8e635bb,true,3574,15928,3,7704,12032,358,2,3,bash bash edit,
+fixture-typescript-02,8e0843e,true,3684,20654,4,10521,16384,424,2,3,bash bash edit bash,
+fixture-typescript-02,8e635bb,true,3574,20405,6,12473,16000,522,2,3,ls read read bash edit bash,
+fixture-typescript-03,8e0843e,true,3686,17163,3,11375,13056,485,2,3,bash edit bash,
+fixture-typescript-03,8e635bb,true,3574,19907,3,7866,14592,398,2,3,bash bash edit,
+fixture-typescript-04,8e0843e,true,3689,20739,4,11256,16512,432,2,3,bash bash edit bash,
+fixture-typescript-04,8e635bb,true,3581,15883,4,7876,11904,388,2,3,read read edit bash,
+fixture-typescript-05,8e0843e,true,3755,16963,3,10511,12928,547,3,2,bash edit bash,
+fixture-typescript-05,8e635bb,true,3656,16633,3,8729,12544,540,3,2,bash bash edit,
+fixture-typescript-06,8e0843e,true,3765,24827,8,10909,18944,684,2,3,ls read read edit edit read bash bash,
+fixture-typescript-06,8e635bb,true,3664,21253,5,9062,16640,532,2,3,bash bash edit edit bash,
+fixture-typescript-07,8e0843e,true,3736,12328,2,6228,8448,261,2,3,bash edit,
+fixture-typescript-07,8e635bb,true,3633,16093,3,7123,12416,320,2,3,bash bash edit,
+fixture-typescript-08,8e0843e,true,3731,16579,3,7135,12544,343,2,3,bash bash edit,
+fixture-typescript-08,8e635bb,true,3633,12060,2,5055,8448,290,2,3,bash edit,
+fixture-typescript-09,8e0843e,true,3731,16837,3,10617,12800,393,2,3,bash edit bash,
+fixture-typescript-09,8e635bb,true,3634,11872,2,4850,8320,284,2,3,bash edit,
+fixture-typescript-10,8e0843e,true,3737,12194,2,5470,8448,280,2,3,bash edit,
+fixture-typescript-10,8e635bb,true,3644,11790,3,5214,7680,261,2,3,read read edit,
+impact-01,8e0843e,true,3800,9727,3,8513,4480,506,,,index_change_scope index_change_scope index_impact,src/agent-search.ts src/agent-history.ts
+impact-01,8e635bb,true,3704,8155,1,5320,4352,277,,,index_impact,src/agent-search.ts src/agent-history.ts
+impact-02,8e0843e,true,3803,99777,16,41331,77952,3279,,,index_impact index_deps index_deps index_change_scope index_change_scope grep grep grep bash bash index_impact grep bash bash bash index_impact,src/agent-impact.ts src/affected-tests.ts
+impact-02,8e635bb,true,3704,8047,1,7738,3840,240,,,index_impact,src/agent-impact.ts src/affected-tests.ts
+impact-03,8e0843e,true,3803,8901,3,8178,4480,463,,,index_impact index_deps index_deps,src/express-routes.ts src/nest-routes.ts
+impact-03,8e635bb,true,3704,13226,2,6617,8064,407,,,index_impact index_impact,src/express-routes.ts src/nest-routes.ts
+impact-04,8e0843e,true,3797,10037,3,7255,4608,752,,,index_impact index_deps index_deps,src/formatter.ts src/health.ts
+impact-04,8e635bb,true,3699,8239,1,4513,3712,306,,,index_impact,src/formatter.ts src/health.ts
+impact-05,8e0843e,true,3802,11622,3,5479,4480,366,,,read read index_impact,src/change-impact.ts src/impact-evidence.ts
+impact-05,8e635bb,true,3703,8105,1,4069,4352,266,,,index_impact,src/change-impact.ts src/impact-evidence.ts
+impact-06,8e0843e,true,3805,13579,2,6729,8704,477,,,index_impact index_impact,src/frontend-frameworks.ts src/api-clients.ts
+impact-06,8e635bb,true,3705,8439,1,5320,3840,403,,,index_impact,src/frontend-frameworks.ts src/api-clients.ts
+impact-07,8e0843e,true,3802,17154,4,9308,10752,591,,,index_change_scope index_change_scope index_impact index_impact,src/java-layout.ts src/rust-layout.ts
+impact-07,8e635bb,true,3703,8301,1,4116,3840,317,,,index_impact,src/java-layout.ts src/rust-layout.ts
+impact-08,8e0843e,true,3800,8953,3,7684,4480,531,,,index_impact index_deps index_deps,src/agent-history.ts src/symbol-wave.ts
+impact-08,8e635bb,true,3703,8075,1,4317,4352,271,,,index_impact,src/agent-history.ts src/symbol-wave.ts
+impact-09,8e0843e,true,3810,9096,1,7318,4480,704,,,index_impact,src/scope-symbols.ts src/symbol-ranges.ts src/analyzer.ts
+impact-09,8e635bb,true,3712,8635,1,4897,4352,504,,,index_impact,src/scope-symbols.ts src/symbol-ranges.ts src/analyzer.ts
+impact-10,8e0843e,true,3808,9074,4,8493,4480,565,,,index_impact index_deps index_deps index_deps,src/framework-routes.ts src/python-routes.ts src/go-routes.ts
+impact-10,8e635bb,true,3709,8426,1,4331,4352,372,,,index_impact,src/framework-routes.ts src/python-routes.ts src/go-routes.ts
+impact-11,8e0843e,true,3807,14309,4,8421,8960,583,,,index_impact index_change_scope index_change_scope index_change_scope,src/symbol-wave.ts src/agent-impact.ts src/diff-impact.ts
+impact-11,8e635bb,true,3708,8149,1,6269,4224,214,,,index_impact,src/symbol-wave.ts src/agent-impact.ts src/diff-impact.ts
+impact-12,8e0843e,true,3809,9537,4,17321,4608,949,,,index_impact index_deps index_deps index_deps,src/installer.ts src/tool-specs.ts src/agent-search.ts
+impact-12,8e635bb,true,3711,9018,1,6069,4480,426,,,index_impact,src/installer.ts src/tool-specs.ts src/agent-search.ts
+impact-13,8e0843e,true,3807,8590,1,7630,4480,377,,,index_impact,src/flow.ts src/change-scope.ts src/express-routes.ts
+impact-13,8e635bb,true,3711,8453,1,9412,4352,411,,,index_impact,src/flow.ts src/change-scope.ts src/express-routes.ts
+impact-14,8e0843e,true,3806,11423,4,7952,4608,554,,,index_impact index_change_scope index_change_scope index_change_scope,src/project-layout.ts src/types.ts src/api-clients.ts
+impact-14,8e635bb,true,3709,8636,1,7454,4352,518,,,index_impact,src/project-layout.ts src/types.ts src/api-clients.ts
+impact-15,8e0843e,true,3807,10343,4,15463,4608,980,,,index_impact index_deps index_deps index_deps,src/agent-impact.ts src/agent-history.ts src/agent-search.ts
+impact-15,8e635bb,true,3708,8161,1,6860,4224,274,,,index_impact,src/agent-impact.ts src/agent-history.ts src/agent-search.ts
+impact-16,8e0843e,true,3804,11622,4,9880,4480,701,,,index_impact index_change_scope index_change_scope index_change_scope,src/formatter.ts src/indexer.ts src/change-impact.ts
+impact-16,8e635bb,true,3707,8269,1,5553,4224,307,,,index_impact,src/formatter.ts src/indexer.ts src/change-impact.ts
+impact-17,8e0843e,true,3814,14810,3,9836,9472,502,,,index_impact index_change_scope index_impact,src/flow.ts src/go-routes.ts src/express-routes.ts src/nest-routes.ts
+impact-17,8e635bb,true,3716,8431,1,6418,4352,375,,,index_impact,src/flow.ts src/go-routes.ts src/express-routes.ts src/nest-routes.ts
+impact-18,8e0843e,true,3813,93988,13,46201,67072,4075,,,index_impact index_change_scope index_change_scope index_change_scope index_change_scope bash grep grep bash bash bash bash bash,src/health.ts src/symbol-wave.ts src/scope-symbols.ts src/diff-impact.ts
+impact-18,8e635bb,true,3715,8367,1,6276,4352,348,,,index_impact,src/health.ts src/symbol-wave.ts src/scope-symbols.ts src/diff-impact.ts
+impact-19,8e0843e,true,3816,8676,1,7996,4480,404,,,index_impact,src/api-clients.ts src/frontend-frameworks.ts src/react-router-routes.ts src/react-router-config.ts
+impact-19,8e635bb,true,3719,8513,1,6906,4352,429,,,index_impact,src/api-clients.ts src/frontend-frameworks.ts src/react-router-routes.ts src/react-router-config.ts
+impact-20,8e0843e,true,3814,124960,15,64974,103808,4965,,,index_impact bash bash index_deps index_deps index_deps index_deps bash bash bash bash bash bash bash bash,src/tool-specs.ts src/change-impact.ts src/affected-tests.ts src/installer.ts
+impact-20,8e635bb,true,3718,8406,1,8175,3968,425,,,index_impact,src/tool-specs.ts src/change-impact.ts src/affected-tests.ts src/installer.ts
+impact-21,8e0843e,true,3816,22507,7,17915,11392,1770,,,index_impact index_deps index_deps index_deps index_deps index_deps bash,src/formatter.ts src/analyzer.ts src/types.ts src/project-layout.ts src/indexer.ts
+impact-21,8e635bb,true,3718,8538,1,4661,4352,389,,,index_impact,src/formatter.ts src/analyzer.ts src/types.ts src/project-layout.ts src/indexer.ts
+impact-22,8e0843e,true,3820,8776,1,4723,4480,448,,,index_impact,src/rust-layout.ts src/java-layout.ts src/python-routes.ts src/go-routes.ts src/framework-routes.ts
+impact-22,8e635bb,true,3721,8468,1,3635,4352,366,,,index_impact,src/rust-layout.ts src/java-layout.ts src/python-routes.ts src/go-routes.ts src/framework-routes.ts
+impact-23,8e0843e,true,3820,18615,6,11160,11520,1124,,,index_change_scope index_change_scope index_change_scope index_change_scope index_change_scope index_impact,src/agent-impact.ts src/agent-search.ts src/agent-history.ts src/change-scope.ts src/formatter.ts
+impact-23,8e635bb,true,3721,8322,1,3958,4352,335,,,index_impact,src/agent-impact.ts src/agent-search.ts src/agent-history.ts src/change-scope.ts src/formatter.ts
+impact-24,8e0843e,true,3827,8934,1,6751,4608,558,,,index_impact,src/flow.ts src/change-impact.ts src/agent-impact.ts src/indexer.ts src/api-clients.ts src/tool-specs.ts
+impact-24,8e635bb,true,3726,8469,1,4558,4352,403,,,index_impact,src/flow.ts src/change-impact.ts src/agent-impact.ts src/indexer.ts src/api-clients.ts src/tool-specs.ts
