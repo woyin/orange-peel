@@ -1,0 +1,97 @@
+round,task,version,passed,tokens,ms,calls,tools
+1,flask/locate,8e0843e,true,6909,7806,1,grep
+1,flask/repair,8e635bb,true,11218,10238,2,grep edit
+1,flask/impact-1,8e0843e,true,7832,10997,1,index_impact
+1,flask/impact-2,8e635bb,true,7699,11425,1,index_impact
+1,flask/locate,8e635bb,true,11723,7104,3,grep grep read
+1,flask/repair,8e0843e,true,11747,8153,2,grep edit
+1,flask/impact-2,8e0843e,true,7822,8439,1,index_impact
+1,flask/impact-1,8e635bb,true,7570,9362,1,index_impact
+1,cobra/impact-1,8e635bb,true,6220,5889,1,index_impact
+1,cobra/impact-2,8e0843e,true,6463,7713,1,index_impact
+1,cobra/locate,8e635bb,true,14745,7823,3,grep ls read
+1,cobra/repair,8e0843e,true,16924,9151,3,grep read edit
+1,cobra/locate,8e0843e,true,9251,5878,2,grep grep
+1,cobra/impact-1,8e0843e,true,12725,14132,7,ls find index_deps index_deps index_impact index_change_scope index_change_scope
+1,cobra/repair,8e635bb,true,13961,8606,3,grep read edit
+1,dayjs/impact-1,8e0843e,true,8306,6572,3,index_change_scope index_change_scope index_impact
+1,cobra/impact-2,8e635bb,true,14326,14217,7,index_impact find index_impact index_deps index_deps index_deps index_deps
+1,dayjs/impact-1,8e635bb,true,6959,4923,1,index_impact
+1,dayjs/impact-2,8e635bb,true,8885,10351,1,index_impact
+1,dayjs/locate,8e0843e,true,15131,7953,2,grep read
+1,dayjs/repair,8e635bb,true,11586,5860,2,grep edit
+1,zustand/impact-1,8e635bb,true,6519,4318,1,index_impact
+1,dayjs/locate,8e635bb,true,10166,5075,2,grep read
+1,dayjs/repair,8e0843e,true,11885,5070,2,grep edit
+1,zustand/impact-2,8e0843e,true,7126,5507,1,index_impact
+1,dayjs/impact-2,8e0843e,true,9110,11716,1,index_impact
+1,zustand/locate,8e635bb,true,10116,6456,2,grep read
+1,zustand/impact-1,8e0843e,true,7972,8552,3,index_impact index_change_scope index_change_scope
+1,zustand/impact-2,8e635bb,true,6794,5062,1,index_impact
+1,zustand/locate,8e0843e,true,7055,6401,2,grep grep
+1,zustand/repair,8e0843e,true,11521,7341,2,grep edit
+1,ripgrep/impact-2,8e635bb,true,6845,5819,1,index_impact
+1,ripgrep/locate,8e0843e,true,7193,7089,2,grep grep
+1,ripgrep/impact-1,8e0843e,true,13171,13899,7,index_impact index_change_scope index_change_scope index_deps index_deps index_deps index_deps
+1,zustand/repair,8e635bb,true,15603,9587,3,grep read edit
+1,ripgrep/impact-2,8e0843e,true,12858,11473,4,index_impact index_change_scope index_change_scope index_change_scope
+1,ripgrep/locate,8e635bb,true,10488,8104,2,grep read
+1,ripgrep/repair,8e635bb,true,14007,7003,3,grep find edit
+1,ripgrep/impact-1,8e635bb,true,25276,16137,8,index_impact index_change_scope index_change_scope read read grep read read
+1,ripgrep/repair,8e0843e,true,23553,9614,4,grep grep read edit
+1,gson/locate,8e635bb,true,6814,4332,1,grep
+1,gson/locate,8e0843e,true,10918,5606,2,grep read
+1,gson/repair,8e0843e,true,25561,8626,3,grep read edit
+1,gson/impact-1,8e635bb,true,15801,21540,2,index_impact index_impact
+1,gson/impact-2,8e0843e,true,11668,23175,1,index_impact
+1,gson/repair,8e635bb,true,15094,6566,2,grep edit
+1,gson/impact-2,8e635bb,true,16514,26740,2,index_impact index_impact
+1,gson/impact-1,8e0843e,true,24796,40019,6,index_change_scope index_change_scope index_deps index_deps index_impact index_change_scope
+2,flask/locate,8e635bb,true,6538,7115,1,grep
+2,flask/repair,8e0843e,true,11459,9507,2,grep edit
+2,flask/locate,8e0843e,true,7460,5165,2,grep grep
+2,flask/impact-2,8e0843e,true,8138,12937,1,index_impact
+2,flask/impact-1,8e635bb,true,15789,15210,3,index_impact index_impact index_impact
+2,flask/repair,8e635bb,true,11201,5989,2,grep edit
+2,cobra/impact-1,8e0843e,true,6597,5662,1,index_impact
+2,cobra/impact-2,8e635bb,true,6269,3869,1,index_impact
+2,flask/impact-2,8e635bb,true,7588,6840,1,index_impact
+2,cobra/locate,8e0843e,true,8450,3726,1,grep
+2,cobra/impact-1,8e635bb,true,6552,6087,2,ls index_impact
+2,cobra/impact-2,8e0843e,true,6600,5706,1,index_impact
+2,flask/impact-1,8e0843e,true,8455,10225,3,index_deps index_deps index_impact
+2,cobra/locate,8e635bb,true,6393,4595,1,grep
+2,dayjs/impact-1,8e635bb,true,7320,6188,1,index_impact
+2,cobra/repair,8e635bb,true,16517,9894,3,grep read edit
+2,dayjs/locate,8e635bb,true,10192,8337,2,grep read
+2,dayjs/impact-2,8e0843e,true,13838,15192,2,index_impact index_impact
+2,dayjs/impact-1,8e0843e,true,8371,9174,3,index_impact index_change_scope index_change_scope
+2,dayjs/locate,8e0843e,true,14827,7889,2,grep read
+2,cobra/repair,8e0843e,true,16915,12190,3,grep read edit
+2,zustand/impact-1,8e0843e,true,6847,4497,1,index_impact
+2,zustand/impact-2,8e635bb,true,6932,4694,1,index_impact
+2,dayjs/repair,8e0843e,true,16343,11070,3,grep read edit
+2,dayjs/impact-2,8e635bb,true,8949,15084,1,index_impact
+2,zustand/impact-2,8e0843e,true,7080,5149,1,index_impact
+2,dayjs/repair,8e635bb,true,16019,7137,3,grep read edit
+2,zustand/impact-1,8e635bb,true,14225,12602,4,index_impact index_deps index_deps index_deps
+2,zustand/locate,8e0843e,true,7375,7790,1,grep
+2,ripgrep/impact-1,8e635bb,true,6835,5718,1,index_impact
+2,zustand/repair,8e635bb,true,15865,11318,4,grep find read edit
+2,zustand/locate,8e635bb,true,11143,5861,2,grep read
+2,ripgrep/impact-1,8e0843e,true,7047,5088,1,index_impact
+2,ripgrep/locate,8e635bb,true,6664,4657,1,grep
+2,zustand/repair,8e0843e,true,16158,9606,3,grep read edit
+2,ripgrep/impact-2,8e0843e,true,17922,15666,6,index_impact index_impact index_change_scope find index_impact index_impact
+2,ripgrep/locate,8e0843e,true,7151,4707,1,grep
+2,ripgrep/repair,8e0843e,true,36459,14771,4,grep grep read edit
+2,ripgrep/impact-2,8e635bb,true,7054,7704,1,index_impact
+2,gson/locate,8e0843e,true,6894,3325,1,grep
+2,gson/locate,8e635bb,true,6682,3089,1,grep
+2,ripgrep/repair,8e635bb,true,24320,9216,3,grep read edit
+2,gson/repair,8e635bb,true,12141,6495,3,grep grep edit
+2,gson/impact-2,8e635bb,true,11358,22104,1,index_impact
+2,gson/repair,8e0843e,true,12008,6857,3,grep find edit
+2,gson/impact-1,8e0843e,true,16511,34661,4,index_change_scope index_change_scope read read
+2,gson/impact-2,8e0843e,true,12294,27266,1,index_impact
+2,gson/impact-1,8e635bb,true,10761,20044,1,index_impact

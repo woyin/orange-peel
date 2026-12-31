@@ -1,0 +1,44 @@
+[
+  {
+    "repo": "pallets/flask", "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+    "impact": [["src/flask/templating.py", "src/flask/helpers.py"], ["src/flask/config.py", "src/flask/json/provider.py", "src/flask/sessions.py"]],
+    "anchor": ["tests/test_templating.py", "flask.render_template("],
+    "locate": ["将模板按流式响应渲染的 stream_template 函数定义，排除字符串模板版本和重导出", "src/flask/templating.py", "def stream_template("],
+    "repair": ["src/flask/app.py", "\"MAX_COOKIE_SIZE\": 4093,", "\"MAX_COOKIE_SIZE\": 4096,", "应用默认配置的 MAX_COOKIE_SIZE 被误设为 4096，请恢复为 4093。"]
+  },
+  {
+    "repo": "spf13/cobra", "sha": "7e347144575b042e329f09a3d14110197f6d293a",
+    "impact": [["args.go", "command.go"], ["doc/md_docs.go", "doc/man_docs.go", "doc/util.go"]],
+    "anchor": ["args_test.go", "getCommand(MinimumNArgs(2), false)"],
+    "locate": ["把一条 active help 文本追加到补全结果的公开函数定义", "active_help.go", "func AppendActiveHelp("],
+    "repair": ["args.go", "if len(args) < n {", "if len(args) <= n {", "MinimumNArgs 当前错误拒绝了恰好 n 个位置参数。修正这个边界比较。"]
+  },
+  {
+    "repo": "iamkun/dayjs", "sha": "64ab52953f8146a8d45f6cff90b0e3fe4e2a0111",
+    "impact": [["src/plugin/isBetween/index.js", "src/plugin/utc/index.js"], ["src/utils.js", "src/constant.js", "src/index.js"]],
+    "anchor": ["test/plugin/isBetween.test.js", ".isBetween(dayjs("],
+    "locate": ["为日期原型安装 isBetween 区间判断方法的那条赋值语句", "src/plugin/isBetween/index.js", "c.prototype.isBetween = function"],
+    "repair": ["src/constant.js", "INVALID_DATE_STRING = 'Invalid Date'", "INVALID_DATE_STRING = 'Invalid date'", "无效日期的公共字符串常量大小写变了。恢复与原生 Date 一致的 Invalid Date。"]
+  },
+  {
+    "repo": "pmndrs/zustand", "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "impact": [["src/react/shallow.ts", "src/vanilla/shallow.ts"], ["src/middleware/persist.ts", "src/middleware/combine.ts", "src/vanilla.ts"]],
+    "anchor": ["tests/shallow.test.tsx", "useShallow(selector)(state)"],
+    "locate": ["让 React selector 在浅比较相等时复用上次结果的 useShallow 函数定义，排除重导出", "src/react/shallow.ts", "export function useShallow<"],
+    "repair": ["src/middleware/persist.ts", "version: 0,", "version: 1,", "persist 中间件未传版本号时应使用版本 0。恢复这个默认值。"]
+  },
+  {
+    "repo": "BurntSushi/ripgrep", "sha": "496a9db8afade4e21334133af92fabff15f7cf4e",
+    "impact": [["crates/cli/src/escape.rs", "crates/cli/src/human.rs"], ["crates/globset/src/glob.rs", "crates/ignore/src/gitignore.rs", "crates/ignore/src/walk.rs"]],
+    "anchor": ["crates/cli/src/escape.rs", "assert_eq!(b(b\"\\\\xz\"), unescape("],
+    "locate": ["CLI 库把转义字符串解码为 Vec<u8> 的公开 unescape 函数定义，排除 OsStr 版本", "crates/cli/src/escape.rs", "pub fn unescape("],
+    "repair": ["crates/cli/src/human.rs", "\"M\" => value.checked_mul(1 << 20)", "\"M\" => value.checked_mul(1 << 19)", "人类可读文件大小解析器的 M 后缀换算小了一半。恢复二进制 MiB 的移位位数，保留溢出检查。"]
+  },
+  {
+    "repo": "google/gson", "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+    "impact": [["gson/src/main/java/com/google/gson/FieldNamingPolicy.java", "gson/src/main/java/com/google/gson/FieldNamingStrategy.java"], ["gson/src/main/java/com/google/gson/JsonArray.java", "gson/src/main/java/com/google/gson/JsonElement.java", "gson/src/main/java/com/google/gson/JsonObject.java"]],
+    "anchor": ["gson/src/test/java/com/google/gson/FieldNamingPolicyTest.java", "FieldNamingPolicy.separateCamelCase("],
+    "locate": ["字段命名策略中把驼峰名称按指定分隔符拆分的 separateCamelCase 方法定义，排除调用点", "gson/src/main/java/com/google/gson/FieldNamingPolicy.java", "static String separateCamelCase("],
+    "repair": ["gson/src/main/java/com/google/gson/stream/JsonReader.java", "DEFAULT_NESTING_LIMIT = 255;", "DEFAULT_NESTING_LIMIT = 256;", "JsonReader 的默认嵌套限制应为 255 层。仅恢复默认常量。"]
+  }
+]

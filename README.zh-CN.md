@@ -253,7 +253,7 @@ orange-peel-scope impact --base HEAD --markdown
 
 ## 公开开源仓库实测结果
 
-为保持 README 精简，各阶段完整分仓、分模型数据均归档在 `docs/` 下，可按需查阅。所有评测均基于公开开源仓库与通用 [三臂消融评测脚本](docs/benchmarks/run-ablation.mjs)。
+[六个开源项目的 96 次配对评测](docs/benchmarks/oss-paired.zh-CN.md)覆盖 Flask、Cobra、Day.js、Zustand、ripgrep 和 Gson，列出分项目退步及两版都漏选的三处测试。可复用[双轮配对脚本](docs/benchmarks/run-oss.mjs)和[三臂消融脚本](docs/benchmarks/run-ablation.mjs)。
 
 消融评测脚本会在调用 Pi 前检查全部用例，并将每组完成的结果保存到 `<outputPath>.partial`。中断后请保留该文件，另选输出路径重新运行。成功汇总后，中间文件会改名为指定的 JSON 文件。并发评测请使用不同的输出路径。
 
