@@ -72,6 +72,206 @@ export async function suggestChangeScope(indexer: ProjectIndexer, args: Record<s
   };
 }
 
+export type ScopeDetail = "summary" | "standard" | "full";
+
+function scopeDetail(value: unknown): ScopeDetail {
+  const detail = value ?? "full";
+  if (detail !== "summary" && detail !== "standard" && detail !== "full") {
+    throw new Error('detail must be "summary", "standard", or "full"');
+  }
+  return detail;
+}
+
+function isImportEvidence(evidence: string) {
+  return evidence.startsWith("direct importer of ") || evidence.startsWith("imports the Go package containing ");
+}
+
+type ScopeResult = Awaited<ReturnType<typeof suggestChangeScope>>;
+
+function mergeCandidateEvidence(items: ScopeResult["candidates"]) {
+  const byPath = new Map<string, string[]>();
+  for (const item of items) {
+    const list = byPath.get(item.path) ?? [];
+    for (const evidence of item.evidence) {
+      if (evidence && !list.includes(evidence)) list.push(evidence);
+    }
+    if (!byPath.has(item.path)) byPath.set(item.path, list);
+  }
+  return [...byPath].map(([path, evidence]) => ({ path, evidence }));
+}
+
+function mergeReferenceEvidence(items: ScopeResult["verify"]) {
+  const byPath = new Map<string, string[]>();
+  for (const item of items) {
+    const evidence = item.evidence.trim();
+    const list = byPath.get(item.path) ?? [];
+    if (evidence && !list.includes(evidence)) list.push(evidence);
+    if (!byPath.has(item.path)) byPath.set(item.path, list);
+  }
+  return [...byPath].map(([path, evidence]) => ({ path, evidence: evidence.join(" | ") }));
+}
+
+function compactItems<T extends { path: string; evidence: string[] }>(items: T[], detail: "summary" | "standard") {
+  return detail === "standard" ? items.map(item => ({ path: item.path, evidence: item.evidence })) : items.map(item => ({ path: item.path }));
+}
+
+function compactReferenceItems(items: Array<{ path: string; evidence: string }>, detail: "summary" | "standard") {
+  return detail === "standard" ? items.map(item => ({ path: item.path, evidence: item.evidence })) : items.map(item => ({ path: item.path }));
+}
+
+function compactScopeResult(result: ScopeResult, detail: "summary" | "standard", args: Record<string, unknown>) {
+  const hasSymbol = typeof args.symbol === "string";
+  const offset = typeof args.offset === "number" ? args.offset : 0;
+  const impactOffset = typeof args.impactOffset === "number" ? args.impactOffset : 0;
+  const candidateEntries = mergeCandidateEvidence(result.candidates);
+  const candidateTotal = Math.max(result.candidateCount ?? 0, candidateEntries.length);
+  const candidatesPaged = result.status !== "matched" && result.nextOffset !== undefined;
+
+  const verifyEntries = mergeReferenceEvidence(result.verify);
+  const symbolEntries = hasSymbol ? verifyEntries.filter(item => !isImportEvidence(item.evidence)) : [];
+  const importerEntries = hasSymbol
+    ? verifyEntries.filter(item => isImportEvidence(item.evidence))
+    : verifyEntries;
+  const verifyTotal = Math.max(result.verifyCount ?? 0, verifyEntries.length);
+  const mixed = hasSymbol && symbolEntries.length > 0 && importerEntries.length > 0;
+  const symbolTotal = hasSymbol
+    ? mixed ? symbolEntries.length : verifyEntries.length > 0 && symbolEntries.length > 0 ? verifyTotal : 0
+    : 0;
+  const importerTotal = !hasSymbol || (!mixed && importerEntries.length > 0 && symbolEntries.length === 0)
+    ? verifyTotal
+    : mixed ? importerEntries.length : importerEntries.length > 0 ? verifyTotal : 0;
+
+  const verifyPaged = result.status === "matched" && result.nextOffset !== undefined;
+  const verifyOffset = result.status === "matched" ? offset : 0;
+  const moduleOnly = hasSymbol ? [...new Set(result.moduleOnly ?? [])] : [];
+  const symbolPaths = new Set(symbolEntries.map(item => item.path));
+  const importerPaths = new Set(importerEntries.map(item => item.path));
+  const moduleOnlyVisible = moduleOnly.filter(file => !symbolPaths.has(file) && !importerPaths.has(file));
+  const moduleOnlyTotal = Math.max(result.moduleOnlyCount ?? moduleOnly.length, moduleOnly.length);
+  const moduleOnlyTruncated = result.impactTruncated?.moduleOnly ?? false;
+
+  const impact = result.impact ? (() => {
+    const common = {
+      directProductionTotal: result.impact.directProductionCount,
+      transitiveProductionTotal: result.impact.transitiveProductionCount,
+      affectedFolderTotal: result.impact.affectedFolderCount,
+      impactedTestTotal: result.impact.impactedTestCount,
+      risk: { ...result.impact.risk },
+      offset: impactOffset,
+      truncated: result.impactTruncated ?? {
+        directProduction: false, transitiveProduction: false, affectedFolders: false, impactedTests: false, moduleOnly: false,
+      },
+      ...(result.impactNextOffset !== undefined ? { nextOffset: result.impactNextOffset } : {}),
+    };
+    if (detail === "summary") return common;
+    return {
+      ...common,
+      directProduction: [...new Set(result.impact.directProduction)],
+      transitiveProduction: result.impact.transitiveProduction.filter((item, index, all) =>
+        all.findIndex(other => other.path === item.path) === index),
+      affectedFolders: [...new Set(result.impact.affectedFolders)],
+      impactedTests: result.impact.impactedTests.filter((item, index, all) =>
+        all.findIndex(other => other.path === item.path) === index),
+    };
+  })() : undefined;
+
+  const routeDeclarations = candidateEntries
+    .map(item => ({ path: item.path, evidence: item.evidence.filter(line => line.startsWith("static route: ")) }))
+    .filter(item => item.evidence.length > 0);
+  const routeClients = (result.routeClients ?? []).map(client => ({
+    file: client.file,
+    line: client.line,
+    kind: client.kind,
+    ...(client.method ? { method: client.method } : {}),
+    rawUrl: client.rawUrl,
+    ...(detail === "standard" ? { snippet: client.snippet } : {}),
+  }));
+  const routeEvidence = routeDeclarations.length || routeClients.length
+    ? { declarations: routeDeclarations, clients: routeClients }
+    : undefined;
+
+  const notes = [
+    "Static index and source-scan evidence only; runtime behavior is not provided.",
+    "No code, tests, or commands were executed for this evidence.",
+  ];
+  if (!hasSymbol) {
+    notes.push("No symbol selector was provided; importers are module-level import evidence, not symbol references.");
+  } else if (importerEntries.length) {
+    notes.push("Importer entries are module-level import evidence, not symbol references.");
+  }
+  if (hasSymbol && moduleOnly.length) {
+    notes.push("moduleOnly paths import the target module but no matching symbol reference was found in source.");
+  }
+  if (result.status !== "matched") {
+    notes.push("No single target matched, so symbol references and impact are unavailable or incomplete.");
+  }
+  if (verifyPaged || candidatesPaged || result.impactNextOffset !== undefined) {
+    notes.push("Truncated lists keep full totals and nextOffset/impactNextOffset so remaining items can be recovered by paging.");
+  }
+  if (result.staleFiles?.length) {
+    notes.push("Files changed or could not be read during analysis; re-read them before relying on snippets or line numbers.");
+  }
+  if (detail === "summary") {
+    notes.push("Summary omits evidence strings and impact item lists; use detail=standard or the page cursors to recover them.");
+  }
+
+  return {
+    status: result.status,
+    detail,
+    candidates: {
+      total: candidateTotal,
+      count: candidateEntries.length,
+      offset: result.status === "matched" ? 0 : offset,
+      truncated: candidatesPaged,
+      ...(candidatesPaged ? { nextOffset: result.nextOffset } : {}),
+      items: compactItems(candidateEntries, detail),
+    },
+    symbolReferences: {
+      kind: hasSymbol ? "symbol" : "not-applicable",
+      total: symbolTotal,
+      count: symbolEntries.length,
+      offset: hasSymbol ? verifyOffset : 0,
+      truncated: hasSymbol && verifyPaged,
+      ...(hasSymbol && verifyPaged ? { nextOffset: result.nextOffset } : {}),
+      items: compactReferenceItems(symbolEntries, detail),
+      moduleOnlyTotal: hasSymbol ? moduleOnlyTotal : 0,
+      moduleOnlyCount: moduleOnlyVisible.length,
+      moduleOnlyTruncated: hasSymbol && moduleOnlyTruncated,
+      ...(hasSymbol && result.impactNextOffset !== undefined ? { moduleOnlyNextOffset: result.impactNextOffset } : {}),
+      moduleOnly: moduleOnlyVisible,
+    },
+    importers: {
+      kind: "module-importers",
+      total: importerTotal,
+      count: importerEntries.length,
+      offset: !hasSymbol ? verifyOffset : 0,
+      truncated: !hasSymbol && verifyPaged,
+      ...(!hasSymbol && verifyPaged ? { nextOffset: result.nextOffset } : {}),
+      items: compactReferenceItems(importerEntries, detail),
+    },
+    ...(impact ? { impact } : {}),
+    ...(routeEvidence ? { routeEvidence } : {}),
+    ...(result.nextOffset !== undefined ? { nextOffset: result.nextOffset } : {}),
+    ...(result.impactNextOffset !== undefined ? { impactNextOffset: result.impactNextOffset } : {}),
+    ...(result.impactTruncated ? { impactTruncated: result.impactTruncated } : {}),
+    ...(result.snapshot ? { snapshot: result.snapshot } : {}),
+    ...(result.staleFiles?.length ? { staleFiles: result.staleFiles } : {}),
+    ...(result.staleWarning ? { staleWarning: result.staleWarning } : {}),
+    limits: {
+      runtime: "not-provided",
+      execution: "not-run",
+      notes,
+    },
+  };
+}
+
+export async function queryScope(indexer: ProjectIndexer, args: Record<string, unknown>) {
+  const detail = scopeDetail(args.detail);
+  const result = await suggestChangeScope(indexer, args);
+  return detail === "full" ? result : compactScopeResult(result, detail, args);
+}
+
+
 async function detectDriftedFiles(root: string, files: Record<string, FileEntry>, paths: string[]) {
   const checks = await Promise.all(paths.map(async file => {
     const stat = await lstat(nodePath.join(root, file)).catch(() => undefined);
