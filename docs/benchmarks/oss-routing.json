@@ -1,0 +1,161 @@
+[
+  {
+    "repo": "pallets/flask",
+    "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+    "impact": [
+      [
+        "src/flask/cli.py",
+        "src/flask/testing.py"
+      ],
+      [
+        "src/flask/ctx.py",
+        "src/flask/globals.py",
+        "src/flask/signals.py"
+      ]
+    ],
+    "locate": [
+      [
+        "模块级 get_flashed_messages 函数定义",
+        "src/flask/helpers.py",
+        "def get_flashed_messages("
+      ],
+      [
+        "判断当前是否有应用上下文的公开布尔函数定义，排除请求上下文",
+        "src/flask/ctx.py",
+        "def has_app_context("
+      ]
+    ]
+  },
+  {
+    "repo": "spf13/cobra",
+    "sha": "7e347144575b042e329f09a3d14110197f6d293a",
+    "impact": [
+      [
+        "active_help.go",
+        "fish_completions.go"
+      ],
+      [
+        "doc/yaml_docs.go",
+        "doc/rest_docs.go"
+      ]
+    ],
+    "locate": [
+      [
+        "Command 上的 MarkFlagsMutuallyExclusive 方法定义",
+        "flag_groups.go",
+        "func (c *Command) MarkFlagsMutuallyExclusive("
+      ],
+      [
+        "组合多个位置参数校验器且要求它们全部通过的公开函数定义",
+        "args.go",
+        "func MatchAll("
+      ]
+    ]
+  },
+  {
+    "repo": "iamkun/dayjs",
+    "sha": "64ab52953f8146a8d45f6cff90b0e3fe4e2a0111",
+    "impact": [
+      [
+        "src/plugin/advancedFormat/index.js",
+        "src/plugin/weekOfYear/index.js"
+      ],
+      [
+        "src/plugin/isToday/index.js",
+        "src/plugin/isTomorrow/index.js",
+        "src/plugin/isYesterday/index.js"
+      ]
+    ],
+    "locate": [
+      [
+        "在日期原型上安装 isSameOrAfter 的赋值行",
+        "src/plugin/isSameOrAfter/index.js",
+        "c.prototype.isSameOrAfter = function"
+      ],
+      [
+        "在原型安装季度读写方法的赋值行，排除重写的加法方法",
+        "src/plugin/quarterOfYear/index.js",
+        "proto.quarter = function"
+      ]
+    ]
+  },
+  {
+    "repo": "pmndrs/zustand",
+    "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "impact": [
+      [
+        "src/middleware/subscribeWithSelector.ts",
+        "src/middleware/ssrSafe.ts"
+      ],
+      [
+        "src/shallow.ts",
+        "src/react.ts",
+        "src/react/shallow.ts"
+      ]
+    ],
+    "locate": [
+      [
+        "公开 createJSONStorage 函数定义",
+        "src/middleware/persist.ts",
+        "export function createJSONStorage<"
+      ],
+      [
+        "将 immer 的 produce 接入 store 更新的中间件实现常量声明行，排除类型和导出别名",
+        "src/middleware/immer.ts",
+        "const immerImpl:"
+      ]
+    ]
+  },
+  {
+    "repo": "BurntSushi/ripgrep",
+    "sha": "496a9db8afade4e21334133af92fabff15f7cf4e",
+    "impact": [
+      [
+        "crates/globset/src/fnv.rs",
+        "crates/globset/src/pathutil.rs"
+      ],
+      [
+        "crates/ignore/src/default_types.rs",
+        "crates/ignore/src/pathutil.rs"
+      ]
+    ],
+    "locate": [
+      [
+        "将 OsStr 转为正则模式字符串的 pattern_from_os 函数定义",
+        "crates/cli/src/pattern.rs",
+        "pub fn pattern_from_os("
+      ],
+      [
+        "标准输出构建器里设置仅打印匹配片段开关的方法定义",
+        "crates/printer/src/standard.rs",
+        "pub fn only_matching(&mut self"
+      ]
+    ]
+  },
+  {
+    "repo": "google/gson",
+    "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+    "impact": [
+      [
+        "gson/src/main/java/com/google/gson/JsonPrimitive.java",
+        "gson/src/main/java/com/google/gson/JsonNull.java"
+      ],
+      [
+        "gson/src/main/java/com/google/gson/JsonParser.java",
+        "gson/src/main/java/com/google/gson/JsonStreamParser.java"
+      ]
+    ],
+    "locate": [
+      [
+        "GsonBuilder 类的 setPrettyPrinting 方法定义",
+        "gson/src/main/java/com/google/gson/GsonBuilder.java",
+        "public GsonBuilder setPrettyPrinting("
+      ],
+      [
+        "构建器中关闭 HTML 字符转义的公开方法定义",
+        "gson/src/main/java/com/google/gson/GsonBuilder.java",
+        "public GsonBuilder disableHtmlEscaping("
+      ]
+    ]
+  }
+]

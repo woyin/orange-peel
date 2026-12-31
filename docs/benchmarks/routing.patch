@@ -1,0 +1,20 @@
+diff --git a/src/formatter.ts b/src/formatter.ts
+index 321c02f..cd3063c 100644
+--- a/src/formatter.ts
++++ b/src/formatter.ts
+@@ -54,10 +54,13 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
+   const files = Object.values(indexer.getCache().files);
+   const folders = indexer.getFolders();
+   const edgeCount = folders.reduce((sum, folder) => sum + folder.internalDeps.length, 0);
+-  if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
++  if (files.length < 10 && folders.length <= 4 && edgeCount <= 3) return undefined;
++  const lookup = "For definition lines, grep/read directly: grep declaration patterns in production code; stop on a unique match.";
++  const impact = "Batch affected tests in one index_impact(paths). Stop static tracing if indexed and untruncated.";
++  if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return `${impact} ${lookup}`;
+   const hasGo = files.some(file => file.language === "Go");
+   const extra = hasGo ? ", index_refs" : "";
+-  return `For affected tests use index_impact once for all paths. If indexed and untruncated, skip duplicate static lookups. For edits use index_change_scope (or index_deps, index_routes, index_flow${extra}). Use grep/read directly for known identifiers.`;
++  return `${impact} ${lookup} Edits: index_change_scope (or index_deps, index_routes, index_flow${extra}).`;
+ }
+
+ interface FolderPage {

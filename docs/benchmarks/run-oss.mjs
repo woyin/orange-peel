@@ -18,8 +18,19 @@ import { promisify } from 'node:util';
 import { normPath, parseJsonAnswer, parsePiJsonl, sameSet } from './run-ablation.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const versions = ['8e0843ecb581de76614712a4a8bd3231241b02dc', '8e635bbe2c3ceb3d8c1cc3e6cdaa039cac49a522'];
-const cases = JSON.parse(readFileSync(new URL('./oss-cases.json', import.meta.url), 'utf8'));
+const original = '83b83dfb9bd85976db36ecc07a5a7a391ab1f997';
+const native = 'c86cb1a49374cc7d41f464e5f4c192436c4dceca';
+const studies = [
+  ['cases', '8e0843ecb581de76614712a4a8bd3231241b02dc', '8e635bbe2c3ceb3d8c1cc3e6cdaa039cac49a522'],
+  ['heldout', original, '6fb6f8fdc00eb181a4b1a1c785a317fc92edfbee'],
+  ['routing', original, '7b98dd81f909d0bb0212e1e066a34b1096be481a'],
+  ['map', native, '92a3496fb04a5f3f6695aebe5ecf2411f8a98935'],
+  ['gated', native, '92c803831454840c2b33d661fcdce47348775f39'],
+  ['gated', native, '8f88491a4acc7e6becc30dd94f741ae2c16ad5a2'],
+];
+const [study, ...versions] = studies[Number(process.env.OP_HELDOUT ?? 0)];
+const heldout = study !== 'cases';
+const cases = JSON.parse(readFileSync(new URL(`./oss-${study}.json`, import.meta.url), 'utf8'));
 const read = (file) => readFileSync(file, 'utf8');
 
 export function mutate(text, before, after) {
@@ -72,9 +83,8 @@ function prepare(work, sources, cli, c) {
     if (i < 0) throw new Error(`Missing ${marker} in ${file}`);
     return i + 1;
   };
-  const [question, file, marker] = c.locate;
-  const [target, before, after, symptom] = c.repair;
-  const broken = mutate(read(join(source, target)), before, after);
+  const [target, before, after, symptom] = c.repair ?? [];
+  const broken = target && mutate(read(join(source, target)), before, after);
   const tasks = c.impact.map((paths, i) => {
     const result = JSON.parse(
       execFileSync(process.execPath, [cli, 'affected', '--strict', '--json', ...paths], {
@@ -91,18 +101,19 @@ function prepare(work, sources, cli, c) {
       prompt: `请只读分析 ${paths.join('、')} 同时改动时，按 Orange Peel 静态文件图，哪些测试文件直接或间接受影响？列出全部去重的相对路径。只输出 JSON {"paths":[...]}，没有候选时用空数组。`,
     };
   });
-  const anchor = {
+  const anchor = c.anchor && {
     file: c.anchor[0],
     line: line(c.anchor),
     included: tasks[0].expected.includes(c.anchor[0]),
   };
-  tasks.push({
+  const locations = heldout ? c.locate : [c.locate];
+  locations.forEach(([question, file, marker], i) => tasks.push({
     kind: 'locate',
-    id: name + '/locate',
+    id: name + '/locate' + (heldout ? `-${i+1}` : ''),
     expected: [file, line([file, marker])],
-    prompt: `只读定位${question}。只输出 JSON {"path":"项目相对路径","line":从1开始的声明行号}。`,
-  });
-  tasks.push({
+    prompt: `只读定位${question.replace(/^定位/, '')}。只输出 JSON {"path":"项目相对路径","line":从1开始的声明行号}。`,
+  }));
+  if (target) tasks.push({
     kind: 'repair',
     id: name + '/repair',
     expected: tree,
@@ -210,7 +221,10 @@ async function main(sources, model, output, flag) {
   const work = mkdtempSync(join(tmpdir(), 'op-oss-'));
   try {
     for (const version of versions) {
-      const ext = snapshot(root, version, join(work, version));
+      // Rejected prompts live only as experimental patches, so fresh clones can replay them.
+      const patch = version === versions[1] && ['heldout', 'routing'].includes(study);
+      const ext = snapshot(root, patch ? original : version, join(work, version));
+      if (patch) execFileSync('git', ['apply', '--no-index', join(import.meta.dirname, `${study}.patch`)], {cwd:ext});
       symlinkSync(join(root, 'node_modules'), join(ext, 'node_modules'), 'dir');
     }
     const projects = cases.map((c) =>

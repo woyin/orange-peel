@@ -15,7 +15,7 @@
     ],
     "locate": [
       [
-        "定位把端点名和 URL 参数生成相对或绝对地址的 url_for 函数定义",
+        "把端点名和 URL 参数生成地址的模块级 url_for 函数定义，排除类方法",
         "src/flask/helpers.py",
         "def url_for("
       ],
@@ -104,7 +104,7 @@
         "export function ssrSafe<"
       ],
       [
-        "定位把多个同名状态片段合并成单个 store 初始化器的中间件函数定义",
+        "将初始状态对象与状态创建函数的返回值合并的中间件函数定义",
         "src/middleware/combine.ts",
         "export function combine<"
       ]
@@ -132,7 +132,7 @@
         "pub fn line_number(&mut self, yes: bool)"
       ],
       [
-        "定位设置搜索输出超过最大列宽时是否显示截断预览的构建器方法定义",
+        "标准文本输出中设置超过最大列宽时是否显示截断预览的构建器方法定义",
         "crates/printer/src/standard.rs",
         "pub fn max_columns_preview(&mut self, yes: bool)"
       ]

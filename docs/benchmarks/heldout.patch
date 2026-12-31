@@ -1,0 +1,41 @@
+diff --git a/src/formatter.ts b/src/formatter.ts
+index 321c02f..faabc26 100644
+--- a/src/formatter.ts
++++ b/src/formatter.ts
+@@ -54,10 +54,17 @@ export function buildIndexGuideline(indexer: ProjectIndexer): string | undefined
+   const files = Object.values(indexer.getCache().files);
+   const folders = indexer.getFolders();
+   const edgeCount = folders.reduce((sum, folder) => sum + folder.internalDeps.length, 0);
+-  if (files.length < 45 && folders.length <= 4 && edgeCount <= 3) return undefined;
++  const smallFlat = files.length < 45 && folders.length <= 4 && edgeCount <= 3;
++  // Keep trivial fixtures silent; real small repos get a light grep-first nudge.
++  if (smallFlat && files.length < 10) return undefined;
++  const behavior = "For behavior-described symbols, grep a distinctive term, then read only the matched lines once without re-reading whole files.";
++  const limits = "Static candidates only; dynamic loads or re-exports may be missed.";
++  if (smallFlat) {
++    return `Small repo: grep exact identifiers first. ${behavior} For affected tests use index_impact once for all paths; skip duplicate lookups. ${limits}`;
++  }
+   const hasGo = files.some(file => file.language === "Go");
+   const extra = hasGo ? ", index_refs" : "";
+-  return `For affected tests use index_impact once for all paths. If indexed and untruncated, skip duplicate static lookups. For edits use index_change_scope (or index_deps, index_routes, index_flow${extra}). Use grep/read directly for known identifiers.`;
++  return `For affected tests use index_impact once for all paths. If indexed and untruncated, skip duplicate static lookups. For edits use index_change_scope (or index_deps, index_routes, index_flow${extra}). Use grep/read directly for known identifiers. ${behavior} ${limits}`;
+ }
+
+ interface FolderPage {
+diff --git a/src/tool-specs.ts b/src/tool-specs.ts
+index 112088c..b5a8d32 100644
+--- a/src/tool-specs.ts
++++ b/src/tool-specs.ts
+@@ -63,9 +63,9 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
+ };
+
+ export const MCP_SERVER_INSTRUCTIONS =
+-  "Start edits with index_change_scope. Trust orange-peel's deterministic graph and snippets; skip redundant grep or shell recounts unless a file is stale or uses dynamic loads/re-exports.";
++  "Use index_change_scope for edits and one index_impact for all paths; skip duplicate lookups. Grep exact identifiers or behavior terms first; read only matched lines. Static only; dynamic loads/re-exports may be missed.";
+
+ export const INSTALLER_GUIDANCE_LINES: readonly string[] = [
+-  "Use orange-peel MCP tools first (index_change_scope for edits/impact, index_health for cycles/hotspots, index_routes for URLs).",
+-  "Trust its graph and snippets; skip redundant grep/shell recounts.",
++  "Use orange-peel: index_change_scope for edits, one index_impact for all paths, health/routes.",
++  "Grep exact identifiers or behavior terms first; read only matched lines. Static only; dynamic loads/re-exports may be missed.",
+ ];

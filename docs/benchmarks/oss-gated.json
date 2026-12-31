@@ -1,0 +1,49 @@
+[
+  {
+    "repo": "pmndrs/zustand",
+    "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "impact": [],
+    "locate": [
+      [
+        "maskToRegex 函数定义",
+        "src/middleware/devtools.ts",
+        "function maskToRegex("
+      ],
+      [
+        "isPlainObject 常量声明",
+        "src/middleware/devtools.ts",
+        "const isPlainObject ="
+      ],
+      [
+        "toThenable 常量声明",
+        "src/middleware/persist.ts",
+        "const toThenable ="
+      ],
+      [
+        "isIterable 辅助函数声明",
+        "src/vanilla/shallow.ts",
+        "const isIterable ="
+      ],
+      [
+        "持久化中间件中判断一个值是否类似 Promise 的类型守卫常量定义",
+        "src/middleware/persist.ts",
+        "const isPromiseLike ="
+      ],
+      [
+        "开发者工具中从已跟踪连接中移除一个 store 的辅助函数常量声明",
+        "src/middleware/devtools.ts",
+        "const removeStoreFromTrackedConnections ="
+      ],
+      [
+        "持久化模块把同步值包装成可链式调用对象的辅助函数常量声明",
+        "src/middleware/persist.ts",
+        "const toSyncThenable ="
+      ],
+      [
+        "开发者工具中提取连接信息的辅助函数常量定义",
+        "src/middleware/devtools.ts",
+        "const extractConnectionInformation ="
+      ]
+    ]
+  }
+]

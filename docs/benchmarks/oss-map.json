@@ -1,0 +1,49 @@
+[
+  {
+    "repo": "pmndrs/zustand",
+    "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "impact": [],
+    "locate": [
+      [
+        "createStoreImpl 常量定义",
+        "src/vanilla.ts",
+        "const createStoreImpl:"
+      ],
+      [
+        "compareIterables 函数常量声明",
+        "src/vanilla/shallow.ts",
+        "const compareIterables ="
+      ],
+      [
+        "findCallerName 函数定义",
+        "src/middleware/devtools.ts",
+        "function findCallerName("
+      ],
+      [
+        "createWithEqualityFnImpl 常量声明",
+        "src/traditional.ts",
+        "const createWithEqualityFnImpl ="
+      ],
+      [
+        "为订阅添加选择器支持的中间件内部实现常量，排除导出别名",
+        "src/middleware/subscribeWithSelector.ts",
+        "const subscribeWithSelectorImpl:"
+      ],
+      [
+        "将 reducer 与初始值接入 store 的 Redux 中间件内部实现常量，排除类型和公开别名",
+        "src/middleware/redux.ts",
+        "const reduxImpl:"
+      ],
+      [
+        "将 store 状态持久化到存储的中间件内部实现常量，排除导出别名和存储适配器",
+        "src/middleware/persist.ts",
+        "const persistImpl:"
+      ],
+      [
+        "原生浅比较里比较两个带 entries 的集合的辅助函数常量定义",
+        "src/vanilla/shallow.ts",
+        "const compareEntries ="
+      ]
+    ]
+  }
+]
