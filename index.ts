@@ -18,6 +18,7 @@ import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
 export async function declarationMap(indexer: ProjectIndexer, prompt: string) {
   if (!/(?:定位|定义|声明|在哪|\b(?:locate|declared|declaration|defined|definition)\b)/i.test(prompt)) return;
+  if (/`[^`]+`|[a-z\d][A-Z]|\w_\w/.test(prompt)) return;
   const files = Object.values(indexer.getCache().files).filter(file =>
     file.path.startsWith("src/") && !isTestFile(file.path) && !/\.d\.[cm]?ts$/.test(file.path) &&
     (file.language === "JavaScript" || file.language === "TypeScript"));
