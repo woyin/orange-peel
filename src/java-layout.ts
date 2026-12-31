@@ -81,13 +81,12 @@ function matchPair(text: string, literals: Uint8Array, open: number, left: strin
 /* Source analysis                                                    */
 /* ------------------------------------------------------------------ */
 
-/**
- * Extracts the package declaration and import specifiers of one Java file.
- * Static imports keep their member path, so "import static a.b.C.make" becomes "a.b.C.make".
- * Wildcards stay as "a.b.*". Comments, strings, text blocks, and char literals are ignored.
- */
-export function javaAnalysis(source: string): { imports: string[]; package?: string } {
-  const { text, literals } = maskJava(source);
+interface JavaHeader {
+  imports: string[];
+  package?: string;
+}
+
+function javaHeader(text: string, literals: Uint8Array): JavaHeader {
   const imports = new Set<string>();
   let packageName: string | undefined;
   for (const match of text.matchAll(/\bpackage[ \t\r\n]+([\w$]+(?:\.[\w$]+)*)[ \t\r\n]*;/g)) {
@@ -100,6 +99,68 @@ export function javaAnalysis(source: string): { imports: string[]; package?: str
     imports.add(match[1]);
   }
   return { imports: [...imports].sort(), ...(packageName === undefined ? {} : { package: packageName }) };
+}
+
+/**
+ * Extracts the package declaration, import specifiers, and locally resolvable type names of one Java file.
+ * Static imports keep their member path, so "import static a.b.C.make" becomes "a.b.C.make".
+ * Wildcards stay as "a.b.*". Comments, strings, text blocks, and char literals are ignored.
+ * localNames is a non-enumerable optional property so existing consumers keep their result shape.
+ */
+export function javaAnalysis(source: string): JavaHeader & { localNames?: string[] } {
+  const { text, literals } = maskJava(source);
+  const header = javaHeader(text, literals);
+  const result: JavaHeader & { localNames?: string[] } = {
+    imports: header.imports,
+    ...(header.package === undefined ? {} : { package: header.package }),
+  };
+  let cached: string[] | undefined;
+  Object.defineProperty(result, "localNames", {
+    enumerable: false,
+    configurable: true,
+    get: () => (cached ??= javaLocalNames(source)),
+  });
+  return result;
+}
+
+/**
+ * Type-like names a Java file could resolve through its own package without an explicit import.
+ * Comments and literals are masked, explicit imports from another package shadow the name, and
+ * qualified references from other packages are ignored. Own-package qualified names are kept.
+ */
+export function javaLocalNames(source: string): string[] {
+  const { text, literals } = maskJava(source);
+  const header = javaHeader(text, literals);
+  const chars = text.split("");
+  for (let index = 0; index < chars.length; index++) {
+    if (literals[index] && chars[index] !== "\n" && chars[index] !== "\r") chars[index] = " ";
+  }
+  const scan = chars.join("");
+  const declared = new Set<string>();
+  for (const match of scan.matchAll(/\b(?:class|interface|enum|record)[ \t\r\n]+([A-Za-z_$][\w$]*)/g)) {
+    declared.add(match[1]);
+  }
+  const conflicts = new Set<string>();
+  for (const specifier of header.imports) {
+    if (specifier.endsWith(".*")) continue;
+    const cut = specifier.lastIndexOf(".");
+    if (cut < 0) continue;
+    if (specifier.slice(0, cut) !== header.package) conflicts.add(specifier.slice(cut + 1));
+  }
+  const names = new Set<string>();
+  for (const match of scan.matchAll(/(?<![\w$.])([A-Z][\w$]*)(?![\w$])/g)) {
+    const name = match[1];
+    if (!declared.has(name) && !conflicts.has(name)) names.add(name);
+  }
+  if (header.package) {
+    const prefix = header.package.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp("(?<![\\w$.])" + prefix + "\\.([A-Z][\\w$]*)", "g");
+    for (const match of scan.matchAll(pattern)) {
+      const name = match[1];
+      if (!declared.has(name) && !conflicts.has(name)) names.add(name);
+    }
+  }
+  return [...names].sort();
 }
 
 /* ------------------------------------------------------------------ */
@@ -230,6 +291,77 @@ export function javaResolver(files: FileEntry[]): (entry: FileEntry, specifier: 
     }
     return selectTarget(entry, classTargets(specifier, classes)).map(file => file.path).sort();
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Local same-package resolution                                      */
+/* ------------------------------------------------------------------ */
+
+function cachedModule(entry: FileEntry, cache: Map<FileEntry, JavaModule>): JavaModule {
+  let found = cache.get(entry);
+  if (!found) {
+    found = javaModule(entry);
+    cache.set(entry, found);
+  }
+  return found;
+}
+
+/** Picks one same-module target, allowing tests to fall back to production classes only. */
+function localTargets(entry: FileEntry, candidates: FileEntry[], cache: Map<FileEntry, JavaModule>): FileEntry[] {
+  const own = cachedModule(entry, cache);
+  const unique = [...new Set(candidates)].filter(target => target.path !== entry.path &&
+    cachedModule(target, cache).module === own.module);
+  if (!unique.length) return [];
+  if (own.sourceSet === undefined) return unique.length === 1 ? unique : [];
+  const sameSet = unique.filter(target => cachedModule(target, cache).sourceSet === own.sourceSet);
+  if (sameSet.length) return sameSet.length === 1 ? sameSet : [];
+  if (own.sourceSet === "test") {
+    const production = unique.filter(target => cachedModule(target, cache).sourceSet === "main");
+    return production.length === 1 ? production : [];
+  }
+  return [];
+}
+
+/**
+ * Resolves same-package Java references without explicit imports.
+ * Entries carry localNames from javaAnalysis/javaLocalNames; the target index is built once by
+ * package and type name, so work stays linear in entries and referenced names instead of O(n^2).
+ * Tests resolve production classes (src/test/java -> src/main/java) in the same module; duplicated
+ * or ambiguous names stay unresolved instead of producing false edges.
+ */
+export function javaLocalEdges(files: Record<string, FileEntry>): Map<string, string[]> {
+  const entries = Object.values(files);
+  const classes = new Map<string, Map<string, FileEntry[]>>();
+  for (const entry of entries) {
+    if (entry.language !== "Java" || entry.package === undefined) continue;
+    let names = classes.get(entry.package);
+    if (!names) {
+      names = new Map();
+      classes.set(entry.package, names);
+    }
+    for (const name of javaTypeNames(entry)) {
+      const list = names.get(name);
+      if (list) list.push(entry);
+      else names.set(name, [entry]);
+    }
+  }
+  const modules = new Map<FileEntry, JavaModule>();
+  const edges = new Map<string, string[]>();
+  for (const entry of entries) {
+    const localNames = (entry as FileEntry & { localNames?: string[] }).localNames;
+    if (!Array.isArray(localNames)) continue;
+    const targets = new Set<string>();
+    const names = entry.language === "Java" && entry.package !== undefined ? classes.get(entry.package) : undefined;
+    if (names) {
+      for (const name of localNames) {
+        const candidates = names.get(name);
+        if (!candidates?.length) continue;
+        for (const target of localTargets(entry, candidates, modules)) targets.add(target.path);
+      }
+    }
+    edges.set(entry.path, [...targets].sort());
+  }
+  return edges;
 }
 
 /* ------------------------------------------------------------------ */
