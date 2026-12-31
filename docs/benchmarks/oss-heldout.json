@@ -1,0 +1,168 @@
+[
+  {
+    "repo": "pallets/flask",
+    "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+    "impact": [
+      [
+        "src/flask/blueprints.py",
+        "src/flask/sansio/blueprints.py"
+      ],
+      [
+        "src/flask/ctx.py",
+        "src/flask/wrappers.py",
+        "src/flask/views.py"
+      ]
+    ],
+    "locate": [
+      [
+        "定位把端点名和 URL 参数生成相对或绝对地址的 url_for 函数定义",
+        "src/flask/helpers.py",
+        "def url_for("
+      ],
+      [
+        "定位为应用创建日志记录器、并在没有已配置处理器时回退到 WSGI 错误流的函数定义",
+        "src/flask/logging.py",
+        "def create_logger("
+      ]
+    ]
+  },
+  {
+    "repo": "spf13/cobra",
+    "sha": "7e347144575b042e329f09a3d14110197f6d293a",
+    "impact": [
+      [
+        "bash_completions.go",
+        "bash_completionsV2.go",
+        "shell_completions.go"
+      ],
+      [
+        "flag_groups.go",
+        "completions.go",
+        "zsh_completions.go"
+      ]
+    ],
+    "locate": [
+      [
+        "定位按是否包含描述把 Bash 补全脚本写入给定 writer 的 GenBashCompletionV2 方法定义",
+        "bash_completionsV2.go",
+        "func (c *Command) GenBashCompletionV2("
+      ],
+      [
+        "定位总是返回同一组候选命令和统一补全指令的补全回调构造函数定义",
+        "completions.go",
+        "func FixedCompletions("
+      ]
+    ]
+  },
+  {
+    "repo": "iamkun/dayjs",
+    "sha": "64ab52953f8146a8d45f6cff90b0e3fe4e2a0111",
+    "impact": [
+      [
+        "src/plugin/calendar/index.js",
+        "src/plugin/relativeTime/index.js",
+        "src/plugin/localizedFormat/index.js"
+      ],
+      [
+        "src/plugin/duration/index.js",
+        "src/plugin/customParseFormat/index.js",
+        "src/plugin/timezone/index.js"
+      ]
+    ],
+    "locate": [
+      [
+        "定位根据格式字符串生成日期解析函数的 makeParser 函数定义",
+        "src/plugin/customParseFormat/index.js",
+        "function makeParser(format) {"
+      ],
+      [
+        "定位按指定时区名缓存并构造日期时间格式化器的函数定义",
+        "src/plugin/timezone/index.js",
+        "const getDateTimeFormat = (timezone, options = {}) =>"
+      ]
+    ]
+  },
+  {
+    "repo": "pmndrs/zustand",
+    "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "impact": [
+      [
+        "src/middleware/devtools.ts",
+        "src/middleware/redux.ts",
+        "src/middleware/immer.ts"
+      ],
+      [
+        "src/react.ts",
+        "src/traditional.ts",
+        "src/index.ts"
+      ]
+    ],
+    "locate": [
+      [
+        "定位在服务端渲染环境中安全创建 store 的 ssrSafe 函数定义",
+        "src/middleware/ssrSafe.ts",
+        "export function ssrSafe<"
+      ],
+      [
+        "定位把多个同名状态片段合并成单个 store 初始化器的中间件函数定义",
+        "src/middleware/combine.ts",
+        "export function combine<"
+      ]
+    ]
+  },
+  {
+    "repo": "BurntSushi/ripgrep",
+    "sha": "496a9db8afade4e21334133af92fabff15f7cf4e",
+    "impact": [
+      [
+        "crates/ignore/src/overrides.rs",
+        "crates/ignore/src/dir.rs",
+        "crates/ignore/src/types.rs"
+      ],
+      [
+        "crates/matcher/src/lib.rs",
+        "crates/matcher/src/interpolate.rs",
+        "crates/regex/src/lib.rs"
+      ]
+    ],
+    "locate": [
+      [
+        "定位为搜索器构建器开启或关闭行号输出的 line_number 方法定义",
+        "crates/searcher/src/searcher/mod.rs",
+        "pub fn line_number(&mut self, yes: bool)"
+      ],
+      [
+        "定位设置搜索输出超过最大列宽时是否显示截断预览的构建器方法定义",
+        "crates/printer/src/standard.rs",
+        "pub fn max_columns_preview(&mut self, yes: bool)"
+      ]
+    ]
+  },
+  {
+    "repo": "google/gson",
+    "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+    "impact": [
+      [
+        "gson/src/main/java/com/google/gson/Gson.java",
+        "gson/src/main/java/com/google/gson/GsonBuilder.java",
+        "gson/src/main/java/com/google/gson/internal/Excluder.java"
+      ],
+      [
+        "gson/src/main/java/com/google/gson/stream/JsonWriter.java",
+        "gson/src/main/java/com/google/gson/FormattingStyle.java"
+      ]
+    ],
+    "locate": [
+      [
+        "定位按当前 Gson 配置创建 JsonWriter 的 newJsonWriter 方法定义",
+        "gson/src/main/java/com/google/gson/Gson.java",
+        "public JsonWriter newJsonWriter(Writer writer)"
+      ],
+      [
+        "定位返回仅替换缩进字符串的新格式化样式副本的方法定义",
+        "gson/src/main/java/com/google/gson/FormattingStyle.java",
+        "public FormattingStyle withIndent(String indent)"
+      ]
+    ]
+  }
+]
