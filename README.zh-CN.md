@@ -70,6 +70,15 @@ pi install git:github.com/woyin/orange-peel
 
 已有 Pi 会话可运行 `/reload` 加载扩展。
 
+Pi 会话上下文由 `ORANGE_PEEL_CONTEXT` 控制：
+
+| 取值 | 行为 |
+| --- | --- |
+| `off` | 不注入项目地图和工具引导，地图不读盘刷新。 |
+| `guidance` | 只注入现有工具引导。 |
+| `map` | 只注入项目地图。 |
+| `full`（默认） | 同时注入项目地图和工具引导。 |
+
 ### 任意支持 MCP 的 Coding Agent（Cursor、TRAE、Qoder、WorkBuddy、Claude Code、Codex CLI、OpenCode 等）
 
 `orange-peel-mcp` 是标准零依赖 stdio MCP 服务（需要 Node.js 22.18+），与 Pi 扩展共用同一套索引引擎和 `.pi/cache/project-index.json` 缓存。所有工具均支持可选 `cwd` 参数，即使客户端未在目标仓库目录下启动也能直接指定项目根目录。
@@ -125,7 +134,7 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 在客户端读取的 `AGENTS.md` 或 `CLAUDE.md` 中加一行引导，让模型直接信任确定性结果、不再用 Shell 脚本重复统计：
 
-> 用 `index_overview` 看项目结构，`index_folder` 看陌生目录，`index_deps` 查改动影响，`index_routes` 找路由，`index_refs` 查 Go 符号，`index_health` 查循环依赖和热点；直接信任其确定性输出，不要再写 Shell 脚本重复统计；已知标识符直接搜索或读文件。
+> 用 `index_overview` 看项目结构，`index_folder` 看陌生目录，`index_deps` 查改动影响，`index_routes` 找路由，`index_refs` 查 Go 符号，`index_health` 查循环依赖和热点；用 `index_impact` 查一批改动路径或 Git 基线的影响，用 `index_search` 做本地词法查找，用 `index_history` 查可选的 Git 共同修改证据；直接信任其确定性输出，不要再写 Shell 脚本重复统计；已知标识符直接搜索或读文件。
 
 建议将 `.pi/cache/` 加入 Git 全局忽略文件 `~/.gitignore_global`，避免提交本地索引缓存。
 
@@ -147,7 +156,7 @@ orange-peel-scope impact --baseline --base "$base" --explain --json
 
 ## 工具与命令
 
-### 9 个模型工具（Pi 与 MCP 共用）
+### 12 个模型工具（Pi 与 MCP 共用）
 
 | 工具 | 何时使用 |
 |---|---|
@@ -160,10 +169,13 @@ orange-peel-scope impact --baseline --base "$base" --explain --json
 | `index_refs` | 查 Go 符号声明、引用候选和接口实现候选。 |
 | `index_health` | 查文件和目录的循环依赖、文件和 Go 包的高扇入热点，以及大文件（默认 ≥800 行）。 |
 | `index_refresh` | 增量刷新索引，或传入 `force` 全量重建。 |
+| `index_impact` | 按 `paths` 或 Git `base` 查询多跳影响和测试候选（基于 `src/agent-impact.ts`）。支持 `explain`、`symbolWave`、`limit`（默认 30，上限 200）以及可选的 `testList`/`coverageMap`/`coverageFunction`；返回 `counts`、`truncated` 和 `inputStatus`。只读，不执行测试或命令。 |
+| `index_search` | 在索引内的路径、符号、注释和字符串中做本地词法检索（`query`，`limit` 默认 10、上限 50），基于 `src/agent-search.ts`。返回带证据的排序文件命中及相关导入，不调用嵌入或模型。 |
+| `index_history` | 对单个仓库相对 `path` 查询可选的 Git 共同修改相关性（`base` 默认 `HEAD`，`limit` 默认 50、上限 200），基于 `src/agent-history.ts`。返回共同修改次数、比例和提交证据；仅为相关性（`causal: false`），排除 merge 与超过 20 个文件的提交。 |
 
 ### 修改范围
 
-由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 或 `{"path":"src/vanilla/shallow.ts"}` 调用 `index_change_scope`。命中唯一目标时，工具会返回声明与直接调用/引用的源码片段（支持 JS/TS/Python/Rust 别名、默认导出重命名、`tsconfig` 路径别名以及 Go/Java 同包引用），将仅导入模块但未引用目标符号的文件分流到 `moduleOnly`，并附带 `impact` 多跳影响面简报：传递受影响生产文件及跳数、受影响目录、直接与传递关联的测试集，以及基于 Tarjan 强连通分量的文件/目录循环依赖风险。若命中多个文件，可补充 `path` 等条件缩小范围，并用 `offset`（`nextOffset`）和 `impactLimit`（默认 20，上限 200）控制输出长度。返回源码片段前，`index_change_scope` 会校验命中文件的磁盘新鲜度（`mtime`/`size`），发现漂移自动增量重扫一次并在异常时返回 `staleFiles`。所有只读 MCP 工具均已补齐 `readOnlyHint` 标注，并在 MCP `initialize` 握手时自动下发精简 `instructions`。工具复用现有索引，模型调用为零。
+由 Agent 从任务中提取精确路径、已索引的符号或静态 URL。例如，用 `{"symbol":"expressRoutes"}` 或 `{"path":"src/vanilla/shallow.ts"}` 调用 `index_change_scope`。命中唯一目标时，工具会返回声明与直接调用/引用的源码片段（支持 JS/TS/Python/Rust 别名、默认导出重命名、`tsconfig` 路径别名以及 Go/Java 同包引用），将仅导入模块但未引用目标符号的文件分流到 `moduleOnly`，并附带 `impact` 多跳影响面简报：传递受影响生产文件及跳数、受影响目录、直接与传递关联的测试集，以及基于 Tarjan 强连通分量的文件/目录循环依赖风险。若命中多个文件，可补充 `path` 等条件缩小范围，并用 `offset`（`nextOffset`）和 `impactLimit`（默认 20，上限 200）控制输出长度。返回源码片段前，`index_change_scope` 会校验命中文件的磁盘新鲜度（`mtime`/`size`），发现漂移自动增量重扫一次并在异常时返回 `staleFiles`。所有只读 MCP 工具均已补齐 `readOnlyHint` 标注，并在 MCP `initialize` 握手时自动下发精简 `instructions`。工具复用现有索引，模型调用为零。`detail` 可取 `summary`、`standard` 或 `full`（默认 `full`）：`full` 保持现有输出；`standard` 保留证据字符串和影响面列表，省略路由调用方片段；`summary` 只保留总数、偏移和分页游标，省略证据字符串与影响面条目。紧凑输出固定包含 `limits.runtime` = `not-provided` 与 `limits.execution` = `not-run`。`offset`/`nextOffset` 分页候选与引用；`impactOffset`/`impactNextOffset` 独立分页影响面与 `moduleOnly` 列表（负数或非整数报错，越界返回显式空页）。分页影响面结果带 16 位十六进制 `snapshot`，翻页间保持稳定，索引漂移后会变化；`snapshot` 变化时应从 0 重新分页。
 
 安装 orange-peel 后，在目标 Git worktree 中执行以下命令。也可以在源码目录运行 `node scripts/check-change-scope.mjs`，参数相同。
 
@@ -205,6 +217,27 @@ orange-peel-scope impact --base HEAD --markdown
 | `/index-clean-legacy [--apply] [--include-configs]` | 预览旧版索引清理。加 `--apply` 执行，可加 `--include-configs` 一并清理旧配置。 |
 
 对小而扁平的仓库（<45 个文件、≤4 个目录、≤3 条跨目录依赖），Pi 只附带项目地图，省去额外的工具提示词。
+
+## 验证工作流（D7）
+
+[skills/orange-peel-verify/SKILL.md](skills/orange-peel-verify/SKILL.md) 是仓库内可选的验证技能，把真实 `index_impact` JSON 和明确提供的机器测试回执整理成可核对的验证报告。它区分静态命中、历史命中、当前执行、未验证项和回退，遇到陈旧、截断或仅有首轮通过的回执时拒绝宣称全部通过，校验影响结果 `snapshot` 与回执快照绑定，且绝不执行测试脚本。配套工具为 `scripts/verify-impact.mjs`。无论报告结论如何，发布前仍需运行完整测试套件。
+
+## D1–D10 验收状态与已知局限
+
+以下为本地集成状态，不代表已发布，也不声称评测收益。完整验收状态记录在 [ROADMAP.zh-CN.md](ROADMAP.zh-CN.md)。
+
+| 项 | 验收状态 | 已知局限 |
+| --- | --- | --- |
+| D1 索引新鲜度 | Pi 查询前刷新缓存索引；scope 校验 `mtime`/`size`（含 `ctime`），漂移自动增量重扫一次 | 只校验已索引文件；读取失败或仍漂移时通过 `staleFiles` 报告 |
+| D2 分页与截断 | `impactOffset`/`impactNextOffset` 与 `offset` 独立分页生产、传递、目录、测试和 `moduleOnly` 列表；索引漂移后 `snapshot` 变化 | 漂移后旧偏移可能错位，需从 0 重新分页 |
+| D3 证据分类 | `detail=summary/standard/full`；紧凑输出报告 `limits.runtime: "not-provided"`、`limits.execution: "not-run"` | 仅静态索引与源码扫描证据；运行时覆盖需显式提供且可能过期 |
+| D4 能力开放给 Agent | `index_impact`、`index_search`、`index_history` 分别基于 `src/agent-impact.ts`、`src/agent-search.ts`、`src/agent-history.ts` | 仅基于静态索引；不执行测试或任意命令；清单路径限制在仓库内 |
+| D5 整个 Git Diff 一次分析 | `index_impact` 支持 `paths` 或 `base`（基线与工作区对比） | 需要完整 Git 历史；动态引用与子进程测试等静态图外关系仍可能漏选 |
+| D6 上下文模式 | Pi 支持 `ORANGE_PEEL_CONTEXT=off/guidance/map/full`，默认 `full`；`off` 不读盘刷新地图 | 尚未做有效对照实验，不宣称节省 Token；默认保持 `full` |
+| D7 Skills 验证流程 | [skills/orange-peel-verify/SKILL.md](skills/orange-peel-verify/SKILL.md) 与 `scripts/verify-impact.mjs` 归并 `index_impact` 与显式机器回执 | 不执行测试；陈旧、截断、首轮或快照不匹配的回执只报未验证 |
+| D8 端到端评测 | 已具备预注册[协议](docs/benchmarks/agent-e2e-protocol.zh-CN.md)、机器评分器、可回放 fixtures 与 [pilot 执行桥](docs/benchmarks/run-agent-pilot.mjs) | 尚未运行 60 题盲评，无实测数值与收益结论；协议冻结不可按结果修改 |
+| D9 自然语言定位与混合检索 | `index_search` 本地词法检索（路径、符号、注释、字符串加权并补充相关依赖） | 无向量或嵌入；受扫描文件数与源码预算限制；无评测收益结论 |
+| D10 Git 历史隐式影响 | `index_history` 提供可选共同修改相关性（`base` 默认 `HEAD`，`limit` 默认 50、上限 200） | 相关性非因果（`causal: false`）；排除 merge 与超过 20 个文件的提交；Git 输出与超时有上限 |
 
 ## 支持范围与边界
 

@@ -63,6 +63,15 @@ pi install git:github.com/woyin/orange-peel
 
 Use `/index-status` to check the index and its cache location.
 
+Control session context with `ORANGE_PEEL_CONTEXT`:
+
+| Value | Behavior |
+| --- | --- |
+| `off` | Inject neither the project map nor tool guidance; skips disk refresh for the map. |
+| `guidance` | Inject the existing tool guidance only. |
+| `map` | Inject the project map only. |
+| `full` (default) | Inject both the project map and tool guidance. |
+
 ### Any MCP-Compatible Coding Agent (Cursor, TRAE, Qoder, WorkBuddy, Claude Code, Codex CLI, OpenCode, …)
 
 `orange-peel-mcp` is a standard zero-dependency stdio MCP server (requires Node.js 22.18+). It shares the same indexing engine and `.pi/cache/project-index.json` cache as the Pi extension. Every tool also accepts an optional `cwd` parameter if your client launches MCP servers outside the workspace root.
@@ -118,7 +127,7 @@ codex mcp add orange-peel -- orange-peel-mcp
 
 Add one line to `AGENTS.md` or `CLAUDE.md` so MCP clients invoke the tools directly and avoid redundant shell recounting:
 
-> Use `index_overview` to orient yourself, `index_folder` for unfamiliar directories, `index_deps` for reverse dependencies, `index_routes` for URL paths, `index_refs` for Go symbols, and `index_health` for architecture audits. Trust its deterministic output without re-running shell scripts to recount; use `grep`/`read` directly for known identifiers.
+> Use `index_overview` to orient yourself, `index_folder` for unfamiliar directories, `index_deps` for reverse dependencies, `index_routes` for URL paths, `index_refs` for Go symbols, and `index_health` for architecture audits. Use `index_impact` for a changed path set or Git base, `index_search` for local lexical lookup, and `index_history` for optional Git co-change evidence. Trust its deterministic output without re-running shell scripts to recount; use `grep`/`read` directly for known identifiers.
 
 Add `.pi/cache/` to `~/.gitignore_global` if you use it as your global Git excludes file.
 
@@ -140,7 +149,7 @@ Version 1 rebuilds older caches on the next refresh. CLI and MCP install without
 
 ## Tools & Commands
 
-### Nine Tools for Pi and MCP
+### Twelve Tools for Pi and MCP
 
 | Tool | Use it to |
 | --- | --- |
@@ -153,10 +162,13 @@ Version 1 rebuilds older caches on the next refresh. CLI and MCP install without
 | `index_refs` | Find Go declarations, reference candidates, and interface implementation candidates. |
 | `index_health` | Find file and folder cycles, files and Go packages with many importers, and large files (800+ lines by default). |
 | `index_refresh` | Refresh the index incrementally or force a full rescan. |
+| `index_impact` | Query multi-hop impact and test candidates for `paths` or a Git `base` (`src/agent-impact.ts`). Supports `explain`, `symbolWave`, `limit` (default 30, max 200) and optional `testList`/`coverageMap`/`coverageFunction`; returns `counts`, `truncated` and `inputStatus`. Read-only; never runs tests or commands. |
+| `index_search` | Local lexical search over indexed paths, symbols, comments and strings (`query`, `limit` default 10, max 50), backed by `src/agent-search.ts`. Returns scored file hits with evidence and related imports; no embeddings or model calls. |
+| `index_history` | Optional Git co-change correlation for one repository-relative `path` (`base` default `HEAD`, `limit` default 50, max 200), backed by `src/agent-history.ts`. Reports counts, ratios and commit evidence; correlation only (`causal: false`), excluding merges and commits touching more than 20 files. |
 
 ### Change scope
 
-Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}` or `{"path":"src/vanilla/shallow.ts"}`. For a unique match, the tool returns declaration and direct reference source snippets (resolving JS/TS/Python/Rust aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), separates import-only files into `moduleOnly`, and attaches an `impact` brief with multi-hop transitive production blast radius, affected folders, directly and transitively impacted tests (with hop counts), and Tarjan SCC file/folder cycle risk. With multiple matches, pass another selector such as `path` to narrow the result; use `offset` (`nextOffset`) and `impactLimit` (default 20, max 200) to bound output. Before returning snippets, `index_change_scope` verifies file freshness (`mtime`/`size`) and auto-refreshes once if disk drift occurs, surfacing `staleFiles` if a file remains unreadable. All read-only MCP tools declare `readOnlyHint` annotations, and MCP `initialize` returns concise `instructions` automatically. The tool uses the existing index and makes zero model calls.
+Have the agent extract an exact path, indexed symbol, or static URL from the task. For example, call `index_change_scope` with `{"symbol":"expressRoutes"}` or `{"path":"src/vanilla/shallow.ts"}`. For a unique match, the tool returns declaration and direct reference source snippets (resolving JS/TS/Python/Rust aliases, default-export renames, `tsconfig` paths, and Go/Java same-package references), separates import-only files into `moduleOnly`, and attaches an `impact` brief with multi-hop transitive production blast radius, affected folders, directly and transitively impacted tests (with hop counts), and Tarjan SCC file/folder cycle risk. With multiple matches, pass another selector such as `path` to narrow the result; use `offset` (`nextOffset`) and `impactLimit` (default 20, max 200) to bound output. Before returning snippets, `index_change_scope` verifies file freshness (`mtime`/`size`) and auto-refreshes once if disk drift occurs, surfacing `staleFiles` if a file remains unreadable. All read-only MCP tools declare `readOnlyHint` annotations, and MCP `initialize` returns concise `instructions` automatically. The tool uses the existing index and makes zero model calls. Pass `detail` as `summary`, `standard`, or `full` (default `full`): `full` keeps the existing output; `standard` keeps evidence strings and impact lists while omitting route-client snippets; `summary` keeps totals, offsets and cursors only, omitting evidence strings and impact item lists. Compact details include `limits.runtime` = `not-provided` and `limits.execution` = `not-run`. `offset`/`nextOffset` paginate candidates and references; `impactOffset`/`impactNextOffset` paginate the impact and `moduleOnly` lists independently (negative or non-integer values are rejected; pages past the end are explicit empty pages). Paged impact output includes a 16-hex `snapshot` that stays stable across pages and changes when the index drifts, so restart pagination from offset 0 if `snapshot` changes.
 
 After installing orange-peel, run these commands in the target Git worktree. From a source checkout, you can also run `node scripts/check-change-scope.mjs` with the same arguments.
 
@@ -198,6 +210,27 @@ The check compares staged, unstaged, and untracked changes against the snapshot 
 | `/index-clean-legacy [--apply] [--include-configs]` | Preview legacy index cleanup. Pass `--apply` to remove the listed artifacts. |
 
 Small, flat repositories (<45 files, ≤4 folders, and ≤3 cross-folder edges) get the compact map without extra prompt rules.
+
+## Verification Workflow (D7)
+
+[skills/orange-peel-verify/SKILL.md](skills/orange-peel-verify/SKILL.md) is an optional repository-local skill that turns `index_impact` JSON plus explicitly provided machine test receipts into a reviewable verification report. It separates static and history hits, current execution, unverified items and fallback; refuses to report everything passed when inputs are stale, truncated or only a first wave; checks that the impact `snapshot` matches the receipt's snapshot; and never executes test scripts. The companion helper is `scripts/verify-impact.mjs`. Run the full test suite before release regardless of the report.
+
+## D1–D10 Acceptance Status and Known Limitations
+
+These are local integration statuses, not a published release, and no benchmark gains are claimed. Detailed acceptance status is recorded in [ROADMAP.zh-CN.md](ROADMAP.zh-CN.md) (Chinese).
+
+| Item | Acceptance status | Known limitation |
+| --- | --- | --- |
+| D1 Index freshness | Pi refreshes before cached queries; scope checks `mtime`/`size` (plus `ctime`) and auto-refreshes once on drift | Checks indexed files only; unreadable or still-drifting files are reported in `staleFiles` |
+| D2 Pagination and truncation | `impactOffset`/`impactNextOffset` paginate production, transitive, folder, test and `moduleOnly` lists independently of `offset`; `snapshot` changes after index drift | After drift old offsets may shift, so restart from offset 0 |
+| D3 Evidence classification | `detail=summary/standard/full`; compact output reports `limits.runtime: "not-provided"` and `limits.execution: "not-run"` | Static index and source-scan evidence only; runtime coverage must be supplied and can be stale |
+| D4 Expose CLI capabilities to agents | `index_impact`, `index_search`, `index_history` backed by `src/agent-impact.ts`, `src/agent-search.ts`, `src/agent-history.ts` | Static index only; never runs tests or arbitrary commands; manifest paths must stay inside the repository |
+| D5 Whole Git diff in one call | `index_impact` accepts `paths` or `base` (baseline vs worktree) | Needs complete Git history; dynamic references and subprocess tests outside the static graph can still be missed |
+| D6 Context modes | Pi `ORANGE_PEEL_CONTEXT=off/guidance/map/full`, default `full`; `off` skips map disk refresh | No controlled experiment yet, so no token-saving claim; default stays `full` |
+| D7 Skills verification | [skills/orange-peel-verify/SKILL.md](skills/orange-peel-verify/SKILL.md) and `scripts/verify-impact.mjs` combine `index_impact` with explicit machine receipts | Does not execute tests; stale, truncated, first-wave or snapshot-mismatched receipts stay unverified |
+| D8 End-to-end evaluation | Pre-registered [protocol](docs/benchmarks/agent-e2e-protocol.zh-CN.md), machine scorer, replayable fixtures and [pilot bridge](docs/benchmarks/run-agent-pilot.mjs) exist | The 60-task blind run has not run; no measured values or success/cost claims; protocol is frozen |
+| D9 Lexical search | `index_search` performs local lexical search (path, symbol, comment and string weights plus related imports) | No vectors or embeddings; scan and source budgets apply; no measured gain |
+| D10 Git co-change | `index_history` offers optional co-change correlation (`base` default `HEAD`, `limit` default 50, max 200) | Correlation, not causality (`causal: false`); merges and commits touching >20 files are excluded; bounded Git output/time |
 
 ## Supported Scope & Boundaries
 
