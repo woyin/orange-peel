@@ -4,15 +4,25 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildIndexGuideline, exportMarkdown, formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
-import { suggestChangeScope } from "./src/change-scope.ts";
+import { queryScope } from "./src/change-scope.ts";
 import { findRouteClients } from "./src/api-clients.ts";
 import { formatFlow, traceFlow } from "./src/flow.ts";
-import { TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
+import { queryImpact } from "./src/agent-impact.ts";
+import { querySearch } from "./src/agent-search.ts";
+import { queryHistory } from "./src/agent-history.ts";
+import { SCOPE_DETAIL_VALUES, TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
 import { cleanLegacyIndex } from "./scripts/clean-legacy-index.mjs";
 
 function toolResult<T>(text: string, details: T) {
   return { content: [{ type: "text" as const, text }], details };
+}
+
+type ContextMode = "off" | "guidance" | "map" | "full";
+
+function contextMode(): ContextMode {
+  const value = process.env.ORANGE_PEEL_CONTEXT?.trim().toLowerCase();
+  return value === "off" || value === "guidance" || value === "map" || value === "full" ? value : "full";
 }
 
 export default function (pi: ExtensionAPI) {
@@ -111,9 +121,10 @@ export default function (pi: ExtensionAPI) {
       offset: Type.Optional(Type.Integer({ minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset })),
       impactOffset: Type.Optional(Type.Integer({ minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." })),
       impactLimit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit })),
+      detail: Type.Optional(Type.Union(SCOPE_DETAIL_VALUES.map(value => Type.Literal(value)), { default: TOOL_DEFAULTS.changeScopeDetail })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
-      const result = await suggestChangeScope(await forCwd(ctx.cwd), params);
+      const result = await queryScope(await forCwd(ctx.cwd), params);
       return toolResult(JSON.stringify(result, null, 2), result);
     },
   });
@@ -173,6 +184,57 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const stats = await (await forCwd(ctx.cwd)).refresh(params.force);
       return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`, stats);
+    },
+  });
+
+  pi.registerTool({
+    name: "index_impact",
+    label: "Test impact",
+    description: TOOL_DESCRIPTIONS.index_impact,
+    parameters: Type.Object({
+      paths: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
+      base: Type.Optional(Type.String()),
+      explain: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.impactExplain })),
+      symbolWave: Type.Optional(Type.Boolean({ default: TOOL_DEFAULTS.impactSymbolWave })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.impactMaxLimit, default: TOOL_DEFAULTS.impactLimit })),
+      testList: Type.Optional(Type.String()),
+      coverageMap: Type.Optional(Type.String()),
+      coverageFunction: Type.Optional(Type.String()),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      // queryImpact refreshes the index itself; refreshing here would scan twice.
+      const result = await queryImpact(await forCwd(ctx.cwd), params);
+      return toolResult(JSON.stringify(result, null, 2), result);
+    },
+  });
+
+  pi.registerTool({
+    name: "index_search",
+    label: "Indexed search",
+    description: TOOL_DESCRIPTIONS.index_search,
+    parameters: Type.Object({
+      query: Type.String(),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.searchMaxLimit, default: TOOL_DEFAULTS.searchLimit })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      const result = await querySearch(await freshIndexer(ctx.cwd), params);
+      return toolResult(JSON.stringify(result, null, 2), result);
+    },
+  });
+
+  pi.registerTool({
+    name: "index_history",
+    label: "File history",
+    description: TOOL_DESCRIPTIONS.index_history,
+    parameters: Type.Object({
+      path: Type.String(),
+      base: Type.Optional(Type.String({ default: TOOL_DEFAULTS.historyBase })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: TOOL_DEFAULTS.historyMaxLimit, default: TOOL_DEFAULTS.historyLimit })),
+    }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      // History reads Git only, so it neither needs nor triggers an index scan.
+      const result = await queryHistory(await forCwd(ctx.cwd), params);
+      return toolResult(JSON.stringify(result, null, 2), result);
     },
   });
 
@@ -272,18 +334,29 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", async (event, ctx) => {
     const sections = event.systemPromptOptions?.sections;
     if (!sections) return;
+    const mode = contextMode();
+    if (mode === "off") {
+      delete sections.project_index;
+      return;
+    }
+    const includeMap = mode === "full" || mode === "map";
+    const includeGuidance = mode === "full" || mode === "guidance";
     try {
-      const indexer = await freshIndexer(ctx.cwd);
+      // Turning the map off must not scan the project; cached index state is enough for guidance.
+      const indexer = includeMap ? await freshIndexer(ctx.cwd) : await forCwd(ctx.cwd);
       const hasFiles = Object.keys(indexer.getCache().files).length > 0;
-      if (hasFiles) {
-        sections.project_index = formatOverview(indexer, 1000);
+      if (includeMap) {
+        if (hasFiles) sections.project_index = formatOverview(indexer, 1000);
+        else delete sections.project_index;
+      } else {
+        delete sections.project_index;
+      }
+      if (includeGuidance && hasFiles) {
         const guideline = buildIndexGuideline(indexer);
         const guidelines = event.systemPromptOptions?.promptGuidelines;
         if (guideline && Array.isArray(guidelines) && !guidelines.includes(guideline)) {
           guidelines.push(guideline);
         }
-      } else {
-        delete sections.project_index;
       }
     } catch {
       // Pi can start the turn without an index.

@@ -5,11 +5,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatDeps, formatFolder, formatOverview, formatRefs, formatRoutes } from "./src/formatter.ts";
 import { analyzeHealth, formatHealth } from "./src/health.ts";
-import { suggestChangeScope } from "./src/change-scope.ts";
+import { queryScope } from "./src/change-scope.ts";
 import { findRouteClients } from "./src/api-clients.ts";
 import { formatFlow, traceFlow } from "./src/flow.ts";
+import { queryImpact } from "./src/agent-impact.ts";
+import { querySearch } from "./src/agent-search.ts";
+import { queryHistory } from "./src/agent-history.ts";
 import { ProjectIndexer } from "./src/indexer.ts";
-import { MCP_SERVER_INSTRUCTIONS, TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
+import { MCP_SERVER_INSTRUCTIONS, SCOPE_DETAIL_VALUES, TOOL_DEFAULTS, TOOL_DESCRIPTIONS } from "./src/tool-specs.ts";
 
 export { MCP_SERVER_INSTRUCTIONS };
 
@@ -106,6 +109,7 @@ const TOOLS = [
         offset: { type: "integer", minimum: 0, default: TOOL_DEFAULTS.changeScopeOffset },
         impactOffset: { type: "integer", minimum: 0, description: "Resume impact and moduleOnly lists at impactNextOffset. Restart if snapshot changes." },
         impactLimit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.changeScopeMaxImpactLimit, default: TOOL_DEFAULTS.changeScopeImpactLimit },
+        detail: { type: "string", enum: [...SCOPE_DETAIL_VALUES], default: TOOL_DEFAULTS.changeScopeDetail },
         cwd: CWD_PROP,
       },
     },
@@ -162,6 +166,54 @@ const TOOLS = [
       type: "object",
       properties: {
         force: { type: "boolean", default: TOOL_DEFAULTS.refreshForce },
+        cwd: CWD_PROP,
+      },
+    },
+  },
+  {
+    name: "index_impact",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_impact,
+    inputSchema: {
+      type: "object",
+      properties: {
+        paths: { type: "array", items: { type: "string" }, minItems: 1 },
+        base: { type: "string" },
+        explain: { type: "boolean", default: TOOL_DEFAULTS.impactExplain },
+        symbolWave: { type: "boolean", default: TOOL_DEFAULTS.impactSymbolWave },
+        limit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.impactMaxLimit, default: TOOL_DEFAULTS.impactLimit },
+        testList: { type: "string" },
+        coverageMap: { type: "string" },
+        coverageFunction: { type: "string" },
+        cwd: CWD_PROP,
+      },
+    },
+  },
+  {
+    name: "index_search",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_search,
+    inputSchema: {
+      type: "object",
+      required: ["query"],
+      properties: {
+        query: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.searchMaxLimit, default: TOOL_DEFAULTS.searchLimit },
+        cwd: CWD_PROP,
+      },
+    },
+  },
+  {
+    name: "index_history",
+    annotations: READ_ONLY,
+    description: TOOL_DESCRIPTIONS.index_history,
+    inputSchema: {
+      type: "object",
+      required: ["path"],
+      properties: {
+        path: { type: "string" },
+        base: { type: "string", default: TOOL_DEFAULTS.historyBase },
+        limit: { type: "integer", minimum: 1, maximum: TOOL_DEFAULTS.historyMaxLimit, default: TOOL_DEFAULTS.historyLimit },
         cwd: CWD_PROP,
       },
     },
@@ -236,6 +288,8 @@ async function routeTool(indexer: ProjectIndexer, name: string, args: ToolArgs):
     }
     case "index_refs":
       return toolResult(formatRefs(await indexer.getReferences(stringArg(args, "path"), stringArg(args, "symbol"), refsArgs(args))));
+    case "index_search":
+      return toolResult(JSON.stringify(await querySearch(indexer, args), null, 2));
     default:
       return toolResult(`Unknown tool: ${name}`, true);
   }
@@ -247,9 +301,17 @@ async function runTool(indexer: ProjectIndexer, name: string, args: ToolArgs): P
     return toolResult(`Indexed ${stats.totalFiles} files (${stats.updated} updated, ${stats.removed} removed) in ${stats.elapsedMs} ms.`);
   }
   if (name === "index_change_scope") {
-    return toolResult(JSON.stringify(await suggestChangeScope(indexer, args), null, 2));
+    return toolResult(JSON.stringify(await queryScope(indexer, args), null, 2));
   }
-  // Route queries and flow tracing refresh the index themselves.
+  if (name === "index_impact") {
+    // queryImpact refreshes the index itself; refreshing here would scan twice.
+    return toolResult(JSON.stringify(await queryImpact(indexer, args), null, 2));
+  }
+  if (name === "index_history") {
+    // History reads Git only, so it neither needs nor triggers an index scan.
+    return toolResult(JSON.stringify(await queryHistory(indexer, args), null, 2));
+  }
+  // Route queries and flow tracing refresh the index themselves; search needs one incremental refresh.
   if (name !== "index_routes" && name !== "index_flow") await indexer.refresh(false);
   return routeTool(indexer, name, args);
 }

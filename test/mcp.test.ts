@@ -51,6 +51,13 @@ test("MCP handler supports initialize, tools/list, and all index tools", async t
   assert.equal(byName.index_refs.inputSchema.properties?.kind?.default, TOOL_DEFAULTS.refsKind);
   assert.equal(byName.index_health.inputSchema.properties?.maxLines?.default, TOOL_DEFAULTS.healthMaxLines);
   assert.equal(byName.index_refresh.inputSchema.properties?.force?.default, TOOL_DEFAULTS.refreshForce);
+  assert.equal(byName.index_change_scope.inputSchema.properties?.detail?.default, TOOL_DEFAULTS.changeScopeDetail);
+  assert.equal(byName.index_impact.inputSchema.properties?.limit?.default, TOOL_DEFAULTS.impactLimit);
+  assert.equal(byName.index_impact.inputSchema.properties?.limit?.maximum, TOOL_DEFAULTS.impactMaxLimit);
+  assert.equal(byName.index_search.inputSchema.properties?.limit?.default, TOOL_DEFAULTS.searchLimit);
+  assert.equal(byName.index_search.inputSchema.properties?.limit?.maximum, TOOL_DEFAULTS.searchMaxLimit);
+  assert.equal(byName.index_history.inputSchema.properties?.limit?.default, TOOL_DEFAULTS.historyLimit);
+  assert.equal(byName.index_history.inputSchema.properties?.limit?.maximum, TOOL_DEFAULTS.historyMaxLimit);
 
   const overview = await handle({
     jsonrpc: "2.0", id: 3, method: "tools/call",

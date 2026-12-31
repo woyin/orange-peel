@@ -9,6 +9,7 @@ for (const file of [
   "src/express-routes", "src/go-routes", "src/nest-routes", "src/route-source",
   "src/react-router-routes", "src/react-router-config", "src/change-scope", "src/change-impact", "src/scope-symbols", "src/affected-tests", "src/symbol-wave", "src/installer",
   "src/impact-evidence", "src/api-clients", "src/symbol-ranges", "src/flow", "src/diff-impact", "src/tool-specs",
+  "src/agent-impact", "src/agent-search", "src/agent-history",
 ]) {
   const source = await readFile(new URL(`${file}.ts`, root), "utf8");
   const output = stripTypeScriptTypes(source).replace(/^(import .* from "\.\.?\/[^"\n]+)\.ts";/gm, '$1.js";');

@@ -47,12 +47,60 @@ try {
   const messages = cli('orange-peel-mcp', [], input).trim().split('\n').map(JSON.parse);
   const reply = id => messages.find(m => m.id === id).result;
   assert.equal(reply(1).serverInfo.version, version);
-  assert.deepEqual(reply(2).tools.map(t => t.name).sort(), ['index_change_scope', 'index_deps', 'index_flow', 'index_folder', 'index_health', 'index_overview', 'index_refresh', 'index_refs', 'index_routes']);
+  assert.deepEqual(reply(2).tools.map(t => t.name).sort(), ['index_change_scope', 'index_deps', 'index_flow', 'index_folder', 'index_health', 'index_history', 'index_impact', 'index_overview', 'index_refresh', 'index_refs', 'index_routes', 'index_search']);
   assert.match(reply(3).content[0].text, /2 files/);
   run('git', ['init', '-q']);
   await writeFile(join(root, '.gitignore'), 'node_modules/\n.pi/\n*.tgz\n');
   run('git', ['add', '-A']);
   run('git', ['-c', 'user.name=Package Test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'baseline']);
+  await writeFile(join(root, 'base.ts'), 'export const base = 2;');
+  run('git', ['add', '-A']);
+  run('git', ['-c', 'user.name=Package Test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'touch base']);
+  await writeFile(join(root, 'extra.test.ts'), 'import "./base.ts";');
+  const mcpCalls = [
+    ['index_search', { query: 'base' }],
+    ['index_search', { query: 'base', limit: 1 }],
+    ['index_impact', { paths: ['base.ts'], explain: true, limit: 1 }],
+    ['index_history', { path: 'base.ts' }],
+    ['index_history', { path: 'base.ts', limit: 1 }],
+    ['index_change_scope', { path: 'base.ts', detail: 'summary' }],
+    ['index_change_scope', { path: 'base.ts', detail: 'standard' }],
+  ];
+  const agentInput = [
+    JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} }),
+    ...mcpCalls.map(([name, args], i) => JSON.stringify({
+      jsonrpc: '2.0', id: i + 1, method: 'tools/call', params: { name, arguments: args },
+    })),
+  ].join('\n') + '\n';
+  const agentMessages = cli('orange-peel-mcp', [], agentInput).trim().split('\n').map(JSON.parse);
+  const agentText = id => agentMessages.find(m => m.id === id).result.content[0].text;
+  const searchAll = JSON.parse(agentText(1));
+  const searchPage = JSON.parse(agentText(2));
+  assert.ok(searchAll.totalMatches >= 2);
+  assert.equal(searchPage.results.length, 1);
+  assert.equal(searchPage.matchesTruncated, true);
+  const impact = JSON.parse(agentText(3));
+  assert.equal(impact.mode, 'paths');
+  assert.equal(impact.limit, 1);
+  assert.equal(impact.affectedTests.length, 1);
+  assert.equal(impact.counts.affectedTests, 2);
+  assert.equal(impact.truncated, true);
+  const historyAll = JSON.parse(agentText(4));
+  const historyPage = JSON.parse(agentText(5));
+  assert.equal(historyAll.commitCount, 2);
+  assert.equal(historyAll.truncated, false);
+  assert.ok(historyAll.coChanges.some(row => row.path === 'demo.test.ts'));
+  assert.equal(historyPage.commitCount, 1);
+  assert.equal(historyPage.truncated, true);
+  const scopeSummary = JSON.parse(agentText(6));
+  const scopeStandard = JSON.parse(agentText(7));
+  assert.equal(scopeSummary.detail, 'summary');
+  assert.equal(scopeStandard.detail, 'standard');
+  assert.equal(scopeSummary.status, 'matched');
+  assert.equal(scopeStandard.status, 'matched');
+  assert.equal(scopeSummary.candidates.items[0].evidence, undefined);
+  assert.ok(Array.isArray(scopeStandard.candidates.items[0].evidence));
+  await rm(join(root, 'extra.test.ts'));
   await rm(join(root, 'base.ts'));
   const report = JSON.parse(cli(scope, ['impact', '--baseline', '--explain', '-j']));
   assert.deepEqual(report.baseline.evidence.paths[0].chain, ['demo.test.ts', 'base.ts']);
