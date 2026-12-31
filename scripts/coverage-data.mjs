@@ -35,19 +35,22 @@ export async function coveredFiles(dir) {
 
 export const manifests = ['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'tsconfig.json'];
 
-export function checkPath(file) {
+export function checkPath(file, root = process.cwd()) {
+  if (typeof root !== 'string' || !path.isAbsolute(root)) {
+    throw new Error(`Expected an absolute coverage root: ${root}`);
+  }
   if (typeof file !== 'string' || /[:\\\0]/.test(file) || file.split('/').some(p => !p || p === '..' || p === '.')) {
     throw new Error(`Expected a repository-relative path: ${file}`);
   }
   return file;
 }
 
-export async function digest(file) {
-  checkPath(file);
+export async function digest(file, root = process.cwd()) {
+  checkPath(file, root);
   try {
-    const root = await realpath(process.cwd());
-    const full = await realpath(file);
-    const expected = path.resolve(root, file);
+    const realRoot = await realpath(root);
+    const expected = path.resolve(realRoot, file);
+    const full = await realpath(expected);
     if (full !== expected) throw new Error(`Coverage path must not traverse symlinks: ${file}`);
     return createHash('sha256').update(await readFile(full)).digest('hex');
   } catch (error) {

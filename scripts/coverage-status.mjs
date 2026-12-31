@@ -18,7 +18,7 @@ function fileMap(entries, hashes) {
   return map;
 }
 
-export async function loadSnapshot(snapshot, tests, inputs, indexed) {
+export async function loadSnapshot(snapshot, tests, inputs, indexed, root = process.cwd()) {
   const { hashes, entries, node } = snapshot;
   if (!record(hashes) || !record(entries) || !manifests.every(file => Object.hasOwn(hashes, file))) {
     throw new Error('Incomplete coverage snapshot');
@@ -32,11 +32,11 @@ export async function loadSnapshot(snapshot, tests, inputs, indexed) {
   if (node !== process.versions.node) stale.push('node-version');
   if (Object.keys(map).length !== tests.size || [...tests].some(test => !Object.hasOwn(map, test))) stale.push('test-list');
   for (const [file, hash] of Object.entries(hashes)) {
-    checkPath(file);
+    checkPath(file, root);
     if (hash !== null && !/^[a-f0-9]{64}$/.test(hash)) throw new Error(`Invalid coverage digest: ${file}`);
     // Baseline evidence is meant to rank changes in the requested production files.
     if (inputs.includes(file) && !tests.has(file) && !manifests.includes(file)) continue;
-    if (await digest(file) !== hash) stale.push(file);
+    if (await digest(file, root) !== hash) stale.push(file);
   }
   return { map, entries, stale };
 }

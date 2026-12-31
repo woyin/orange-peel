@@ -237,6 +237,55 @@ test("base mode reuses the dual Git snapshot for untracked, deleted, and renamed
   assert.equal(limited.worktree.changedFiles.length > 1, true);
 });
 
+test("concurrent selections across roots stay isolated from the process working directory", async t => {
+  const shared = {
+    "src/a.ts": "export function fnA() { return 1; }\n",
+    "src/u.ts": "export function fnU() { return 2; }\n",
+    "test/a.test.ts": 'import { fnA } from "../src/a";\nvoid fnA();\n',
+    "test/u.test.ts": 'import { fnU } from "../src/u";\nvoid fnU();\n',
+  };
+  const one = await fixture(t, {
+    ...shared,
+    "list.json": JSON.stringify(["test/a.test.ts"]),
+    "map.json": JSON.stringify({ "test/a.test.ts": ["src/a.ts"] }),
+  });
+  const two = await fixture(t, {
+    ...shared,
+    "list.json": JSON.stringify(["test/u.test.ts"]),
+    "map.json": JSON.stringify({ "test/u.test.ts": ["src/u.ts"] }),
+  });
+  const before = process.cwd();
+  const tasks = [
+    { tag: "one", indexer: one.indexer, input: "src/a.ts", runnable: ["test/a.test.ts"], hits: ["test/a.test.ts"] },
+    { tag: "two", indexer: two.indexer, input: "src/u.ts", runnable: ["test/u.test.ts"], hits: ["test/u.test.ts"] },
+  ];
+  const plain = await Promise.all(tasks.flatMap(task => [0, 1].map(async () => ({
+    task,
+    result: await queryImpact(task.indexer, { paths: [task.input], testList: "list.json", coverageMap: "map.json" }),
+  }))));
+  for (const { task, result } of plain) {
+    assert.deepEqual(result.runnableTests, task.runnable, task.tag);
+    assert.deepEqual(result.coverageHits, task.hits, task.tag);
+  }
+
+  await writeSnapshot(one.root, one.indexer, { "test/a.test.ts": { "src/a.ts": ["fnA"], "test/a.test.ts": [] } });
+  await writeSnapshot(two.root, two.indexer, { "test/u.test.ts": { "src/u.ts": ["fnU"], "test/u.test.ts": [] } });
+  const snapped = await Promise.all(tasks.flatMap(task => [0, 1].map(async () => ({
+    task,
+    result: await queryImpact(task.indexer, {
+      paths: [task.input], testList: "list.json", coverageMap: "map.json",
+      coverageFunction: task.tag === "one" ? "fnA" : "fnU",
+    }),
+  }))));
+  for (const { task, result } of snapped) {
+    assert.equal(result.coverageStatus, "fresh", task.tag);
+    assert.deepEqual(result.coverageDrift, undefined, task.tag);
+    assert.deepEqual(result.runnableTests, task.runnable, task.tag);
+    assert.deepEqual(result.functionHits, task.runnable, task.tag);
+  }
+  assert.equal(process.cwd(), before, "selection must not change the process working directory");
+});
+
 test("input and manifest boundaries are validated without reading outside files", async t => {
   const { root, indexer, write } = await fixture(t, barrelFiles);
   await assert.rejects(() => queryImpact(indexer, {}), /Provide either paths or base/);

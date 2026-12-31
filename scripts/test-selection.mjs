@@ -1,5 +1,6 @@
 import { loadSnapshot } from "./coverage-status.mjs";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 
 function indexedPath(input, files) {
   if (typeof input !== "string") throw new Error("Expected a repository-relative path string");
@@ -8,7 +9,7 @@ function indexedPath(input, files) {
   return file;
 }
 
-async function addCoverage(result, tests, file, name, indexed) {
+async function addCoverage(result, tests, file, name, indexed, root) {
   const data = JSON.parse(await readFile(file, "utf8"));
   const versioned = data?.format === "orange-peel-v1";
   if (name && !versioned) throw new Error("--coverage-function requires a refreshed V8 snapshot");
@@ -16,7 +17,7 @@ async function addCoverage(result, tests, file, name, indexed) {
   let entries = null;
   result.coverageStatus = "unverified";
   if (versioned) {
-    const snapshot = await loadSnapshot(data, tests, result.inputFiles, indexed);
+    const snapshot = await loadSnapshot(data, tests, result.inputFiles, indexed, root);
     if (snapshot.stale.length) {
       result.coverageStatus = "stale";
       result.coverageDrift = snapshot.stale;
@@ -61,7 +62,8 @@ export async function addTestSelection(result, values, indexer) {
   if (coverage !== undefined && list === undefined) throw new Error("--coverage-map requires --test-list");
   if (list === undefined) return;
   if (!values.json) throw new Error("--test-list requires --json");
-  const paths = JSON.parse(await readFile(list, "utf8"));
+  const root = path.resolve(indexer.root);
+  const paths = JSON.parse(await readFile(path.resolve(root, list), "utf8"));
   if (!Array.isArray(paths) || !paths.length) throw new Error("--test-list requires a non-empty JSON array");
   const { files } = indexer.getCache();
   const tests = new Set(paths.map(file => indexedPath(file, files)));
@@ -71,5 +73,5 @@ export async function addTestSelection(result, values, indexer) {
   for (const { path } of result.affectedTests) {
     (tests.has(path) ? result.runnableTests : result.unlistedCandidates).push(path);
   }
-  if (coverage !== undefined) await addCoverage(result, tests, coverage, name, files);
+  if (coverage !== undefined) await addCoverage(result, tests, path.resolve(root, coverage), name, files, root);
 }

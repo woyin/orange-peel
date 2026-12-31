@@ -156,31 +156,20 @@ function parseArgs(args: Record<string, unknown>) {
   return { paths, base, explain, symbolWave, limit, testList, coverageMap, coverageFunction };
 }
 
-let selectionQueue: Promise<void> = Promise.resolve();
-
+// Manifest paths resolve against indexer.root inside addTestSelection; selection never touches the
+// process-wide working directory, so concurrent requests for different roots stay independent.
 async function applySelection(
   indexer: ProjectIndexer,
   result: AffectedTestsResult,
   selection: { testList: string; coverageMap?: string; coverageFunction?: string },
 ): Promise<void> {
   const { addTestSelection } = await loadScript("test-selection.mjs") as { addTestSelection: AddTestSelection };
-  const previous = process.cwd();
-  let release!: () => void;
-  const turn = selectionQueue;
-  selectionQueue = new Promise<void>(resolve => { release = resolve; });
-  await turn;
-  try {
-    if (path.resolve(previous) !== path.resolve(indexer.root)) process.chdir(indexer.root);
-    await addTestSelection(result, {
-      "test-list": selection.testList,
-      ...(selection.coverageMap !== undefined ? { "coverage-map": selection.coverageMap } : {}),
-      ...(selection.coverageFunction !== undefined ? { "coverage-function": selection.coverageFunction } : {}),
-      json: true,
-    }, indexer);
-  } finally {
-    if (path.resolve(process.cwd()) !== path.resolve(previous)) process.chdir(previous);
-    release();
-  }
+  await addTestSelection(result, {
+    "test-list": selection.testList,
+    ...(selection.coverageMap !== undefined ? { "coverage-map": selection.coverageMap } : {}),
+    ...(selection.coverageFunction !== undefined ? { "coverage-function": selection.coverageFunction } : {}),
+    json: true,
+  }, indexer);
 }
 
 function page<T>(
