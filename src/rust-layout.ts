@@ -27,6 +27,61 @@ function rustTokens(source: string): string[] {
   return tokens;
 }
 
+const inlineTestAttributes = new Set(["test", "rstest", "test_case", "wasm_bindgen_test"]);
+
+function isTestAttribute(tokens: string[], start: number, end: number, depth = 0): boolean {
+  if (depth > 8) return false;
+  let index = start;
+  if (tokens[index] === "::") index++;
+  const parts: string[] = [];
+  while (identifier.test(tokens[index] ?? "")) {
+    parts.push(tokens[index++]);
+    if (tokens[index] !== "::") break;
+    index++;
+  }
+  if (!parts.length) return false;
+  if (inlineTestAttributes.has(parts.at(-1)!)) return true;
+  if (parts.length !== 1 || parts[0] !== "cfg_attr" || tokens[index] !== "(") return false;
+  let close = index + 1;
+  let nesting = 1;
+  for (; close < end; close++) {
+    if (tokens[close] === "(") nesting++;
+    else if (tokens[close] === ")" && --nesting === 0) break;
+  }
+  if (close >= end) return false;
+  const args: Array<[number, number]> = [];
+  let argumentStart = index + 1;
+  let level = 0;
+  for (let cursor = index + 1; cursor < close; cursor++) {
+    const token = tokens[cursor];
+    if (token === "(" || token === "[" || token === "{") level++;
+    else if (token === ")" || token === "]" || token === "}") level--;
+    else if (token === "," && level === 0) {
+      args.push([argumentStart, cursor]);
+      argumentStart = cursor + 1;
+    }
+  }
+  args.push([argumentStart, close]);
+  return args.slice(1).some(([from, to]) => isTestAttribute(tokens, from, to, depth + 1));
+}
+
+export function hasRustInlineTests(source: string): boolean {
+  const tokens = rustTokens(source);
+  for (let index = 0; index < tokens.length; index++) {
+    if (tokens[index] !== "#" || tokens[index + 1] !== "[") continue;
+    let depth = 1;
+    let end = index + 2;
+    for (; end < tokens.length && depth > 0; end++) {
+      if (tokens[end] === "[") depth++;
+      else if (tokens[end] === "]") depth--;
+    }
+    if (depth !== 0) continue;
+    if (isTestAttribute(tokens, index + 2, end - 1)) return true;
+    index = end - 1;
+  }
+  return false;
+}
+
 function expandUse(tokens: string[], start: number): string[] {
   const imports: string[] = [];
   let index = start;
