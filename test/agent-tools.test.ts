@@ -297,6 +297,35 @@ test("index_impact, index_search, index_history page results and refresh once in
     () => mcpCall("index_change_scope", { path: "src/a.ts", symbol: "helper" }));
 });
 
+test("Pi shows bounded production declarations only for eligible lookups", async t => {
+  const root = await temporary(t, "orange-decl-map-");
+  await put(root, "src/foo.ts", "/*\nconst fake = 0\n*/\nexport const realValue = 1\n");
+  await put(root, "src/foo.test.ts", "const testOnly = 1\n");
+  await put(root, "src/types.d.ts", "export class Types {}\n");
+  const ext = loadExtension();
+  const ctx = ext.ctx(root);
+  const saved = process.env.ORANGE_PEEL_CONTEXT;
+  t.after(() => {
+    if (saved === undefined) delete process.env.ORANGE_PEEL_CONTEXT;
+    else process.env.ORANGE_PEEL_CONTEXT = saved;
+  });
+  process.env.ORANGE_PEEL_CONTEXT = "full";
+  await ext.emit("session_start", {}, ctx);
+  async function run(prompt: string) {
+    const sections: Record<string, string> = {};
+    await ext.emit("before_agent_start", { prompt, systemPromptOptions: { sections } }, ctx);
+    return sections.project_index;
+  }
+  const map = await run("定位返回真实值的常量声明");
+  assert.match(map, /src\/foo\.ts realValue:4/);
+  assert.doesNotMatch(map, /fake|testOnly|Types/);
+  for (const prompt of ["修改文件", "定位 realValue", "locate some_name", "where is \u0060foo\u0060 defined?"]) {
+    assert.match(await run(prompt), /^Project index/);
+  }
+  await put(root, "src/big.ts", "x".repeat(270000));
+  assert.match(await run("定位常量声明"), /^Project index/);
+});
+
 test("Pi before_agent_start honors ORANGE_PEEL_CONTEXT modes and skips map-off refreshes", async t => {
   const root = await temporary(t, "orange-agent-tools-context-");
   for (let i = 0; i < 5; i++) {

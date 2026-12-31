@@ -77,6 +77,23 @@ function isQuoteStart(source: string, i: number, language: string): boolean {
   return !(char === "'" && isDigitSeparator(source, i));
 }
 
+// Only recognize expression starts where a division operator would be invalid.
+function jsRegexEnd(source: string, start: number): number {
+  let prev = start - 1;
+  while (prev >= 0 && /\s/.test(source[prev])) prev--;
+  if (prev >= 0 && !"(=,:![{;?".includes(source[prev])) return start;
+  let inClass = false;
+  for (let i = start + 1; i < source.length; i++) {
+    const char = source[i];
+    if (char === "\n" || char === "\r") break;
+    if (char === "\\") i++;
+    else if (char === "[") inClass = true;
+    else if (char === "]") inClass = false;
+    else if (char === "/" && !inClass) return i + 1;
+  }
+  return start;
+}
+
 export function stripComments(source: string, language: string) {
   const nestedBlocks = ["Rust", "Kotlin", "Swift"].includes(language);
   const literals = new Uint8Array(source.length);
@@ -91,6 +108,14 @@ export function stripComments(source: string, language: string) {
       cursor = comment.end;
       i = comment.end;
       continue;
+    }
+    if (source[i] === "/" && (language === "JavaScript" || language === "TypeScript")) {
+      const end = jsRegexEnd(source, i);
+      if (end > i) {
+        literals.fill(1, i, end);
+        i = end;
+        continue;
+      }
     }
     if (isQuoteStart(source, i, language)) {
       const start = i;
