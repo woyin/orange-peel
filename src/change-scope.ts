@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import nodePath from "node:path";
 import type { FileEntry } from "./types.ts";
@@ -28,11 +29,15 @@ function positiveInteger(value: unknown, fallback: number, message: string): num
   return resolved;
 }
 
+function nonNegativeInteger(value: unknown, fallback: number, message: string): number {
+  const resolved = value ?? fallback;
+  if (typeof resolved !== "number" || !Number.isSafeInteger(resolved) || resolved < 0) throw new Error(message);
+  return resolved;
+}
+
 function scopeQuery(args: Record<string, unknown>, fields: ReturnType<typeof validateScopeArgs>) {
-  const offset = args.offset ?? 0;
-  if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new Error("offset must be a non-negative integer");
-  }
+  const offset = nonNegativeInteger(args.offset, 0, "offset must be a non-negative integer");
+  const impactOffset = nonNegativeInteger(args.impactOffset, 0, "impactOffset must be a non-negative integer");
   const impactLimit = Math.min(positiveInteger(args.impactLimit, 20, "impactLimit must be a positive integer"), 200);
   const { path, symbol, route, method } = fields;
   return {
@@ -41,6 +46,8 @@ function scopeQuery(args: Record<string, unknown>, fields: ReturnType<typeof val
     route: typeof route === "string" ? route : undefined,
     method: typeof method === "string" ? method : undefined,
     offset,
+    impactOffset,
+    impactOffsetExplicit: args.impactOffset !== undefined,
     impactLimit,
   };
 }
@@ -86,6 +93,25 @@ function unreadableFile(error: unknown, root: string, files: Record<string, File
   if (!path) return;
   const relative = nodePath.relative(root, path).split(nodePath.sep).join("/");
   if (Object.hasOwn(files, relative)) return relative;
+}
+
+// Keyed by the files snapshot object so unchanged index objects reuse the hash.
+const snapshotCache = new WeakMap<Record<string, FileEntry>, string>();
+
+function indexSnapshot(files: Record<string, FileEntry>): string {
+  const cached = snapshotCache.get(files);
+  if (cached) return cached;
+  const hash = createHash("sha256");
+  for (const path of Object.keys(files).sort()) {
+    const entry = files[path];
+    hash.update(path).update("\0")
+      .update(String(entry.mtimeMs)).update("\0")
+      .update(String(entry.ctimeMs ?? "")).update("\0")
+      .update(String(entry.size)).update("\n");
+  }
+  const token = hash.digest("hex").slice(0, 16);
+  snapshotCache.set(files, token);
+  return token;
 }
 
 type ScopeSelector = ReturnType<typeof scopeSymbolSelector>;
@@ -166,9 +192,10 @@ async function scopeRouteFiles(indexer: ProjectIndexer, route: string | undefine
 }
 
 async function extractScope(indexer: ProjectIndexer, query: {
-  target?: string; symbol?: string; route?: string; method?: string; offset: number; impactLimit: number;
+  target?: string; symbol?: string; route?: string; method?: string;
+  offset: number; impactOffset: number; impactOffsetExplicit: boolean; impactLimit: number;
 }, previouslyDrifted: string[]) {
-  const { target, symbol, route, method, offset, impactLimit } = query;
+  const { target, symbol, route, method, offset, impactOffset, impactOffsetExplicit, impactLimit } = query;
   const unreadable = new Set<string>();
   const routeFiles = await scopeRouteFiles(indexer, route, method, unreadable);
   const files = indexer.getCache().files;
@@ -205,6 +232,20 @@ async function extractScope(indexer: ProjectIndexer, query: {
   const total = matches.length === 1 ? verification.length : matches.length;
   const nextOffset = offset + limit;
   const status = matches.length === 1 ? "matched" : matches.length > 1 ? "ambiguous" : target && eligible.length ? "path-only" : "unresolved";
+  const impact = matches.length === 1
+    ? analyzeChangeImpact(indexer, matches[0], impactLimit, impactOffset)
+    : undefined;
+  const impactEnd = impactOffset + impactLimit;
+  const impactTruncated = impact ? {
+    directProduction: impact.directProductionCount > impactEnd,
+    transitiveProduction: impact.transitiveProductionCount > impactEnd,
+    affectedFolders: impact.affectedFolderCount > impactEnd,
+    impactedTests: impact.impactedTestCount > impactEnd,
+    moduleOnly: moduleOnly.length > impactEnd,
+  } : undefined;
+  const hasMoreImpact = impactTruncated !== undefined && Object.values(impactTruncated).some(Boolean);
+  const impactPaged = impact !== undefined && (impactOffset > 0 || impactOffsetExplicit || hasMoreImpact);
+  const legacyPaged = offset > 0 || nextOffset < total;
   const result = {
     status,
     candidateCount: matches.length,
@@ -212,9 +253,15 @@ async function extractScope(indexer: ProjectIndexer, query: {
     importerCount,
     verifyCount: verification.length,
     verify: verification.slice(offset, nextOffset).map(file => ({ path: file, evidence: verify.get(file)! })),
-    ...(moduleOnly.length ? { moduleOnlyCount: moduleOnly.length, moduleOnly: moduleOnly.slice(0, limit) } : {}),
-    ...(matches.length === 1 ? { impact: analyzeChangeImpact(indexer, matches[0], impactLimit) } : {}),
+    ...(moduleOnly.length ? {
+      moduleOnlyCount: moduleOnly.length,
+      moduleOnly: moduleOnly.slice(impactOffset, impactEnd),
+    } : {}),
+    ...(impact ? { impact } : {}),
     ...(nextOffset < total ? { nextOffset } : {}),
+    ...(hasMoreImpact ? { impactNextOffset: impactEnd } : {}),
+    ...(impactPaged ? { impactTruncated } : {}),
+    ...(impactPaged || legacyPaged ? { snapshot: indexSnapshot(files) } : {}),
   };
   const checked = [...new Set([...candidates.map(candidate => candidate.path), ...verification, ...previouslyDrifted])];
   const drifted = await detectDriftedFiles(indexer.root, files, checked);

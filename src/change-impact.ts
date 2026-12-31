@@ -167,13 +167,15 @@ export function shortestImpactPath(
   return graph.shortestPath(from, to, options);
 }
 
-export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string, limit = 20): ChangeImpact {
-  return analyzeImpactWithGraph(createImpactGraph(indexer), targetPath, limit);
+export function analyzeChangeImpact(indexer: ProjectIndexer, targetPath: string, limit = 20, offset = 0): ChangeImpact {
+  return analyzeImpactWithGraph(createImpactGraph(indexer), targetPath, limit, offset);
 }
 
 /** Analyzes one target against an already-built graph, without redoing reverse edges or SCC. */
-export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, limit = 20): ChangeImpact {
+export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, limit = 20, offset = 0): ChangeImpact {
   const { files, reverse, cyclicFiles, cyclicFolders } = graph;
+  const start = Math.max(0, offset);
+  const end = start + limit;
   const target = files[targetPath];
   const productionHops = new Map<string, number>();
   const impactedTests = new Map<string, number>();
@@ -221,13 +223,13 @@ export function analyzeImpactWithGraph(graph: ImpactGraph, targetPath: string, l
 
   return {
     directProductionCount: directProd.length,
-    directProduction: directProd.slice(0, limit),
+    directProduction: directProd.slice(start, end),
     transitiveProductionCount: transitiveProd.length,
-    transitiveProduction: transitiveProd.slice(0, limit),
+    transitiveProduction: transitiveProd.slice(start, end),
     affectedFolderCount: affectedFolders.length,
-    affectedFolders: affectedFolders.slice(0, limit),
+    affectedFolders: affectedFolders.slice(start, end),
     impactedTestCount: tests.length,
-    impactedTests: tests.slice(0, limit),
+    impactedTests: tests.slice(start, end),
     risk: { inFileCycle, touchesFileCycle, inFolderCycle, touchesFolderCycle, maxHop },
   };
 }
