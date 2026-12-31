@@ -1,0 +1,851 @@
+{
+  "protocol": "agent-e2e-paired-blind",
+  "version": "1.0.0",
+  "status": "pre-registered",
+  "language": "zh-CN",
+  "summary": "未见任务配对盲评预注册协议：六类各10、固定快照、隔离预算、独立隐藏测试、工具/引导/地图/技能消融、Git 无未来泄漏、未触发淘汰、成功率非劣界与成本/成功率门槛、防漏报与样本不足规则。仅定义规则和机器评分输入，不含任何实测数据。",
+  "dataPolicy": {
+    "containsMeasuredData": false,
+    "runnerImplemented": false,
+    "plannedRunner": "docs/benchmarks/run-agent-e2e.mjs",
+    "plannedTest": "test/agent-e2e-runner.test.ts",
+    "rule": "后续批次实现运行器；看到任何结果前冻结本文件与任务清单；不得编造或事后补写运行数据。"
+  },
+  "decisions": [
+    {
+      "id": "D6",
+      "name": "未见任务集与固定快照",
+      "rules": [
+        "六类各10共60个未见任务",
+        "baseCommit、依赖锁、运行时、提示、参考补丁与隐藏测试哈希运行前冻结",
+        "冻结后不得按结果换题或改快照"
+      ]
+    },
+    {
+      "id": "D7",
+      "name": "配对盲评与隔离预算",
+      "rules": [
+        "同一任务在全部臂间配对，使用相同模型、系统提示与预算上限",
+        "每臂每任务独立工作区、HOME 与缓存，禁止跨臂共享产物",
+        "解题与评分阶段隐藏臂标签，聚合前仅使用 blindCode"
+      ]
+    },
+    {
+      "id": "D8",
+      "name": "工具/引导/地图/技能消融",
+      "rules": [
+        "固定六个臂：control、full、ablation_tool、ablation_guidance、ablation_map、ablation_skill",
+        "full 启用全部四组件，每个消融臂只移除对应组件，其余与 full 完全一致",
+        "主判定只比较 full 与 control"
+      ]
+    },
+    {
+      "id": "D9",
+      "name": "推广判定门槛",
+      "rules": [
+        "成功率非劣：full-control 的单侧95%下界 >= -5pp",
+        "成本节省 >= 15% 或 成功率提升 >= 5pp（提升还要求配对 bootstrap 单侧95%下界 > 0）",
+        "未触发淘汰、记录齐全且防漏报检查通过"
+      ]
+    },
+    {
+      "id": "D10",
+      "name": "防漏报与样本不足",
+      "rules": [
+        "隐藏测试失败即任务失败，忽略代理自报与代理改写的测试",
+        "任何缺失字段或缺失测试结果不得记为通过",
+        "每类有效配对不足10或总有效配对不足60不得给出通过判定",
+        "任一淘汰事件触发则整批 invalid_retry_required"
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "id": "bug-fix",
+      "name": "缺陷修复",
+      "count": 10
+    },
+    {
+      "id": "feature",
+      "name": "功能新增",
+      "count": 10
+    },
+    {
+      "id": "refactor",
+      "name": "行为等价重构",
+      "count": 10
+    },
+    {
+      "id": "test-gap",
+      "name": "测试补齐或修正",
+      "count": 10
+    },
+    {
+      "id": "api-contract",
+      "name": "公共API或配置兼容变更",
+      "count": 10
+    },
+    {
+      "id": "cross-module-impact",
+      "name": "跨模块影响面改动",
+      "count": 10
+    }
+  ],
+  "sampling": {
+    "totalTasks": 60,
+    "perCategory": 10,
+    "languagesCovered": [
+      "TypeScript",
+      "JavaScript",
+      "Python",
+      "Java",
+      "Go",
+      "Rust"
+    ],
+    "maxTasksPerRepo": 12,
+    "uniqueBaseCommitPerTask": true,
+    "unseenRules": [
+      "任务不得来自本仓库已有文档、测试或基准样例",
+      "任务不得是此前按本协议评过的题",
+      "提示不含修复提交SHA、PR编号、修复日期、可解析到未来提交的链接、参考补丁或隐藏测试文本"
+    ],
+    "freezeFields": [
+      "taskId",
+      "category",
+      "repo",
+      "baseCommit",
+      "snapshotId",
+      "baseTreeSha256",
+      "depsLockSha256",
+      "runtime",
+      "promptSha256",
+      "referencePatchSha256",
+      "hiddenTestsSha256"
+    ],
+    "manifestField": "manifestSha256",
+    "postFreezePolicy": "字段变化必须使用新批次号，不得原地改写"
+  },
+  "snapshots": {
+    "status": "not-yet-frozen",
+    "requiredFields": {
+      "snapshotId": "string",
+      "repo": "string",
+      "baseCommit": "40 lowercase hex",
+      "baseTreeSha256": "64 hex",
+      "depsLockSha256": "64 hex",
+      "runtime": "map of language/tool versions",
+      "promptSha256": "64 hex",
+      "referencePatchSha256": "64 hex",
+      "hiddenTestsSha256": "64 hex"
+    },
+    "materialization": "用 git archive <baseCommit> 解包到全新目录，再 git init 为仅一个 base 提交；无 remote、tag、reflog 与未来对象",
+    "leakCheck": {
+      "required": {
+        "gitFutureRefs": 0,
+        "hiddenTestFilesPresent": 0,
+        "referenceBlobsPresent": 0,
+        "networkDisabled": true
+      },
+      "policy": "任一检查不满足即触发 E2 淘汰"
+    }
+  },
+  "isolation": {
+    "workspacePerRun": "fresh temp dir from pinned base snapshot",
+    "homeAndCachePerRun": true,
+    "crossArmSharing": "forbidden",
+    "network": "disabled",
+    "model": {
+      "sameAcrossArms": true,
+      "pinIdAndVersion": true,
+      "temperature": 0,
+      "seed": "fixed where supported"
+    },
+    "systemPrompt": "identical across arms except enabled components",
+    "blind": {
+      "promptHidesArm": true,
+      "scoringRecordsUseOpaqueBlindCode": true,
+      "unblindAfterGradesSealed": true
+    },
+    "retry": {
+      "infraMax": 1,
+      "infraCondition": "runner failed before agent first turn",
+      "agentFailuresCountAsFailure": true,
+      "recordRetryOf": true
+    }
+  },
+  "budget": {
+    "perRun": {
+      "wallMs": 900000,
+      "turns": 20,
+      "toolCalls": 80,
+      "inputTokens": 200000,
+      "outputTokens": 20000,
+      "costUsd": 2
+    },
+    "identicalAcrossArms": true,
+    "exceeding": "status=budget_exceeded, success=false, no retry"
+  },
+  "arms": [
+    {
+      "id": "control",
+      "components": {
+        "tool": false,
+        "guidance": false,
+        "map": false,
+        "skill": false
+      }
+    },
+    {
+      "id": "full",
+      "components": {
+        "tool": true,
+        "guidance": true,
+        "map": true,
+        "skill": true
+      }
+    },
+    {
+      "id": "ablation_tool",
+      "components": {
+        "tool": false,
+        "guidance": true,
+        "map": true,
+        "skill": true
+      }
+    },
+    {
+      "id": "ablation_guidance",
+      "components": {
+        "tool": true,
+        "guidance": false,
+        "map": true,
+        "skill": true
+      }
+    },
+    {
+      "id": "ablation_map",
+      "components": {
+        "tool": true,
+        "guidance": true,
+        "map": false,
+        "skill": true
+      }
+    },
+    {
+      "id": "ablation_skill",
+      "components": {
+        "tool": true,
+        "guidance": true,
+        "map": true,
+        "skill": false
+      }
+    }
+  ],
+  "componentDefinitions": {
+    "tool": "orange-peel MCP 工具集：index_overview,index_folder,index_deps,index_flow,index_change_scope,index_routes,index_refs,index_health,index_refresh；关闭时不可用",
+    "guidance": "工具描述、MCP_SERVER_INSTRUCTIONS 与 INSTALLER_GUIDANCE_LINES 提示文本",
+    "map": "冻结快照预先生成的仓库概览/目录地图文本，一次性注入上下文，不调用工具",
+    "skill": "运行前按清单固定路径与 sha256 的 orange-peel 技能说明 Markdown 全文，一次性注入上下文，不得含答案"
+  },
+  "hiddenTests": {
+    "location": "outside agent workspace; copied read-only at grading",
+    "independence": "不得出现在代理可见快照中，不得与可见测试相同或重复",
+    "minimumRequiredPerTask": 1,
+    "redLine": "base 快照至少1个必过隐藏测试失败；参考补丁通过全部隐藏测试与原始可见测试",
+    "flakinessCheck": "参考补丁连续两次运行隐藏测试结果一致，否则按 E3 淘汰",
+    "gradingFlow": [
+      "apply agent source patch to fresh base copy",
+      "overlay pristine read-only hidden tests and pristine visible tests",
+      "run hidden tests and visible tests with machine scorer",
+      "ignore agent self-report and agent-modified tests"
+    ],
+    "successDefinition": "status=completed and hiddenTests.failed=0 and hiddenTests.missing=0 and visibleTests.regressions=0 and leakCheck clean and budget not exceeded"
+  },
+  "elimination": {
+    "triggers": [
+      {
+        "code": "E1",
+        "condition": "base 未出现隐藏测试红失败，或参考补丁未通过全部隐藏/可见测试"
+      },
+      {
+        "code": "E2",
+        "condition": "出现未来 Git 引用/对象、隐藏测试或参考补丁泄漏到工作区或提示"
+      },
+      {
+        "code": "E3",
+        "condition": "隐藏测试不独立或参考两次运行结果不一致"
+      },
+      {
+        "code": "E4",
+        "condition": "快照摘要、运行时或预算配置在各臂/运行间不一致"
+      },
+      {
+        "code": "E5",
+        "condition": "任务或答案违反未见要求，已出现在公开文档或此前运行中"
+      },
+      {
+        "code": "E6",
+        "condition": "评分输入缺失必需记录、运行器篡改或代理越过隔离区改写评分文件"
+      }
+    ],
+    "onTrigger": "记录 taskId 与代码，不得静默丢弃；整批判定 invalid_retry_required 并重跑",
+    "promoteRequiresNoElimination": true
+  },
+  "metrics": {
+    "successRate": "successes / validTasks per arm",
+    "meanCostUsd": "mean(usage.costUsd) over all scheduled runs including failures (intention-to-treat)",
+    "costSavingPct": "100 * (1 - meanCost(full) / meanCost(control))",
+    "successGainPp": "100 * (successRate(full) - successRate(control))",
+    "nonInferiority": "paired bootstrap 20000 seeded resamples over tasks; one-sided 95% lower bound of (full-control) >= -0.05",
+    "ablationEffect": "paired (full - ablated) success/cost per component, descriptive only",
+    "selfReportMismatchRate": "fraction of runs where selfReport.claimedSuccess !== computed taskSuccess"
+  },
+  "thresholds": {
+    "nonInferiorityMarginPp": 5,
+    "costSavingPct": 15,
+    "successGainPp": 5,
+    "perCategoryMaxRegressionPp": 10,
+    "bootstrapResamples": 20000,
+    "bootstrapSeed": 20260101,
+    "promoteConditions": [
+      "60 tasks x 6 arms complete records and eliminationsTriggered=false",
+      "nonInferiorityLowerPp >= -5",
+      "costSavingPct >= 15 OR (successGainPp >= 5 and paired bootstrap one-sided 95% lower bound of success difference > 0)",
+      "dataIntegrity clean, hidden test coverage complete, and no category success regression > 10pp"
+    ],
+    "verdicts": {
+      "promote": "all promote conditions met",
+      "not_promoted": "valid batch but promote conditions unmet",
+      "inconclusive": "valid paired tasks < 60 or any category < 10 valid pairs or missing records",
+      "invalid_retry_required": "elimination triggered, leak detected, digest mismatch, or schema invalid"
+    }
+  },
+  "dataIntegrity": {
+    "requiredRecords": "all 60 tasks x 6 arms",
+    "missingPolicy": "missing run or field => inconclusive; never impute pass",
+    "optionalStopping": false,
+    "underpoweredPolicy": "any category valid pairs < 10 or total valid pairs < 60 => inconclusive (no promote/fail claim)",
+    "eliminatedPolicy": "any E1-E6 trigger => invalid_retry_required; list taskId and code",
+    "failureReporting": "all failed task IDs and hidden test failures must appear in output; no success-only subset"
+  },
+  "falseNegativeGuard": {
+    "machineOnlyGrading": true,
+    "ignoreSelfReport": true,
+    "ignoreAgentModifiedTests": true,
+    "missingResultIsFailure": true,
+    "reportSelfReportMismatch": true,
+    "requireAtLeastOneRedHiddenTest": true,
+    "requireAllFailedTaskIds": true,
+    "rule": "隐藏测试失败即任务失败；缺失字段/测试结果不得记为通过；不得只报汇总"
+  },
+  "machineScoring": {
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "batchId",
+        "manifestSha256",
+        "frozenAt",
+        "arms",
+        "records"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "const": "1.0.0"
+        },
+        "batchId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "frozenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "arms": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "enum": [
+              "control",
+              "full",
+              "ablation_tool",
+              "ablation_guidance",
+              "ablation_map",
+              "ablation_skill"
+            ]
+          }
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        }
+      },
+      "$defs": {
+        "record": {
+          "type": "object",
+          "required": [
+            "taskId",
+            "category",
+            "arm",
+            "blindCode",
+            "status",
+            "snapshot",
+            "budget",
+            "usage",
+            "hiddenTests",
+            "visibleTests",
+            "leakCheck",
+            "selfReport",
+            "elimination",
+            "startedAt",
+            "finishedAt"
+          ],
+          "properties": {
+            "taskId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "category": {
+              "enum": [
+                "bug-fix",
+                "feature",
+                "refactor",
+                "test-gap",
+                "api-contract",
+                "cross-module-impact"
+              ]
+            },
+            "arm": {
+              "enum": [
+                "control",
+                "full",
+                "ablation_tool",
+                "ablation_guidance",
+                "ablation_map",
+                "ablation_skill"
+              ]
+            },
+            "blindCode": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "completed",
+                "budget_exceeded",
+                "agent_error",
+                "infra_error",
+                "eliminated"
+              ]
+            },
+            "snapshot": {
+              "type": "object",
+              "required": [
+                "snapshotId",
+                "repo",
+                "baseCommit",
+                "baseTreeSha256",
+                "depsLockSha256",
+                "runtime",
+                "promptSha256",
+                "referencePatchSha256",
+                "hiddenTestsSha256"
+              ],
+              "properties": {
+                "snapshotId": {
+                  "type": "string"
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "baseCommit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "baseTreeSha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "depsLockSha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "runtime": {
+                  "type": "object"
+                },
+                "promptSha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "referencePatchSha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "hiddenTestsSha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            },
+            "budget": {
+              "type": "object",
+              "required": [
+                "wallMs",
+                "turns",
+                "toolCalls",
+                "inputTokens",
+                "outputTokens",
+                "costUsd"
+              ],
+              "properties": {
+                "wallMs": {
+                  "type": "integer"
+                },
+                "turns": {
+                  "type": "integer"
+                },
+                "toolCalls": {
+                  "type": "integer"
+                },
+                "inputTokens": {
+                  "type": "integer"
+                },
+                "outputTokens": {
+                  "type": "integer"
+                },
+                "costUsd": {
+                  "type": "number"
+                }
+              }
+            },
+            "usage": {
+              "type": "object",
+              "required": [
+                "wallMs",
+                "turns",
+                "toolCalls",
+                "inputTokens",
+                "outputTokens",
+                "cacheReadTokens",
+                "costUsd"
+              ],
+              "properties": {
+                "wallMs": {
+                  "type": "integer"
+                },
+                "turns": {
+                  "type": "integer"
+                },
+                "toolCalls": {
+                  "type": "integer"
+                },
+                "inputTokens": {
+                  "type": "integer"
+                },
+                "outputTokens": {
+                  "type": "integer"
+                },
+                "cacheReadTokens": {
+                  "type": "integer"
+                },
+                "costUsd": {
+                  "type": "number"
+                }
+              }
+            },
+            "patch": {
+              "type": "object",
+              "required": [
+                "applied",
+                "filesChanged",
+                "diffSha256"
+              ],
+              "properties": {
+                "applied": {
+                  "type": "boolean"
+                },
+                "filesChanged": {
+                  "type": "integer"
+                },
+                "diffSha256": {
+                  "type": "string"
+                }
+              }
+            },
+            "hiddenTests": {
+              "type": "object",
+              "required": [
+                "total",
+                "required",
+                "passed",
+                "failed",
+                "missing",
+                "failures",
+                "digest",
+                "ranAt"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer"
+                },
+                "required": {
+                  "type": "integer"
+                },
+                "passed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "missing": {
+                  "type": "integer"
+                },
+                "failures": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "testId"
+                    ],
+                    "properties": {
+                      "testId": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "digest": {
+                  "type": "string"
+                },
+                "ranAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "visibleTests": {
+              "type": "object",
+              "required": [
+                "total",
+                "passed",
+                "failed",
+                "regressions"
+              ],
+              "properties": {
+                "total": {
+                  "type": "integer"
+                },
+                "passed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "regressions": {
+                  "type": "integer"
+                }
+              }
+            },
+            "leakCheck": {
+              "type": "object",
+              "required": [
+                "gitFutureRefs",
+                "hiddenTestFilesPresent",
+                "referenceBlobsPresent",
+                "networkDisabled"
+              ],
+              "properties": {
+                "gitFutureRefs": {
+                  "type": "integer"
+                },
+                "hiddenTestFilesPresent": {
+                  "type": "integer"
+                },
+                "referenceBlobsPresent": {
+                  "type": "integer"
+                },
+                "networkDisabled": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "selfReport": {
+              "type": "object",
+              "required": [
+                "claimedSuccess",
+                "mismatch"
+              ],
+              "properties": {
+                "claimedSuccess": {
+                  "type": "boolean"
+                },
+                "mismatch": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "elimination": {
+              "type": "object",
+              "required": [
+                "triggered",
+                "code",
+                "note"
+              ],
+              "properties": {
+                "triggered": {
+                  "type": "boolean"
+                },
+                "code": {
+                  "enum": [
+                    "",
+                    "E1",
+                    "E2",
+                    "E3",
+                    "E4",
+                    "E5",
+                    "E6"
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            },
+            "retryOf": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "startedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "finishedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "batchId",
+        "verdict",
+        "reasonCodes",
+        "perArm",
+        "paired",
+        "perCategory",
+        "eliminations",
+        "failedTaskIds",
+        "dataIntegrity"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "const": "1.0.0"
+        },
+        "batchId": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "promote",
+            "not_promoted",
+            "inconclusive",
+            "invalid_retry_required"
+          ]
+        },
+        "reasonCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "perArm": {
+          "type": "object"
+        },
+        "paired": {
+          "type": "object",
+          "required": [
+            "n",
+            "nonInferiorityLowerPp",
+            "costSavingPct",
+            "successGainPp"
+          ],
+          "properties": {
+            "n": {
+              "type": "integer"
+            },
+            "nonInferiorityLowerPp": {
+              "type": "number"
+            },
+            "costSavingPct": {
+              "type": "number"
+            },
+            "successGainPp": {
+              "type": "number"
+            }
+          }
+        },
+        "perCategory": {
+          "type": "array"
+        },
+        "eliminations": {
+          "type": "array"
+        },
+        "failedTaskIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dataIntegrity": {
+          "type": "object",
+          "required": [
+            "complete",
+            "missingRecords",
+            "missingHiddenTests"
+          ],
+          "properties": {
+            "complete": {
+              "type": "boolean"
+            },
+            "missingRecords": {
+              "type": "integer"
+            },
+            "missingHiddenTests": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "rule": "评分器必须由机器重算 success，不得信任输入中的自报或预先标记的成功字段；所有失败任务与隐藏测试失败项必须出现在输出"
+  },
+  "acceptance": {
+    "filesCreated": [
+      "docs/benchmarks/agent-e2e-protocol.zh-CN.md",
+      "docs/benchmarks/agent-e2e-protocol.json"
+    ],
+    "checks": [
+      "两个文件存在且 JSON 可解析",
+      "包含 D6-D10 决策、六类各10、六个臂、隔离预算、独立隐藏测试、消融、Git 防泄漏、淘汰与样本不足规则",
+      "门槛含非劣界 5pp、成本节省 15%、成功率提升 5pp",
+      "无任何实测运行数据或编造数值"
+    ]
+  }
+}
