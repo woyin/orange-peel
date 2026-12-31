@@ -1,0 +1,184 @@
+[
+  {
+    "repo": "pallets/flask",
+    "sha": "49943b5a94413a530761350f04e896f76e8d620e",
+    "source": {
+      "repository": "https://github.com/pallets/flask",
+      "pinned": "/tmp/op-oss.nq3hrW9c/flask",
+      "archive": "git -C /tmp/op-oss.nq3hrW9c/flask archive HEAD | tar -x -C /tmp/op-p16.EFc1MoPx/web/flask",
+      "copy": "/tmp/op-p16.EFc1MoPx/web/flask",
+      "readOnlyPinnedSource": true
+    },
+    "before": {
+      "file": "src/flask/templating.py",
+      "function": "render_template",
+      "anchor": "tests/test_templating.py :: flask.render_template(",
+      "code": "return _render(ctx, template, context)"
+    },
+    "after": {
+      "file": "src/flask/templating.py",
+      "function": "render_template",
+      "code": "return _render(ctx, template, {})"
+    },
+    "commands": {
+      "install": "python3 -m venv /tmp/op-p16.EFc1MoPx/web/venv && /tmp/op-p16.EFc1MoPx/web/venv/bin/pip install --only-binary=:all: pytest asgiref python-dotenv blinker click itsdangerous jinja2 markupsafe werkzeug",
+      "baseline": "cd /tmp/op-p16.EFc1MoPx/web/flask && PYTHONPATH=src /tmp/op-p16.EFc1MoPx/web/venv/bin/python -m pytest tests/test_templating.py -q -p no:cacheprovider",
+      "mutate": "replace single occurrence of `return _render(ctx, template, context)` with `return _render(ctx, template, {})` in src/flask/templating.py",
+      "mutated": "cd /tmp/op-p16.EFc1MoPx/web/flask && PYTHONPATH=src /tmp/op-p16.EFc1MoPx/web/venv/bin/python -m pytest tests/test_templating.py -q -p no:cacheprovider",
+      "restore": "git -C /tmp/op-oss.nq3hrW9c/flask archive HEAD src/flask/templating.py | tar -x -C /tmp/op-p16.EFc1MoPx/web/flask",
+      "restored": "cd /tmp/op-p16.EFc1MoPx/web/flask && PYTHONPATH=src /tmp/op-p16.EFc1MoPx/web/venv/bin/python -m pytest tests/test_templating.py -q -p no:cacheprovider"
+    },
+    "scope": "Anchor test file tests/test_templating.py only (32 tests); no full Flask suite.",
+    "baseline": {
+      "exitCode": 0,
+      "passed": 32,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/flask-baseline.log"
+    },
+    "failedTests": [
+      "tests/test_templating.py::test_context_processing",
+      "tests/test_templating.py::test_escaping",
+      "tests/test_templating.py::test_no_escaping",
+      "tests/test_templating.py::test_escaping_without_template_filename",
+      "tests/test_templating.py::test_template_filter_with_template",
+      "tests/test_templating.py::test_add_template_filter_with_template",
+      "tests/test_templating.py::test_template_filter_with_name_and_template",
+      "tests/test_templating.py::test_add_template_filter_with_name_and_template",
+      "tests/test_templating.py::test_template_test_with_template",
+      "tests/test_templating.py::test_add_template_test_with_template",
+      "tests/test_templating.py::test_template_test_with_name_and_template",
+      "tests/test_templating.py::test_add_template_test_with_name_and_template"
+    ],
+    "failedFiles": [
+      "tests/test_templating.py"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "passed": 32,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/flask-restored.log"
+    },
+    "limitations": [
+      "Dependencies installed temporarily into /tmp/op-p16.EFc1MoPx/web/venv from binary wheels (--only-binary=:all:), so no third-party install/build scripts were executed; original pinned repo untouched.",
+      "Only the anchor test file was run, not the whole Flask suite or type_check.",
+      "Mutation targets the function referenced by the anchor call (render_template) rather than the separate locate target stream_template, whose upstream coverage is not in this anchor test file."
+    ]
+  },
+  {
+    "repo": "iamkun/dayjs",
+    "sha": "64ab52953f8146a8d45f6cff90b0e3fe4e2a0111",
+    "source": {
+      "repository": "https://github.com/iamkun/dayjs",
+      "pinned": "/tmp/op-oss.nq3hrW9c/dayjs",
+      "archive": "git -C /tmp/op-oss.nq3hrW9c/dayjs archive HEAD | tar -x -C /tmp/op-p16.EFc1MoPx/web/dayjs",
+      "copy": "/tmp/op-p16.EFc1MoPx/web/dayjs",
+      "readOnlyPinnedSource": true
+    },
+    "before": {
+      "file": "src/plugin/isBetween/index.js",
+      "function": "isBetween",
+      "anchor": "test/plugin/isBetween.test.js :: .isBetween(dayjs(",
+      "code": "i = i || '()'"
+    },
+    "after": {
+      "file": "src/plugin/isBetween/index.js",
+      "function": "isBetween",
+      "code": "i = i || '[]'"
+    },
+    "commands": {
+      "install": "cd /tmp/op-p16.EFc1MoPx/web/dayjs && npm ci --ignore-scripts --no-audit --no-fund",
+      "baseline": "cd /tmp/op-p16.EFc1MoPx/web/dayjs && npx jest test/plugin/isBetween.test.js --coverage=false",
+      "mutate": "replace single occurrence of `i = i || '()'` with `i = i || '[]'` in src/plugin/isBetween/index.js",
+      "mutated": "cd /tmp/op-p16.EFc1MoPx/web/dayjs && npx jest test/plugin/isBetween.test.js --coverage=false",
+      "restore": "git -C /tmp/op-oss.nq3hrW9c/dayjs archive HEAD src/plugin/isBetween/index.js | tar -x -C /tmp/op-p16.EFc1MoPx/web/dayjs",
+      "restored": "cd /tmp/op-p16.EFc1MoPx/web/dayjs && npx jest test/plugin/isBetween.test.js --coverage=false"
+    },
+    "scope": "Anchor test file test/plugin/isBetween.test.js only (12 tests); no full dayjs suite or timezone matrix.",
+    "baseline": {
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/dayjs-baseline.log"
+    },
+    "failedTests": [
+      "test/plugin/isBetween.test.js::is between without units",
+      "test/plugin/isBetween.test.js::is between year",
+      "test/plugin/isBetween.test.js::is between month",
+      "test/plugin/isBetween.test.js::is between day",
+      "test/plugin/isBetween.test.js::is between hour",
+      "test/plugin/isBetween.test.js::is between minute",
+      "test/plugin/isBetween.test.js::is between second",
+      "test/plugin/isBetween.test.js::is between millisecond"
+    ],
+    "failedFiles": [
+      "test/plugin/isBetween.test.js"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/dayjs-restored.log"
+    },
+    "limitations": [
+      "Dependencies installed temporarily with npm ci --ignore-scripts (no install scripts); original pinned repo untouched.",
+      "Only the anchor test file was run; the cross-timezone scripted matrix and other plugins were not exercised.",
+      "Old jest 22 toolchain ran under Node v26; it passed but is not the project's full scripted test command."
+    ]
+  },
+  {
+    "repo": "pmndrs/zustand",
+    "sha": "6fd8b3920fcfeab8d3b977db40e548ff66e5264b",
+    "source": {
+      "repository": "https://github.com/pmndrs/zustand",
+      "pinned": "/tmp/op-oss.nq3hrW9c/zustand",
+      "archive": "git -C /tmp/op-oss.nq3hrW9c/zustand archive HEAD | tar -x -C /tmp/op-p16.EFc1MoPx/web/zustand",
+      "copy": "/tmp/op-p16.EFc1MoPx/web/zustand",
+      "readOnlyPinnedSource": true
+    },
+    "before": {
+      "file": "src/react/shallow.ts",
+      "function": "useShallow",
+      "anchor": "tests/shallow.test.tsx :: useShallow(selector)(state)",
+      "code": "? (prev.current as U)"
+    },
+    "after": {
+      "file": "src/react/shallow.ts",
+      "function": "useShallow",
+      "code": "? next"
+    },
+    "commands": {
+      "install": "cd /tmp/op-p16.EFc1MoPx/web/zustand && npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund",
+      "baseline": "cd /tmp/op-p16.EFc1MoPx/web/zustand && npx vitest run tests/shallow.test.tsx",
+      "mutate": "replace single occurrence of `? (prev.current as U)` with `? next` in src/react/shallow.ts",
+      "mutated": "cd /tmp/op-p16.EFc1MoPx/web/zustand && npx vitest run tests/shallow.test.tsx",
+      "restore": "git -C /tmp/op-oss.nq3hrW9c/zustand archive HEAD src/react/shallow.ts | tar -x -C /tmp/op-p16.EFc1MoPx/web/zustand",
+      "restored": "cd /tmp/op-p16.EFc1MoPx/web/zustand && npx vitest run tests/shallow.test.tsx"
+    },
+    "scope": "vitest filter tests/shallow.test.tsx, which also matched tests/vanilla/shallow.test.tsx (2 files, 19 tests).",
+    "baseline": {
+      "exitCode": 0,
+      "passed": 19,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/zustand-baseline.log"
+    },
+    "failedTests": [
+      "tests/shallow.test.tsx::useShallow > returns the previously computed instance when possible",
+      "tests/shallow.test.tsx::useShallow > only re-renders if selector output has changed according to shallow",
+      "tests/shallow.test.tsx::useShallow > does not cause stale closure issues"
+    ],
+    "failedFiles": [
+      "tests/shallow.test.tsx"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "passed": 19,
+      "failed": 0,
+      "log": "/tmp/op-p16.EFc1MoPx/web/logs/zustand-restored.log"
+    },
+    "limitations": [
+      "Dependencies installed temporarily with npm install --ignore-scripts --legacy-peer-deps because npm could not satisfy a rollup-plugin-esbuild peer range without --legacy-peer-deps; no install scripts executed.",
+      "Only the shallow test files were run, not the full vitest suite; tests/vanilla/shallow.test.tsx passed before and after.",
+      "No pnpm available; npm resolution may differ from the repo's pnpm-lock toolchain."
+    ]
+  }
+]
