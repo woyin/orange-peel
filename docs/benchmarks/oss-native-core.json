@@ -1,0 +1,149 @@
+[
+  {
+    "repo": "spf13/cobra",
+    "sha": "7e347144575b042e329f09a3d14110197f6d293a",
+    "source": "args.go",
+    "before": "if len(args) < n {",
+    "after": "if len(args) <= n {",
+    "commands": {
+      "baseline": "go test ./...",
+      "mutated": "go test ./...",
+      "restored": "go test ./..."
+    },
+    "scope": "Go 整模块：go test ./...，覆盖 github.com/spf13/cobra 与 github.com/spf13/cobra/doc；在 /tmp/op-p16.EFc1MoPx/core/work/cobra 的 git archive 副本运行",
+    "baseline": {
+      "exitCode": 0,
+      "result": "pass",
+      "summary": "ok github.com/spf13/cobra; ok github.com/spf13/cobra/doc",
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/cobra-baseline.log"
+    },
+    "failedTests": [
+      "TestActiveHelpAlone",
+      "TestArgAliasesCompletionInGo",
+      "TestArgsNotDetectedAsFlagsCompletionInGo",
+      "TestCmdNameCompletionInGo",
+      "TestCompleteCompletion",
+      "TestCompleteHelp",
+      "TestCompleteWithRootAndLegacyArgs",
+      "TestCompletionCobraFlags",
+      "TestCompletionDoesNotMutateOsArgs",
+      "TestFlagDirFilterCompletionInGo",
+      "TestFlagFileExtFilterCompletionInGo",
+      "TestFlagNameCompletionInGo",
+      "TestFlagNameCompletionInGoWithDesc",
+      "TestMinimumNArgs_WithValid",
+      "TestMinimumNArgs_WithValid__WithInvalidArgs",
+      "TestMultipleShorthandFlagCompletion",
+      "TestRequiredFlagNameCompletionInGo",
+      "TestValidArgsAndCmdCompletionInGo",
+      "TestValidArgsCompletionInGo",
+      "TestValidArgsFuncAndCmdCompletionInGo",
+      "TestValidArgsFuncSingleCmd",
+      "TestValidArgsNotValidArgsFunc"
+    ],
+    "failedFiles": [
+      "active_help_test.go",
+      "args_test.go",
+      "completions_test.go"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "result": "pass",
+      "sourceSha256": "15b870d1e8a0a10341675ddee8e20bef92a21883257b6b3b11110944a573a2e7",
+      "matchesArchive": true,
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/cobra-restored.log"
+    },
+    "limitations": [
+      "首次基线运行需要联网下载 Go 模块依赖，完成后测试通过。",
+      "仅变异 MinimumNArgs 的生命周期边界比较一次；失败集合包含直接断言与因边界检查变化而间接受影响的补全测试。"
+    ]
+  },
+  {
+    "repo": "google/gson",
+    "sha": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+    "source": "gson/src/main/java/com/google/gson/FieldNamingPolicy.java",
+    "before": "if (Character.isUpperCase(character) && translation.length() != 0) {",
+    "after": "if (Character.isUpperCase(character) && translation.length() > 1) {",
+    "commands": {
+      "baseline": "mvn -pl gson test",
+      "mutated": "mvn -pl gson test",
+      "restored": "mvn -pl gson test"
+    },
+    "scope": "gson 子模块全量：mvn -pl gson test；Surefire 主执行 4763 个测试（23 skipped）并二次执行 JavaTimeTest 23 个；在 /tmp/op-p16.EFc1MoPx/core/work/gson 的 git archive 副本运行，JAVA_HOME 使用 JDK 21",
+    "baseline": {
+      "exitCode": 0,
+      "result": "pass",
+      "summary": "Tests run: 4763, Failures: 0, Errors: 0, Skipped: 23; JavaTimeTest rerun 23 passed; BUILD SUCCESS",
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/gson-baseline.log"
+    },
+    "failedTests": [
+      "com.google.gson.FieldNamingPolicyTest.testSeparateCamelCase",
+      "com.google.gson.functional.FieldNamingTest.testLowerCaseWithDashes",
+      "com.google.gson.functional.FieldNamingTest.testLowerCaseWithUnderscores",
+      "com.google.gson.functional.FieldNamingTest.testUpperCamelCaseWithSpaces",
+      "com.google.gson.functional.FieldNamingTest.testUpperCaseWithUnderscores"
+    ],
+    "failedFiles": [
+      "gson/src/test/java/com/google/gson/FieldNamingPolicyTest.java",
+      "gson/src/test/java/com/google/gson/functional/FieldNamingTest.java"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "result": "pass",
+      "summary": "Tests run: 4763, Failures: 0, Errors: 0, Skipped: 23; JavaTimeTest rerun 23 passed; BUILD SUCCESS",
+      "sourceSha256": "b9870eb44dcb1d3d4133b401c07165c81e36a67ec985115d1f640f0353028da0",
+      "matchesArchive": true,
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/gson-restored.log"
+    },
+    "limitations": [
+      "Maven 默认 JDK 27 被 enforcer 的 [17,26) 范围拒绝，改用已安装的 JDK 21。",
+      "首次依赖下载因网络提前终止失败，重试后才得到可用的基线。",
+      "separateCamelCase 被多个命名策略共享，变异同时命中漏选测试与其他 FieldNamingTest 用例。"
+    ]
+  },
+  {
+    "repo": "BurntSushi/ripgrep",
+    "sha": "496a9db8afade4e21334133af92fabff15f7cf4e",
+    "source": "crates/cli/src/escape.rs",
+    "before": "Vec::unescape_bytes(s)",
+    "after": "s.as_bytes().to_vec()",
+    "commands": {
+      "baseline": "cargo test -p grep-cli",
+      "mutated": "cargo test -p grep-cli",
+      "restored": "cargo test -p grep-cli"
+    },
+    "scope": "grep-cli 包级：cargo test -p grep-cli；单元测试 27 个，文档测试 8 个（6 通过、2 ignored）；在 /tmp/op-p16.EFc1MoPx/core/work/ripgrep 的 git archive 副本运行",
+    "baseline": {
+      "exitCode": 0,
+      "result": "pass",
+      "summary": "unit: 27 passed, 0 failed; doctests: 6 passed, 0 failed, 2 ignored",
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/ripgrep-baseline.log"
+    },
+    "failedTests": [
+      "escape::tests::backslash",
+      "escape::tests::carriage",
+      "escape::tests::nl",
+      "escape::tests::nothing_hex0",
+      "escape::tests::nothing_hex1",
+      "escape::tests::nothing_hex2",
+      "escape::tests::nothing_simple",
+      "escape::tests::nul",
+      "escape::tests::tab"
+    ],
+    "failedFiles": [
+      "crates/cli/src/escape.rs"
+    ],
+    "restored": {
+      "exitCode": 0,
+      "result": "pass",
+      "summary": "unit: 27 passed, 0 failed; doctests: 6 passed, 0 failed, 2 ignored",
+      "sourceSha256": "b3ac4121dd2d81be59f22f39bb9e4e473775c2631cc33b063715059ba63ed180",
+      "matchesArchive": true,
+      "log": "/tmp/op-p16.EFc1MoPx/core/logs/ripgrep-restored.log"
+    },
+    "limitations": [
+      "变异后单元测试失败（18 passed, 9 failed），cargo 在单元测试失败后未继续执行文档测试。",
+      "仅变异 unescape 的实现一次，未覆盖 escape 或 unescape_os 的其他路径。"
+    ]
+  }
+]
