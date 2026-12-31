@@ -55,13 +55,14 @@ function makeRecord(task: { taskId: string; category: string }, taskIndex: numbe
   const failures = options.failures ?? (hiddenFailed > 0
     ? [{ testId: `hidden-${task.taskId}`, message: "synthetic assertion failure" }]
     : []);
+  const snapshot = options.snapshot ?? snapshotFor(taskIndex);
   const record = {
     taskId: task.taskId,
     category: task.category,
     arm,
     blindCode: `blind-${task.taskId}-${arm}`,
     status,
-    snapshot: options.snapshot ?? snapshotFor(taskIndex),
+    snapshot,
     budget: options.budget ?? { ...PROTOCOL_BUDGET },
     usage: options.usage ?? {
       wallMs: 1000,
@@ -79,7 +80,7 @@ function makeRecord(task: { taskId: string; category: string }, taskIndex: numbe
       failed: hiddenFailed,
       missing: hiddenMissing,
       failures,
-      digest: `hidden-digest-${task.taskId}`,
+      digest: options.digest ?? snapshot.hiddenTestsSha256,
       ranAt: "2026-01-01T00:00:00.000Z",
     },
     visibleTests: options.visibleTests ?? {
@@ -153,6 +154,46 @@ test("computeTaskSuccess recomputes from machine evidence and never trusts self-
   assert.equal(computeTaskSuccess({ ...base, usage: { ...base.usage, costUsd: 2.01 } }), false);
   assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, passed: 2 } }), false);
   assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, required: 0 } }), false);
+});
+
+test("computeTaskSuccess rejects a hiddenTests.digest that does not match the frozen snapshot digest", () => {
+  const task = TASKS[0];
+  const base = makeRecord(task, 0, "full");
+  assert.equal(base.hiddenTests.digest, base.snapshot.hiddenTestsSha256);
+  assert.equal(computeTaskSuccess(base), true);
+  assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, digest: "bogus" } }), false);
+  assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, digest: "f".repeat(64) } }), false);
+  assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, digest: "e".repeat(63) } }), false);
+  assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, digest: "" } }), false);
+  assert.equal(computeTaskSuccess({ ...base, hiddenTests: { ...base.hiddenTests, digest: null } }), false);
+  assert.equal(computeTaskSuccess({ ...base, snapshot: null }), false);
+});
+
+test("hiddenTests.digest must match the frozen snapshot hash or the whole batch is invalid_retry_required", () => {
+  const valid = promoteByCostInput();
+  assert.equal(validateScoringInput(valid).ok, true);
+  assert.equal(scoreAgentE2E(valid).verdict, "promote");
+
+  const forged = promoteByCostInput();
+  const record = forged.records.find(item => item.taskId === TASKS[0].taskId && item.arm === "full");
+  record.hiddenTests.digest = "bogus";
+  record.selfReport.claimedSuccess = true;
+  const validation = validateScoringInput(forged);
+  assert.equal(validation.ok, false);
+  assert.ok(validation.issues.some(issue => (
+    issue.path.endsWith("hiddenTests.digest") && /snapshot\.hiddenTestsSha256|64 lowercase hex/.test(issue.message)
+  )));
+  const output = scoreAgentE2E(forged);
+  assert.equal(output.verdict, "invalid_retry_required");
+  assert.ok(output.reasonCodes.includes("schema_invalid"));
+  assert.ok(!output.reasonCodes.includes("promote"));
+  assert.equal(computeTaskSuccess(record), false);
+
+  const wrongHash = promoteByCostInput();
+  const wrongRecord = wrongHash.records.find(item => item.taskId === TASKS[0].taskId && item.arm === "control");
+  wrongRecord.hiddenTests.digest = "0".repeat(64);
+  assert.equal(scoreAgentE2E(wrongHash).verdict, "invalid_retry_required");
+  assert.equal(computeTaskSuccess(wrongRecord), false);
 });
 
 test("isLeakClean requires every D6/D10 leak gate simultaneously", () => {

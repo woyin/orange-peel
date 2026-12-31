@@ -123,13 +123,16 @@ export function computeTaskSuccess(record) {
   const visible = record.visibleTests;
   const budget = record.budget;
   const usage = record.usage;
-  if (![hidden, visible, budget, usage].every(isObject)) return false;
+  const snapshot = record.snapshot;
+  if (![hidden, visible, budget, usage, snapshot].every(isObject)) return false;
 
   if (!["total", "required", "passed", "failed", "missing"].every(key => isNonNegativeInt(hidden[key]))) return false;
   if (!VISIBLE_FIELDS.every(key => isNonNegativeInt(visible[key]))) return false;
   if (!BUDGET_FIELDS.every(key => isNonNegativeNumber(budget[key]))) return false;
   if (!USAGE_FIELDS.every(key => isNonNegativeNumber(usage[key]))) return false;
 
+  if (typeof hidden.digest !== "string" || !HEX64.test(hidden.digest)) return false;
+  if (typeof snapshot.hiddenTestsSha256 !== "string" || hidden.digest !== snapshot.hiddenTestsSha256) return false;
   if (hidden.total < 1 || hidden.required < 1) return false;
   if (hidden.failed !== 0 || hidden.missing !== 0) return false;
   if (hidden.passed < hidden.total || hidden.passed < hidden.required) return false;
@@ -252,7 +255,13 @@ function validateRecord(record, index) {
           });
         }
       }
-      if (Object.hasOwn(hidden, "digest") && typeof hidden.digest !== "string") error("hiddenTests.digest", "must be a string");
+      if (Object.hasOwn(hidden, "digest")) {
+        if (typeof hidden.digest !== "string") error("hiddenTests.digest", "must be a string");
+        else if (!HEX64.test(hidden.digest)) error("hiddenTests.digest", "must be 64 lowercase hex");
+        else if (isObject(record.snapshot) && typeof record.snapshot.hiddenTestsSha256 === "string" && hidden.digest !== record.snapshot.hiddenTestsSha256) {
+          error("hiddenTests.digest", "must equal frozen snapshot.hiddenTestsSha256");
+        }
+      }
       if (Object.hasOwn(hidden, "ranAt") && !isIsoDate(hidden.ranAt)) error("hiddenTests.ranAt", "must be an ISO date-time");
     }
   }
